@@ -13,8 +13,8 @@ pub struct Settings {
     pub panel_open: bool,
     /// Show every logical candidate instead of the player's own notes.
     pub auto_candidates: bool,
-    /// Colour values that contradict the solution.
-    pub highlight_mistakes: bool,
+    /// Colour digits that repeat in a row, column or box.
+    pub highlight_conflicts: bool,
 }
 
 impl Default for Settings {
@@ -24,7 +24,7 @@ impl Default for Settings {
             appearance: None,
             panel_open: true,
             auto_candidates: false,
-            highlight_mistakes: true,
+            highlight_conflicts: true,
         }
     }
 }
@@ -53,7 +53,7 @@ impl Settings {
                 ("appearance", "dark") => settings.appearance = Some(Appearance::Dark),
                 ("panel_open", v) => settings.panel_open = v != "false",
                 ("auto_candidates", v) => settings.auto_candidates = v == "true",
-                ("highlight_mistakes", v) => settings.highlight_mistakes = v != "false",
+                ("highlight_conflicts", v) => settings.highlight_conflicts = v != "false",
                 _ => {}
             }
         }
@@ -67,12 +67,12 @@ impl Settings {
             None => "system",
         };
         format!(
-            "language={}\nappearance={}\npanel_open={}\nauto_candidates={}\nhighlight_mistakes={}\n",
+            "language={}\nappearance={}\npanel_open={}\nauto_candidates={}\nhighlight_conflicts={}\n",
             self.language.code(),
             appearance,
             self.panel_open,
             self.auto_candidates,
-            self.highlight_mistakes
+            self.highlight_conflicts
         )
     }
 
@@ -97,7 +97,7 @@ mod tests {
             appearance: Some(Appearance::Dark),
             panel_open: false,
             auto_candidates: true,
-            highlight_mistakes: false,
+            highlight_conflicts: false,
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
     }

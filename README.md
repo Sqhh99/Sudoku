@@ -32,7 +32,10 @@ installed you can build with `--no-default-features` to precompile them.
 * Pausing (or "New game") blurs the board and shows the game menu: continue,
   resume the previous unfinished game, or start a new one. The current and
   previous games are saved automatically and restored on the next launch.
-* Digit highlighting, mistake highlighting (optional), undo/redo, pause, timer.
+* Digit highlighting, undo/redo, pause, timer. Digits that repeat in a row,
+  column or box are shown in red (optional). Entries are never checked
+  against the solution on screen, so digits cannot be tested for free; a
+  hint points out a wrong digit if there is one.
 * Progressive hints: first the area to look at, then the full pattern with
   coloured candidates, chain arrows and eliminations, then apply.
 * **Steps** tab: every step currently available, grouped by technique, with
