@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use sudoku_core::{Cell, CellSet, DigitSet, Grid, col_of, row_of};
 use sudoku_generator::{Generated, GeneratorOptions, generate};
-use sudoku_solver::{Difficulty, SolveResult, Solver, Step};
+use sudoku_solver::{Difficulty, SolveResult, Solver, SolverConfig, Step};
 
 /// Tabs of the side panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,6 +112,12 @@ pub struct SudokuApp {
     /// A drag-selection is in progress.
     dragging: bool,
     pub(crate) mode: InputMode,
+    /// Manual colouring mode: swatches replace the digit keys.
+    pub(crate) color_mode: bool,
+    /// Palette entry (`1..=6`) used when painting.
+    pub(crate) active_color: u8,
+    /// Highlight cells with exactly two notes.
+    pub(crate) pairs_filter: bool,
     pub(crate) settings_page: SettingsPage,
     pub(crate) filter_digit: Option<u8>,
     pub(crate) hint: Option<HintState>,
@@ -207,6 +213,9 @@ impl SudokuApp {
             cursor: None,
             dragging: false,
             mode: InputMode::Value,
+            color_mode: false,
+            active_color: 1,
+            pairs_filter: false,
             settings_page: SettingsPage::General,
             filter_digit: None,
             hint: None,
@@ -620,15 +629,7 @@ impl SudokuApp {
         if self.hint_task.is_some() {
             return;
         }
-        // A wrong digit makes every further hint meaningless, so the hint
-        // points it out. This is the only place the solution is revealed,
-        // and it costs a hint like any other.
-        if let Some(&cell) = self.game.wrong_cells().first() {
-            self.game.hints_used += 1;
-            self.select_single(cell);
-            self.filter_digit = None;
-            let name = sudoku_core::cell_name(cell);
-            self.show_toast(fill(tr(cx).toast_wrong_entry, &[&name]), cx);
+        if self.reveal_wrong_entry(cx) {
             return;
         }
         let grid = self.game.grid().clone();
@@ -651,6 +652,125 @@ impl SudokuApp {
                 cx.notify();
             });
         }));
+        cx.notify();
+    }
+
+    /// A wrong digit makes every further hint meaningless, so solving aids
+    /// point it out instead. This is the only place the solution is
+    /// revealed, and it costs a hint like any other. Returns whether a wrong
+    /// entry was found.
+    fn reveal_wrong_entry(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(&cell) = self.game.wrong_cells().first() else { return false };
+        self.game.hints_used += 1;
+        self.select_single(cell);
+        self.filter_digit = None;
+        let name = sudoku_core::cell_name(cell);
+        self.show_toast(fill(tr(cx).toast_wrong_entry, &[&name]), cx);
+        true
+    }
+
+    fn can_use_solving_aids(&self) -> bool {
+        self.editor.is_none() && !self.paused && !self.game.is_complete() && self.game.validity() == Validity::Unique
+    }
+
+    /// Every single available in `grid`, applied repeatedly when
+    /// `until_stuck` is set.
+    fn collect_singles(grid: &Grid, until_stuck: bool) -> Vec<Step> {
+        let solver = Solver::new(SolverConfig::singles_only());
+        let mut g = grid.clone();
+        let mut all = Vec::new();
+        loop {
+            let steps = solver.all_steps(&g);
+            if steps.is_empty() {
+                break;
+            }
+            for step in &steps {
+                step.apply(&mut g);
+            }
+            all.extend(steps);
+            if !until_stuck {
+                break;
+            }
+        }
+        all
+    }
+
+    /// Places every single available right now (one undo step, one hint).
+    pub(crate) fn set_all_singles(&mut self, cx: &mut Context<Self>) {
+        if !self.can_use_solving_aids() || self.reveal_wrong_entry(cx) {
+            return;
+        }
+        self.apply_singles(false, cx);
+    }
+
+    /// Places singles until a real technique is needed, then shows that
+    /// step as a hint.
+    pub(crate) fn solve_to_next_technique(&mut self, cx: &mut Context<Self>) {
+        if !self.can_use_solving_aids() || self.reveal_wrong_entry(cx) {
+            return;
+        }
+        self.apply_singles(true, cx);
+        if !self.game.is_complete() {
+            self.hint(cx);
+        }
+    }
+
+    fn apply_singles(&mut self, until_stuck: bool, cx: &mut Context<Self>) {
+        let steps = Self::collect_singles(self.game.grid(), until_stuck);
+        let before = self.game.grid().unsolved_count();
+        if steps.is_empty() || !self.game.apply_steps(&steps) {
+            if !until_stuck {
+                self.show_toast(tr(cx).toast_no_singles, cx);
+            }
+            return;
+        }
+        let placed = before - self.game.grid().unsolved_count();
+        // `solve_to_next_technique` counts its hint when the hint appears.
+        if !until_stuck || self.game.is_complete() {
+            self.game.hints_used += 1;
+        }
+        self.clear_selection();
+        self.edited(cx);
+        self.show_toast(fill(tr(cx).toast_singles_placed, &[&placed]), cx);
+    }
+
+    // ------------------------------------------------------------- colouring
+
+    pub(crate) fn toggle_color_mode(&mut self, cx: &mut Context<Self>) {
+        self.color_mode = !self.color_mode;
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_pairs_filter(&mut self, cx: &mut Context<Self>) {
+        self.pairs_filter = !self.pairs_filter;
+        cx.notify();
+    }
+
+    /// Selects a swatch and paints the selected cells with it.
+    pub(crate) fn pick_color(&mut self, color: u8, cx: &mut Context<Self>) {
+        self.active_color = color;
+        if !self.selection.is_empty() && self.editor.is_none() && self.game.paint_cells(self.selection, color) {
+            self.colors_edited(cx);
+        }
+        cx.notify();
+    }
+
+    /// Paints (or unpaints) one note with the active swatch.
+    pub(crate) fn paint_candidate(&mut self, cell: Cell, digit: u8, cx: &mut Context<Self>) {
+        if self.editor.is_none() && self.game.paint_candidate(cell, digit, self.active_color) {
+            self.colors_edited(cx);
+        }
+    }
+
+    pub(crate) fn clear_colors(&mut self, cx: &mut Context<Self>) {
+        if self.game.clear_colors() {
+            self.colors_edited(cx);
+        }
+    }
+
+    /// Colours are visual only: save them, but keep hints and analysis.
+    fn colors_edited(&mut self, cx: &mut Context<Self>) {
+        self.save_games();
         cx.notify();
     }
 
@@ -786,8 +906,14 @@ impl SudokuApp {
             _ => shifted.iter().position(|s| *s == key).map(|i| i as u8 + 1),
         };
         if let Some(d) = digit {
-            let as_note = ks.modifiers.shift || ks.modifiers.alt || shifted.contains(&key);
-            self.enter_digit(d, as_note, cx);
+            if self.color_mode {
+                if d <= crate::game::PALETTE_SIZE {
+                    self.pick_color(d, cx);
+                }
+            } else {
+                let as_note = ks.modifiers.shift || ks.modifiers.alt || shifted.contains(&key);
+                self.enter_digit(d, as_note, cx);
+            }
             cx.stop_propagation();
         }
     }
@@ -802,6 +928,12 @@ impl SudokuApp {
 
     pub(crate) fn erase(&mut self, cx: &mut Context<Self>) {
         if self.selection.is_empty() {
+            return;
+        }
+        if self.color_mode {
+            if self.editor.is_none() && self.game.paint_cells(self.selection, 0) {
+                self.colors_edited(cx);
+            }
             return;
         }
         if let Some(values) = &mut self.editor {
@@ -937,7 +1069,10 @@ impl SudokuApp {
 
     fn dismiss(&mut self, cx: &mut Context<Self>) {
         // Close the topmost thing: overlay, preview, hint, pause, selection.
-        let closed = self.overlay.take().is_some() || self.preview.take().is_some() || self.hint.take().is_some();
+        let closed = self.overlay.take().is_some()
+            || self.preview.take().is_some()
+            || self.hint.take().is_some()
+            || std::mem::take(&mut self.color_mode);
         if closed {
         } else if self.paused {
             self.close_menu(cx);
@@ -974,6 +1109,10 @@ impl Render for SudokuApp {
             .on_action(cx.listener(|this, _: &ToggleTheme, window, cx| this.toggle_theme(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleCandidates, _, cx| this.toggle_auto_candidates(cx)))
             .on_action(cx.listener(|this, _: &ResetCandidates, _, cx| this.fill_notes(cx)))
+            .on_action(cx.listener(|this, _: &ToggleColorMode, _, cx| this.toggle_color_mode(cx)))
+            .on_action(cx.listener(|this, _: &TogglePairsFilter, _, cx| this.toggle_pairs_filter(cx)))
+            .on_action(cx.listener(|this, _: &SetAllSingles, _, cx| this.set_all_singles(cx)))
+            .on_action(cx.listener(|this, _: &SolveToNextTechnique, _, cx| this.solve_to_next_technique(cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
                 this.overlay = Some(Overlay::Settings);
                 cx.notify();

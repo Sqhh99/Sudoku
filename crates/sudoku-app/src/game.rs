@@ -64,11 +64,40 @@ impl Clock {
 /// The player's pencil marks, one digit set per cell.
 pub type Notes = [DigitSet; 81];
 
+/// Number of colours in the manual colouring palette.
+pub const PALETTE_SIZE: u8 = 6;
+
+/// Colours the player painted, as palette indices `1..=PALETTE_SIZE`
+/// (`0` = none). Purely visual help; never used by the solver.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Colors {
+    pub cells: [u8; 81],
+    /// Indexed by cell, then digit − 1.
+    pub candidates: [[u8; 9]; 81],
+}
+
+impl Default for Colors {
+    fn default() -> Self {
+        Self { cells: [0; 81], candidates: [[0; 9]; 81] }
+    }
+}
+
+impl Colors {
+    pub fn candidate(&self, cell: Cell, digit: u8) -> u8 {
+        self.candidates[cell as usize][digit as usize - 1]
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.cells.iter().all(|&c| c == 0) && self.candidates.iter().flatten().all(|&c| c == 0)
+    }
+}
+
 /// Everything an undo step restores.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Snapshot {
     grid: Grid,
     notes: Notes,
+    colors: Colors,
 }
 
 /// A puzzle being played.
@@ -81,6 +110,7 @@ struct Snapshot {
 pub struct Game {
     grid: Grid,
     notes: Notes,
+    colors: Colors,
     solution: Option<[u8; 81]>,
     validity: Validity,
     pub difficulty: Option<Difficulty>,
@@ -104,6 +134,7 @@ impl Game {
         Self {
             grid,
             notes: [DigitSet::EMPTY; 81],
+            colors: Colors::default(),
             solution,
             validity,
             difficulty: None,
@@ -122,6 +153,10 @@ impl Game {
 
     pub fn notes(&self) -> &Notes {
         &self.notes
+    }
+
+    pub fn colors(&self) -> &Colors {
+        &self.colors
     }
 
     pub fn validity(&self) -> Validity {
@@ -145,20 +180,25 @@ impl Game {
     }
 
     fn snapshot(&self) -> Snapshot {
-        Snapshot { grid: self.grid.clone(), notes: self.notes }
+        Snapshot { grid: self.grid.clone(), notes: self.notes, colors: self.colors.clone() }
     }
 
     fn restore(&mut self, s: Snapshot) -> Snapshot {
         let current = self.snapshot();
         self.grid = s.grid;
         self.notes = s.notes;
+        self.colors = s.colors;
         current
     }
 
     /// Runs `change`, recording an undo point if it changed anything.
     fn edit(&mut self, change: impl FnOnce(&mut Grid, &mut Notes)) -> bool {
+        self.edit_all(|g, n, _| change(g, n))
+    }
+
+    fn edit_all(&mut self, change: impl FnOnce(&mut Grid, &mut Notes, &mut Colors)) -> bool {
         let before = self.snapshot();
-        change(&mut self.grid, &mut self.notes);
+        change(&mut self.grid, &mut self.notes, &mut self.colors);
         if self.snapshot() == before {
             return false;
         }
@@ -232,15 +272,46 @@ impl Game {
     /// Applies a solver step (a hint the player accepted) to the grid and
     /// to the notes.
     pub fn apply_step(&mut self, step: &Step) -> bool {
+        self.apply_steps(std::slice::from_ref(step))
+    }
+
+    /// Applies several steps as a single undo step.
+    pub fn apply_steps(&mut self, steps: &[Step]) -> bool {
         self.edit(|g, n| {
-            step.apply(g);
-            for p in &step.placements {
-                clear_notes_for_placement(n, p.cell, p.digit);
-            }
-            for e in &step.eliminations {
-                n[e.cell as usize].remove(e.digit);
+            for step in steps {
+                step.apply(g);
+                for p in &step.placements {
+                    clear_notes_for_placement(n, p.cell, p.digit);
+                }
+                for e in &step.eliminations {
+                    n[e.cell as usize].remove(e.digit);
+                }
             }
         })
+    }
+
+    /// Paints `cells` with `color`, or clears them if they all have it
+    /// already. `0` clears.
+    pub fn paint_cells(&mut self, cells: CellSet, color: u8) -> bool {
+        let all_have = cells.iter().all(|c| self.colors.cells[c as usize] == color);
+        let color = if all_have { 0 } else { color };
+        self.edit_all(|_, _, k| {
+            for c in cells.iter() {
+                k.cells[c as usize] = color;
+            }
+        })
+    }
+
+    /// Paints one candidate with `color`, or clears it if it has it already.
+    pub fn paint_candidate(&mut self, cell: Cell, digit: u8, color: u8) -> bool {
+        let current = self.colors.candidate(cell, digit);
+        let color = if current == color { 0 } else { color };
+        self.edit_all(|_, _, k| k.candidates[cell as usize][digit as usize - 1] = color)
+    }
+
+    /// Removes every painted colour.
+    pub fn clear_colors(&mut self) -> bool {
+        self.edit_all(|_, _, k| *k = Colors::default())
     }
 
     /// Fills every empty cell's notes with its logical candidates.
@@ -268,9 +339,10 @@ impl Game {
     /// Removes every value and note the player entered.
     pub fn restart(&mut self) -> bool {
         let puzzle = self.grid.puzzle();
-        self.edit(|g, n| {
+        self.edit_all(|g, n, k| {
             *g = puzzle;
             *n = [DigitSet::EMPTY; 81];
+            *k = Colors::default();
         })
     }
 
@@ -328,6 +400,11 @@ impl Game {
         out.push_str(&format!("values={}\n", self.grid.to_values_string()));
         out.push_str(&format!("candidates={}\n", list(&|c| digits(self.grid.candidates(c)))));
         out.push_str(&format!("notes={}\n", list(&|c| digits(self.notes[c as usize]))));
+        if !self.colors.is_empty() {
+            let colors: String = self.colors.cells.iter().map(|&k| char::from(b'0' + k)).collect();
+            let cand: String = self.colors.candidates.iter().flatten().map(|&k| char::from(b'0' + k)).collect();
+            out.push_str(&format!("cell_colors={colors}\ncandidate_colors={cand}\n"));
+        }
         out.push_str(&format!("elapsed={}\n", self.clock.elapsed().as_secs()));
         out.push_str(&format!("mistakes={}\nhints={}\n", self.mistakes, self.hints_used));
         if let Some(d) = self.difficulty {
@@ -373,6 +450,17 @@ impl Game {
         }
         if let Some(notes) = parse_sets(field("notes")) {
             game.notes.copy_from_slice(&notes);
+        }
+        let palette = |text: &str| -> Vec<u8> {
+            text.chars().map(|ch| ch.to_digit(10).map_or(0, |d| d as u8).min(PALETTE_SIZE)).collect()
+        };
+        if let Some(cells) = field("cell_colors").map(palette).filter(|v| v.len() == 81) {
+            game.colors.cells.copy_from_slice(&cells);
+        }
+        if let Some(cands) = field("candidate_colors").map(palette).filter(|v| v.len() == 729) {
+            for (c, chunk) in cands.chunks(9).enumerate() {
+                game.colors.candidates[c].copy_from_slice(chunk);
+            }
         }
         let number = |key: &str| field(key).and_then(|v| v.parse::<u64>().ok());
         game.clock = Clock::with_elapsed(Duration::from_secs(number("elapsed").unwrap_or(0)));
@@ -481,8 +569,25 @@ mod tests {
     }
 
     #[test]
+    fn colors_toggle_and_undo() {
+        let mut g = game();
+        let cells = CellSet::from_iter([2u8, 3]);
+        assert!(g.paint_cells(cells, 2));
+        assert_eq!(g.colors().cells[2], 2);
+        // Painting the same colour again clears it.
+        assert!(g.paint_cells(cells, 2));
+        assert_eq!(g.colors().cells[3], 0);
+        assert!(g.paint_candidate(2, 4, 5));
+        assert_eq!(g.colors().candidate(2, 4), 5);
+        assert!(g.undo());
+        assert_eq!(g.colors().candidate(2, 4), 0);
+    }
+
+    #[test]
     fn save_roundtrip() {
         let mut g = game();
+        g.paint_cells(CellSet::single(10), 3);
+        g.paint_candidate(2, 4, 6);
         g.set_value(2, 4);
         g.toggle_notes(CellSet::from_iter([3u8, 5]), 2);
         g.difficulty = Some(Difficulty::Easy);
@@ -490,6 +595,7 @@ mod tests {
         let restored = Game::from_save(&g.to_save()).expect("parses");
         assert_eq!(restored.grid(), g.grid());
         assert_eq!(restored.notes(), g.notes());
+        assert_eq!(restored.colors(), g.colors());
         assert_eq!(restored.mistakes, 2);
         assert_eq!(restored.difficulty, Some(Difficulty::Easy));
         assert!(Game::from_save("garbage").is_none());

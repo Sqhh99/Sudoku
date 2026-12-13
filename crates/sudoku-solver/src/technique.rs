@@ -68,6 +68,7 @@ pub enum Category {
     Wings,
     Uniqueness,
     Coloring,
+    Miscellaneous,
     Chains,
     AlmostLockedSets,
     LastResort,
@@ -85,6 +86,7 @@ impl Category {
             Self::Wings => "Wings",
             Self::Uniqueness => "Uniqueness",
             Self::Coloring => "Coloring",
+            Self::Miscellaneous => "Miscellaneous",
             Self::Chains => "Chains and Loops",
             Self::AlmostLockedSets => "Almost Locked Sets",
             Self::LastResort => "Last Resort",
@@ -152,15 +154,20 @@ techniques! {
     XyzWing => "XYZ-Wing", Wings, Hard, 180;
     UniqueRectangle1 => "Unique Rectangle Type 1", Uniqueness, Hard, 100;
     UniqueRectangle2 => "Unique Rectangle Type 2", Uniqueness, Hard, 100;
+    UniqueRectangle3 => "Unique Rectangle Type 3", Uniqueness, Hard, 100;
     UniqueRectangle4 => "Unique Rectangle Type 4", Uniqueness, Hard, 100;
     UniqueRectangle5 => "Unique Rectangle Type 5", Uniqueness, Hard, 100;
+    UniqueRectangle6 => "Unique Rectangle Type 6", Uniqueness, Hard, 100;
     HiddenRectangle => "Hidden Rectangle", Uniqueness, Hard, 100;
+    AvoidableRectangle1 => "Avoidable Rectangle Type 1", Uniqueness, Hard, 100;
+    AvoidableRectangle2 => "Avoidable Rectangle Type 2", Uniqueness, Hard, 100;
     FinnedXWing => "Finned X-Wing", FinnedFish, Hard, 130;
     SashimiXWing => "Sashimi X-Wing", FinnedFish, Hard, 150;
     FinnedSwordfish => "Finned Swordfish", FinnedFish, Unfair, 200;
     SashimiSwordfish => "Sashimi Swordfish", FinnedFish, Unfair, 240;
     FinnedJellyfish => "Finned Jellyfish", FinnedFish, Unfair, 250;
     SashimiJellyfish => "Sashimi Jellyfish", FinnedFish, Unfair, 260;
+    SueDeCoq => "Sue de Coq", Miscellaneous, Unfair, 250;
     SimpleColors => "Simple Colors", Coloring, Hard, 150;
     MultiColors => "Multi Colors", Coloring, Hard, 200;
     XChain => "X-Chain", Chains, Unfair, 260;
@@ -168,6 +175,7 @@ techniques! {
     NiceLoop => "Nice Loop / AIC", Chains, Unfair, 280;
     AlsXz => "ALS-XZ", AlmostLockedSets, Unfair, 300;
     AlsXyWing => "ALS-XY-Wing", AlmostLockedSets, Unfair, 320;
+    AlsXyChain => "ALS-XY-Chain", AlmostLockedSets, Unfair, 340;
     ForcingChain => "Forcing Chain", LastResort, Extreme, 500;
     BruteForce => "Brute Force", LastResort, Extreme, 10000;
 }

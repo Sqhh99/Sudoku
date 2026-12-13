@@ -158,6 +158,15 @@ pub const STRINGS: Strings = Strings {
     erase: "消去",
     notes_tip: "メモモード (N): 数字で候補メモを切り替えます。ドラッグまたは ⌘ クリックで複数のマスを選択できます。",
     menu_settings: "設定…",
+    color: "色",
+    color_tip: "色モード (O): 色を選んで選択中のマスを塗る、またはメモをクリックして塗ります",
+    pairs: "ペア",
+    pairs_tip: "メモがちょうど二つのマスを強調表示 (B)",
+    clear_colors: "色をすべて消す",
+    set_all_singles: "シングルをすべて配置",
+    solve_to_next: "次の手筋まで解く",
+    toast_singles_placed: "シングルを {} 個配置しました",
+    toast_no_singles: "配置できるシングルはありません",
 
     shortcuts: [
         "数字を入力（メモモードでは候補メモ）",
@@ -166,8 +175,12 @@ pub const STRINGS: Strings = Strings {
         "消去",
         "選択を移動",
         "メモモードの切り替え",
+        "色モード（1–6 で色を選択）",
+        "メモが二つのマスを強調表示",
         "ヒント（もう一度で詳細）",
         "ヒントを適用",
+        "シングルをすべて配置",
+        "次の手筋まで解く",
         "すべての候補を表示",
         "候補をメモに埋める",
         "一時停止",
@@ -218,6 +231,7 @@ fn category(c: Category) -> &'static str {
         Category::Wings => "ウィング",
         Category::Uniqueness => "一意性",
         Category::Coloring => "カラーリング",
+        Category::Miscellaneous => "その他",
         Category::Chains => "チェーンとループ",
         Category::AlmostLockedSets => "ALS",
         Category::LastResort => "最終手段",
@@ -254,8 +268,13 @@ fn technique(t: Technique) -> &'static str {
         XyzWing => "XYZ-ウィング",
         UniqueRectangle1 => "ユニークレクタングル タイプ1",
         UniqueRectangle2 => "ユニークレクタングル タイプ2",
+        UniqueRectangle3 => "ユニークレクタングル タイプ3",
         UniqueRectangle4 => "ユニークレクタングル タイプ4",
         UniqueRectangle5 => "ユニークレクタングル タイプ5",
+        UniqueRectangle6 => "ユニークレクタングル タイプ6",
+        AvoidableRectangle1 => "アボイダブルレクタングル タイプ1",
+        AvoidableRectangle2 => "アボイダブルレクタングル タイプ2",
+        SueDeCoq => "スー・デ・コック",
         HiddenRectangle => "ヒドゥンレクタングル",
         FinnedXWing => "フィン付き X-ウィング",
         SashimiXWing => "サシミ X-ウィング",
@@ -270,6 +289,7 @@ fn technique(t: Technique) -> &'static str {
         NiceLoop => "ナイスループ / AIC",
         AlsXz => "ALS-XZ",
         AlsXyWing => "ALS-XY-ウィング",
+        AlsXyChain => "ALS-XY-チェーン",
         ForcingChain => "フォーシングチェーン",
         BruteForce => "総当たり",
     }
@@ -307,9 +327,13 @@ fn technique_summary(t: Technique) -> &'static str {
         WWing => "強リンクでつながった同じ二候補マスのペアです。どちらかにもう一方の数字が入ります。",
         XyWing => "ピボットと二つのピンサーです。ピボットがどちらでも、どちらかのピンサーに共通の数字が入ります。",
         XyzWing => "三候補のピボットを持つ XY-ウィングです。三つすべてを見るマスから除去できます。",
-        UniqueRectangle1 | UniqueRectangle2 | UniqueRectangle4 | UniqueRectangle5 | HiddenRectangle => {
-            "四つのマスが、解が二つになる「死の形」を作ってはいけません。"
+        UniqueRectangle1 | UniqueRectangle2 | UniqueRectangle4 | UniqueRectangle5 | UniqueRectangle6
+        | HiddenRectangle => "四つのマスが、解が二つになる「死の形」を作ってはいけません。",
+        UniqueRectangle3 => "長方形の二つのマスの余分な候補が一つの仮想マスとなり、同じハウスの他のマスとネイキッドサブセットを作ります。",
+        AvoidableRectangle1 | AvoidableRectangle2 => {
+            "ヒントではない解決済みのマスが死の形を完成させてはいけません。そうでなければ数字を入れ替えられてしまいます。"
         }
+        SueDeCoq => "ブロックと行（列）の交差部分のマスが、行側とブロック側のマスと数字を分け合い、両方のハウスで数字を固定します。",
         SimpleColors => {
             "数字の共役ペアを二色で塗り分けます。矛盾した色、または両方の色を見るマスの候補を除去できます。"
         }
@@ -319,6 +343,7 @@ fn technique_summary(t: Technique) -> &'static str {
         NiceLoop => "交互推論チェーン（AIC）です。少なくとも一方の端が真です（ループならすべてのリンクが固定されます）。",
         AlsXz => "制限共通数字でつながった二つの ALS が、共通の数字を固定します。",
         AlsXyWing => "二つの制限共通数字でつながった三つの ALS です。",
+        AlsXyChain => "ALS をつないだチェーンです。最初か最後の ALS が固定されるため、共通の数字が固定されます。",
         ForcingChain => "仮定から結果をたどると、矛盾または確定する数字に行き着きます。",
         BruteForce => "論理的な手筋が見つからないため、答えの数字を直接配置します。",
     }

@@ -1,7 +1,7 @@
 //! The Sudoku board: cells, pencil marks, selection, step highlighting and
 //! chain arrows.
 
-use crate::game::Notes;
+use crate::game::{Colors, Notes};
 use crate::theme::Theme;
 use crate::ui::selection_outline::{outline_loops, paint_selection};
 use gpui::{
@@ -23,6 +23,8 @@ pub struct CellPress {
 pub type CellPressHandler = Rc<dyn Fn(&CellPress, &mut Window, &mut App)>;
 /// Called when the pointer enters a cell with the button held (drag-select).
 pub type CellDragHandler = Rc<dyn Fn(&Cell, &mut Window, &mut App)>;
+/// Called when a note is clicked in colour mode.
+pub type CandidateHandler = Rc<dyn Fn(&Candidate, &mut Window, &mut App)>;
 
 /// How much of a step to reveal on the board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,8 +138,15 @@ pub struct Board {
     pub conflicts: CellSet,
     pub step: Option<(Step, Reveal)>,
     pub hidden: bool,
+    /// Colours painted by the player.
+    pub colors: Colors,
+    /// Highlight cells with exactly two notes.
+    pub pairs_filter: bool,
+    /// Clicking a note paints it instead of selecting the cell.
+    pub color_mode: bool,
     pub on_press: CellPressHandler,
     pub on_drag: CellDragHandler,
+    pub on_candidate: CandidateHandler,
 }
 
 /// Per-candidate decoration derived from the active step.
@@ -208,7 +217,9 @@ impl Board {
         let single = self.selection.len() == 1;
         if value != 0 && self.grid.is_given(cell) && self.conflicts.contains(cell) {
             theme.cell // the red conflict tint goes on top of a plain cell
-        } else if value != 0 && self.highlight_digit == Some(value) {
+        } else if (value != 0 && self.highlight_digit == Some(value))
+            || (self.pairs_filter && value == 0 && self.notes[cell as usize].len() == 2)
+        {
             theme.cell_same_digit
         } else if single && self.step.is_none() && self.cursor.is_some_and(|s| peers(s).contains(cell)) {
             theme.cell_peer
@@ -246,6 +257,14 @@ impl Board {
             }
         });
 
+        let painted = self.colors.cells[cell as usize];
+        if painted != 0 && !self.hidden {
+            el = el.child(round_corner(
+                div().absolute().inset_0().bg(theme.paint(painted).opacity(0.32)),
+                corner,
+                g.inner_radius(),
+            ));
+        }
         if let Some(tint) = self.unit_tint(cell, theme) {
             el = el.child(round_corner(div().absolute().inset_0().bg(tint), corner, g.inner_radius()));
         }
@@ -328,6 +347,10 @@ impl Board {
                     Mark::Elimination => inner.bg(theme.elimination).text_color(gpui::white()),
                     Mark::Placement => inner.bg(theme.role_primary).text_color(gpui::white()),
                     Mark::Role(role) => inner.bg(theme.role(role)).text_color(gpui::white()),
+                    Mark::None if self.colors.candidate(cell, digit) != 0 => inner
+                        .bg(theme.paint(self.colors.candidate(cell, digit)))
+                        .text_color(gpui::white())
+                        .font_weight(FontWeight::SEMIBOLD),
                     Mark::None if filtered => inner
                         .bg(theme.accent)
                         .text_color(theme.on_accent)
@@ -343,7 +366,15 @@ impl Board {
                 }
                 inner = inner.child(digit.to_string());
             }
-            let slot_el = div().flex_1().h_full().flex().items_center().justify_center().child(inner);
+            let mut slot_el =
+                div().id(("cand", cell as u32 * 10 + digit as u32)).flex_1().h_full().flex().items_center().justify_center().child(inner);
+            if self.color_mode && present {
+                let on_candidate = self.on_candidate.clone();
+                slot_el = slot_el.cursor_pointer().on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    cx.stop_propagation();
+                    on_candidate(&Candidate::new(cell, digit), window, cx);
+                });
+            }
             let row = &mut rows[((digit - 1) / 3) as usize];
             *row = std::mem::replace(row, div()).child(slot_el);
         }

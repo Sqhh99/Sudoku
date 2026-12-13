@@ -30,6 +30,9 @@ pub fn install(cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action(t.menu_toggle_notes, ToggleNotes),
             MenuItem::action(t.menu_recompute, ResetCandidates),
+            MenuItem::separator(),
+            MenuItem::action(t.set_all_singles, SetAllSingles),
+            MenuItem::action(t.solve_to_next, SolveToNextTechnique),
         ]),
         Menu::new(t.menu_view).items([
             MenuItem::action(t.menu_toggle_panel, ToggleSidePanel),

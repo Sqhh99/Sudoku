@@ -25,6 +25,10 @@ impl Appearance {
     }
 }
 
+/// Blue/orange, green/pink, yellow/purple: complementary pairs for colouring
+/// the two sides of a chain or cluster.
+const PALETTE: [u32; 6] = [0x3b82f6, 0xf97316, 0x22c55e, 0xec4899, 0xeab308, 0xa855f7];
+
 fn c(hex: u32) -> Hsla {
     rgb(hex).into()
 }
@@ -71,6 +75,9 @@ pub struct Theme {
     pub role_d: Hsla,
     pub elimination: Hsla,
     pub link: Hsla,
+
+    /// Manual colouring swatches, in pairs (1/2, 3/4, 5/6).
+    pub palette: [Hsla; 6],
 }
 
 impl Global for Theme {}
@@ -121,6 +128,7 @@ impl Theme {
             role_d: c(0x84cc16),
             elimination: c(0xef4444),
             link: c(0xdc2626),
+            palette: PALETTE.map(c),
         }
     }
 
@@ -162,7 +170,13 @@ impl Theme {
             role_d: c(0x84cc16),
             elimination: c(0xef4444),
             link: c(0xf87171),
+            palette: PALETTE.map(c),
         }
+    }
+
+    /// Colour of palette entry `index` (`1..=6`).
+    pub fn paint(&self, index: u8) -> Hsla {
+        self.palette[(index.clamp(1, 6) - 1) as usize]
     }
 
     pub fn role(&self, role: Role) -> Hsla {
