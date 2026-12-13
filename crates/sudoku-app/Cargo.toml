@@ -1,0 +1,34 @@
+[package]
+name = "sudoku-app"
+description = "Desktop Sudoku player, trainer and analyzer built with GPUI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "sudoku"
+path = "src/main.rs"
+
+[dependencies]
+gpui.workspace = true
+gpui_platform.workspace = true
+rand.workspace = true
+sys-locale.workspace = true
+dirs.workspace = true
+sudoku-core.workspace = true
+sudoku-solver.workspace = true
+sudoku-generator.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+
+[lints]
+workspace = true
+
+[features]
+# Compile Metal shaders at runtime so the app builds with only the Command Line
+# Tools installed. Disable (`--no-default-features`) when full Xcode is available.
+default = ["runtime-shaders"]
+runtime-shaders = ["gpui_platform/runtime_shaders"]
+# Developer tool: render the window offscreen to PNG files and exit.
+# See `src/snapshot.rs`.
+snapshot = ["gpui/test-support", "gpui_platform/test-support", "dep:image"]

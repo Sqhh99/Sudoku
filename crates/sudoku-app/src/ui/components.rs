@@ -1,0 +1,292 @@
+//! Small reusable building blocks: icons, buttons, badges, tooltips.
+
+use crate::assets::Icon;
+use crate::theme::Theme;
+use gpui::{
+    AnyView, App, ClickEvent, Context, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
+    Render, RenderOnce, SharedString, Styled, Svg, Window, div, prelude::*, px, svg,
+};
+use std::rc::Rc;
+
+pub type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+pub fn icon(icon: Icon, size: Pixels, color: Hsla) -> Svg {
+    svg().path(icon.path()).size(size).flex_none().text_color(color)
+}
+
+/// A plain text tooltip.
+pub struct Tooltip {
+    text: SharedString,
+}
+
+impl Tooltip {
+    pub fn view(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+        let text = text.into();
+        move |_, cx| cx.new(|_| Tooltip { text: text.clone() }).into()
+    }
+}
+
+impl Render for Tooltip {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::get(cx);
+        div()
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .bg(theme.surface_raised)
+            .border_1()
+            .border_color(theme.border)
+            .shadow_md()
+            .text_xs()
+            .text_color(theme.text)
+            .child(self.text.clone())
+    }
+}
+
+/// Visual weight of a [`Button`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ButtonStyle {
+    /// Transparent until hovered.
+    Ghost,
+    /// Subtle filled surface.
+    Subtle,
+    /// Accent-coloured call to action.
+    Primary,
+}
+
+/// A button with an optional icon and label.
+#[derive(IntoElement)]
+pub struct Button {
+    id: ElementId,
+    icon: Option<Icon>,
+    label: Option<SharedString>,
+    tooltip: Option<SharedString>,
+    style: ButtonStyle,
+    active: bool,
+    disabled: bool,
+    full_width: bool,
+    grow: bool,
+    on_click: Option<ClickHandler>,
+}
+
+impl Button {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            icon: None,
+            label: None,
+            tooltip: None,
+            style: ButtonStyle::Ghost,
+            active: false,
+            disabled: false,
+            full_width: false,
+            grow: false,
+            on_click: None,
+        }
+    }
+
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(text.into());
+        self
+    }
+
+    pub fn style(mut self, style: ButtonStyle) -> Self {
+        self.style = style;
+        self
+    }
+
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn full_width(mut self) -> Self {
+        self.full_width = true;
+        self
+    }
+
+    /// Share the remaining space of a flex row with sibling buttons.
+    pub fn grow(mut self, grow: bool) -> Self {
+        self.grow = grow;
+        self
+    }
+
+    pub fn on_click(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for Button {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = Theme::get(cx).clone();
+        let (bg, fg, hover_bg) = match (self.style, self.active) {
+            (ButtonStyle::Primary, _) => (theme.accent, theme.on_accent, theme.accent.opacity(0.88)),
+            (_, true) => (theme.accent_soft, theme.accent, theme.accent.opacity(0.2)),
+            (ButtonStyle::Subtle, false) => (theme.surface_raised, theme.text, theme.surface_hover),
+            (ButtonStyle::Ghost, false) => (gpui::transparent_black(), theme.text_muted, theme.surface_hover),
+        };
+        let icon_only = self.label.is_none();
+        let mut el = div()
+            .id(self.id)
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_center()
+            .gap_1p5()
+            .h(px(32.))
+            .rounded_lg()
+            .bg(bg)
+            .text_color(fg)
+            .text_sm()
+            .font_weight(FontWeight::MEDIUM);
+        el = if icon_only { el.w(px(32.)) } else { el.px_3() };
+        if self.style == ButtonStyle::Subtle && !self.active {
+            el = el.border_1().border_color(theme.border);
+        }
+        if self.full_width {
+            el = el.w_full();
+        }
+        if self.grow {
+            el = el.flex_1();
+        }
+        if let Some(i) = self.icon {
+            el = el.child(icon(i, px(16.), fg));
+        }
+        if let Some(label) = self.label {
+            el = el.child(label);
+        }
+        if self.disabled {
+            el = el.opacity(0.4);
+        } else {
+            el = el.cursor_pointer().hover(move |s| s.bg(hover_bg));
+            if let Some(handler) = self.on_click {
+                el = el.on_click(move |e, w, cx| handler(e, w, cx));
+            }
+        }
+        if let Some(tip) = self.tooltip {
+            el = el.tooltip(Tooltip::view(tip));
+        }
+        el
+    }
+}
+
+/// Small rounded label, e.g. a difficulty.
+pub fn badge(text: impl Into<SharedString>, color: Hsla) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap_1p5()
+        .px_2()
+        .py_0p5()
+        .rounded_full()
+        .bg(color.opacity(0.14))
+        .text_color(color)
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(div().size(px(6.)).rounded_full().bg(color))
+        .child(text.into())
+}
+
+/// A keyboard key cap.
+pub fn kbd(text: impl Into<SharedString>, theme: &Theme) -> impl IntoElement {
+    div()
+        .px_1p5()
+        .py_0p5()
+        .rounded_md()
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface_raised)
+        .text_xs()
+        .font_family("Menlo")
+        .text_color(theme.text_muted)
+        .child(text.into())
+}
+
+/// Uppercase caption above a group of controls.
+pub fn caption(text: impl Into<SharedString>, theme: &Theme) -> impl IntoElement {
+    div()
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme.text_faint)
+        .child(text.into().to_uppercase())
+}
+
+/// A rounded surface with a border.
+pub fn card(theme: &Theme) -> gpui::Div {
+    div().rounded_xl().bg(theme.surface).border_1().border_color(theme.border)
+}
+
+/// A coloured dot and text without a background, for quiet status labels.
+pub fn status_label(text: impl Into<SharedString>, color: Hsla) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap_1p5()
+        .text_sm()
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(color)
+        .child(div().size(px(7.)).rounded_full().bg(color))
+        .child(text.into())
+}
+
+/// An on/off switch.
+#[derive(IntoElement)]
+pub struct Switch {
+    id: ElementId,
+    on: bool,
+    on_click: Option<ClickHandler>,
+}
+
+impl Switch {
+    pub fn new(id: impl Into<ElementId>, on: bool) -> Self {
+        Self { id: id.into(), on, on_click: None }
+    }
+
+    pub fn on_click(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for Switch {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = Theme::get(cx);
+        let mut el = div()
+            .id(self.id)
+            .flex_none()
+            .w(px(38.))
+            .h(px(22.))
+            .p(px(2.))
+            .flex()
+            .rounded_full()
+            .cursor_pointer()
+            .bg(if self.on { theme.accent } else { theme.border })
+            .when(self.on, |d| d.justify_end())
+            .child(div().size(px(18.)).rounded_full().bg(gpui::white()).shadow_sm());
+        if let Some(handler) = self.on_click {
+            el = el.on_click(move |e, w, cx| handler(e, w, cx));
+        }
+        el
+    }
+}
+
+/// A row of mutually exclusive options.
+pub fn segmented(theme: &Theme) -> gpui::Div {
+    div().flex().p_0p5().gap_0p5().rounded_lg().bg(theme.surface_raised).border_1().border_color(theme.border)
+}

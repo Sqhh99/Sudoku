@@ -1,0 +1,81 @@
+//! Randomized soundness check of every solving technique.
+//!
+//! For many random puzzles, every step any technique reports at every stage
+//! of the solution must agree with the brute-force solution: placements must
+//! match it and eliminations must never remove a solution digit.
+
+use rand::SeedableRng;
+use rand::rngs::StdRng;
+use std::collections::BTreeMap;
+use sudoku_core::Grid;
+use sudoku_generator::{Symmetry, minimal_puzzle};
+use sudoku_solver::{Solver, Step, Technique};
+
+fn check_step(step: &Step, solution: &[u8; 81], grid: &Grid) {
+    for p in &step.placements {
+        assert_eq!(
+            solution[p.cell as usize], p.digit,
+            "wrong placement by {step}\n{}",
+            grid.to_pencilmark_string()
+        );
+    }
+    for e in &step.eliminations {
+        assert_ne!(
+            solution[e.cell as usize], e.digit,
+            "eliminated the solution by {step}\n{}",
+            grid.to_pencilmark_string()
+        );
+        assert!(grid.has_candidate(e.cell, e.digit), "eliminates a missing candidate: {step}");
+    }
+}
+
+#[test]
+fn every_step_agrees_with_the_solution() {
+    let count: u64 = std::env::var("VALIDITY_PUZZLES").ok().and_then(|v| v.parse().ok()).unwrap_or(40);
+    let solver = Solver::default();
+    let mut usage: BTreeMap<Technique, usize> = BTreeMap::new();
+    for seed in 0..count {
+        let mut rng = StdRng::seed_from_u64(seed);
+        let symmetry = if seed % 2 == 0 { Symmetry::Rotational } else { Symmetry::None };
+        let (puzzle, solution) = minimal_puzzle(symmetry, &mut rng);
+        let mut grid = Grid::from_values(&puzzle);
+        while grid.unsolved_count() > 0 {
+            for step in solver.all_steps(&grid) {
+                check_step(&step, &solution, &grid);
+                *usage.entry(step.technique).or_default() += 1;
+            }
+            let step = solver.next_step(&grid).expect("solver always finds a step");
+            check_step(&step, &solution, &grid);
+            step.apply(&mut grid);
+        }
+        assert_eq!(grid.values(), &solution);
+    }
+    eprintln!("technique coverage:");
+    for (t, n) in &usage {
+        eprintln!("  {:32} {n}", t.name());
+    }
+}
+
+#[test]
+fn famous_puzzles_are_solved_and_rated() {
+    let solver = Solver::default();
+    let cases = [
+        "53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79",
+        "8..........36......7..9.2...5...7.......457.....1...3...1....68..85...1..9....4..",
+        ".......39.....1..5..3.5.8....8.9...6.7...2...1..4.......9.8..5..2....6..4..7.....",
+        "1.......2.9.4...5...6...7...5.9.3.......7.......85..4.7.....6...3...9.8...2.....1",
+        "4.....8.5.3..........7......2.....6.....8.4......1.......6.3.7.5..2.....1.4......",
+    ];
+    for text in cases {
+        let grid = Grid::parse(text).unwrap();
+        let solution = *sudoku_core::brute_force::count_solutions(grid.values()).solution().unwrap();
+        let result = solver.solve(&grid);
+        assert!(result.solved, "not solved: {text}");
+        let mut g = grid.clone();
+        for step in &result.steps {
+            check_step(step, &solution, &g);
+            step.apply(&mut g);
+        }
+        eprintln!("{text}: {} ({} steps, score {})", result.difficulty, result.steps.len(), result.score);
+    }
+}

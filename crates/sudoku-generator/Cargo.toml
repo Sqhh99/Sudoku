@@ -1,0 +1,15 @@
+[package]
+name = "sudoku-generator"
+description = "Random Sudoku generation with unique solutions and target difficulty"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sudoku-core.workspace = true
+sudoku-solver.workspace = true
+rand.workspace = true
+
+[lints]
+workspace = true

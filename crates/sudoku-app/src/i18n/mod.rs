@@ -1,0 +1,321 @@
+//! Localisation.
+//!
+//! Every user-visible string lives in a [`Strings`] table, one per
+//! [`Language`] (`en.rs`, `ja.rs`, `zh.rs`). Views fetch the active table
+//! with [`tr`]. Templates use `{}` placeholders filled in order by [`fill`].
+//! To add a language, copy `en.rs`, translate it and add a variant below.
+
+mod en;
+mod ja;
+mod zh;
+
+use gpui::{App, Global};
+use std::fmt::Display;
+use sudoku_solver::{Category, Difficulty, Technique};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Language {
+    English,
+    Japanese,
+    Chinese,
+}
+
+impl Language {
+    pub const ALL: [Language; 3] = [Language::English, Language::Japanese, Language::Chinese];
+
+    /// Stable identifier used in the settings file.
+    pub fn code(self) -> &'static str {
+        match self {
+            Language::English => "en",
+            Language::Japanese => "ja",
+            Language::Chinese => "zh",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        let code = code.to_ascii_lowercase();
+        Self::ALL.into_iter().find(|l| code.starts_with(l.code()))
+    }
+
+    /// The language's name written in itself.
+    pub fn native_name(self) -> &'static str {
+        match self {
+            Language::English => "English",
+            Language::Japanese => "日本語",
+            Language::Chinese => "简体中文",
+        }
+    }
+
+    /// The system language if supported, else English.
+    pub fn detect() -> Self {
+        sys_locale::get_locales()
+            .find_map(|l| Self::from_code(&l))
+            .unwrap_or(Language::English)
+    }
+
+    pub fn next(self) -> Self {
+        Self::ALL[(self as usize + 1) % Self::ALL.len()]
+    }
+
+    pub fn strings(self) -> &'static Strings {
+        match self {
+            Language::English => &en::STRINGS,
+            Language::Japanese => &ja::STRINGS,
+            Language::Chinese => &zh::STRINGS,
+        }
+    }
+}
+
+/// The active language.
+pub struct Locale(pub Language);
+
+impl Global for Locale {}
+
+/// The active string table.
+pub fn tr(cx: &App) -> &'static Strings {
+    cx.try_global::<Locale>().map(|l| l.0).unwrap_or(Language::English).strings()
+}
+
+/// Replaces each `{}` in `template` with the next argument.
+pub fn fill(template: &str, args: &[&dyn Display]) -> String {
+    let mut out = String::with_capacity(template.len() + 16);
+    let mut args = args.iter();
+    let mut rest = template;
+    while let Some(i) = rest.find("{}") {
+        out.push_str(&rest[..i]);
+        match args.next() {
+            Some(a) => out.push_str(&a.to_string()),
+            None => out.push_str("{}"),
+        }
+        rest = &rest[i + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// All user-visible text in one language.
+pub struct Strings {
+    pub app_name: &'static str,
+
+    // Title bar
+    pub new_game: &'static str,
+    pub new_game_tip: &'static str,
+    pub undo_tip: &'static str,
+    pub redo_tip: &'static str,
+    pub show_panel_tip: &'static str,
+    pub hide_panel_tip: &'static str,
+    pub pause_tip: &'static str,
+    pub resume_tip: &'static str,
+    pub badge_multiple: &'static str,
+    pub badge_no_solution: &'static str,
+
+    // Banner above the board
+    pub editor_banner: &'static str,
+    pub cancel: &'static str,
+    pub done: &'static str,
+    /// `{}` = what is previewed.
+    pub previewing: &'static str,
+    pub apply: &'static str,
+    pub back_to_game: &'static str,
+
+    // Board overlays
+    /// `{}` = difficulty.
+    pub generating: &'static str,
+    pub generating_detail: &'static str,
+    pub paused: &'static str,
+    pub resume: &'static str,
+    pub resume_previous: &'static str,
+
+    // Keypad
+    pub mode_notes: &'static str,
+    pub erase_tip: &'static str,
+    pub hint: &'static str,
+    pub hint_tip: &'static str,
+    /// `{}` digit, `{}` digit.
+    pub digit_tip: &'static str,
+
+    // Toasts
+    pub toast_no_solution: &'static str,
+    pub toast_multiple: &'static str,
+    /// `{}` digit, `{}` unit.
+    pub toast_digit_twice: &'static str,
+    pub toast_min_givens: &'static str,
+    pub toast_wrong_entries: &'static str,
+    pub toast_no_step: &'static str,
+    pub toast_candidates_recomputed: &'static str,
+    pub toast_copied: &'static str,
+    pub toast_bad_clipboard: &'static str,
+
+    // Previews
+    /// `{}` = step number.
+    pub path_step_label: &'static str,
+    pub available_step: &'static str,
+
+    // Panel tabs
+    pub tab_hint: &'static str,
+    pub tab_steps: &'static str,
+    pub tab_path: &'static str,
+    pub tab_stats: &'static str,
+
+    // Hint tab
+    pub editor_title: &'static str,
+    pub editor_text: &'static str,
+    pub thinking: &'static str,
+    pub thinking_text: &'static str,
+    pub solved_title: &'static str,
+    pub solved_text: &'static str,
+    pub stuck_title: &'static str,
+    pub stuck_text: &'static str,
+    pub get_hint: &'static str,
+    pub game_caption: &'static str,
+    pub restart: &'static str,
+    pub fill_candidates: &'static str,
+    pub copy_puzzle: &'static str,
+    pub paste_puzzle: &'static str,
+    pub reveal_solution: &'static str,
+    pub enter_puzzle: &'static str,
+    pub next_step: &'static str,
+    pub show_pattern: &'static str,
+    pub dismiss: &'static str,
+    pub apply_tip: &'static str,
+
+    // Steps / path tabs
+    pub finding_steps: &'static str,
+    pub nothing_to_do: &'static str,
+    pub no_step_available: &'static str,
+    /// `{}` = count.
+    pub steps_available: &'static str,
+    pub solving_path: &'static str,
+    pub nothing_left: &'static str,
+    pub grid_complete: &'static str,
+    /// `{}` steps, `{}` score.
+    pub path_summary: &'static str,
+
+    // Stats tab
+    pub no_solution_title: &'static str,
+    pub no_solution_text: &'static str,
+    pub multiple_title: &'static str,
+    pub multiple_text: &'static str,
+    pub difficulty: &'static str,
+    pub score: &'static str,
+    pub hardest_technique: &'static str,
+    pub logical_steps: &'static str,
+    pub techniques_needed: &'static str,
+    pub rating: &'static str,
+    pub this_game: &'static str,
+    pub time: &'static str,
+    pub givens: &'static str,
+    pub empty_cells: &'static str,
+    pub mistakes: &'static str,
+    pub hints_used: &'static str,
+    pub waiting: &'static str,
+    pub analysing: &'static str,
+
+    // Legend
+    pub fish_body: &'static str,
+    pub fins: &'static str,
+    pub chain_on: &'static str,
+    pub chain_off: &'static str,
+    pub wing_digit: &'static str,
+    pub pivot_link: &'static str,
+    pub conclusion: &'static str,
+    pub assumption: &'static str,
+    pub pattern: &'static str,
+    pub supporting: &'static str,
+    pub color_a: &'static str,
+    pub color_b: &'static str,
+    pub color_c: &'static str,
+    pub removed: &'static str,
+    pub strong_link: &'static str,
+    pub weak_link: &'static str,
+
+    // Dialogs
+    pub enter_your_own: &'static str,
+    pub solved_big: &'static str,
+    pub hints: &'static str,
+    pub close: &'static str,
+    pub language: &'static str,
+
+    // Menus
+    pub menu_game: &'static str,
+    pub menu_edit: &'static str,
+    pub menu_view: &'static str,
+    pub menu_help: &'static str,
+    pub menu_services: &'static str,
+    pub menu_quit: &'static str,
+    pub menu_new_game: &'static str,
+    pub menu_pause: &'static str,
+    pub menu_undo: &'static str,
+    pub menu_redo: &'static str,
+    pub menu_toggle_notes: &'static str,
+    pub menu_recompute: &'static str,
+    pub menu_toggle_candidates: &'static str,
+    pub menu_toggle_theme: &'static str,
+    pub menu_toggle_panel: &'static str,
+    pub menu_next_language: &'static str,
+
+
+    // Settings and new controls
+    pub settings_tip: &'static str,
+    pub settings_title: &'static str,
+    pub tab_general: &'static str,
+    pub tab_keyboard: &'static str,
+    pub appearance: &'static str,
+    pub appearance_system: &'static str,
+    pub appearance_light: &'static str,
+    pub appearance_dark: &'static str,
+    pub gameplay: &'static str,
+    pub auto_candidates: &'static str,
+    pub auto_candidates_desc: &'static str,
+    pub highlight_mistakes: &'static str,
+    pub highlight_mistakes_desc: &'static str,
+    pub erase: &'static str,
+    pub notes_tip: &'static str,
+    pub menu_settings: &'static str,
+
+    /// Descriptions for [`crate::actions::SHORTCUT_KEYS`], in the same order.
+    pub shortcuts: [&'static str; 18],
+
+    pub technique: fn(Technique) -> &'static str,
+    pub technique_summary: fn(Technique) -> &'static str,
+    pub category: fn(Category) -> &'static str,
+    pub difficulty_name: fn(Difficulty) -> &'static str,
+    pub difficulty_blurb: fn(Difficulty) -> &'static str,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fill_replaces_in_order() {
+        assert_eq!(fill("{} of {}", &[&1, &"x"]), "1 of x");
+        assert_eq!(fill("no args {}", &[]), "no args {}");
+    }
+
+    #[test]
+    fn every_language_names_every_technique() {
+        for lang in Language::ALL {
+            let s = lang.strings();
+            for &t in Technique::ALL {
+                assert!(!(s.technique)(t).is_empty());
+                assert!(!(s.technique_summary)(t).is_empty());
+            }
+            for d in Difficulty::ALL {
+                assert!(!(s.difficulty_name)(d).is_empty());
+            }
+            // Templates keep their placeholders.
+            assert_eq!(s.generating.matches("{}").count(), 1, "{lang:?}");
+            assert_eq!(s.digit_tip.matches("{}").count(), 2, "{lang:?}");
+            assert_eq!(s.path_summary.matches("{}").count(), 2, "{lang:?}");
+            assert_eq!(s.toast_digit_twice.matches("{}").count(), 2, "{lang:?}");
+        }
+    }
+
+    #[test]
+    fn language_codes() {
+        assert_eq!(Language::from_code("ja-JP"), Some(Language::Japanese));
+        assert_eq!(Language::from_code("zh-Hans-CN"), Some(Language::Chinese));
+        assert_eq!(Language::from_code("fr-FR"), None);
+    }
+}

@@ -1,0 +1,446 @@
+//! Window chrome: title bar, board column and keypad.
+
+use crate::assets::Icon;
+use crate::game::{InputMode, Validity};
+use crate::i18n::{Strings, fill, tr};
+use crate::theme::Theme;
+use crate::ui::app::{PreviewSource, SudokuApp};
+use crate::ui::board::{Board, CellPress, Geometry, Reveal};
+use crate::ui::components::{Button, ButtonStyle, Tooltip, icon, status_label};
+use gpui::{
+    AnyElement, Context, FontWeight, IntoElement, MouseButton, ParentElement, Styled, Window, div, prelude::*,
+    px,
+};
+use std::rc::Rc;
+use sudoku_core::CellSet;
+
+const TITLE_BAR_HEIGHT: f32 = 56.;
+const PANEL_WIDTH: f32 = 348.;
+const KEYPAD_HEIGHT: f32 = 112.;
+const BANNER_HEIGHT: f32 = 44.;
+const MAX_BOARD: f32 = 860.;
+/// Width of the keypad when it sits beside the board.
+const SIDE_KEYPAD_WIDTH: f32 = 232.;
+
+/// Where the keypad goes relative to the board.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum KeypadPlacement {
+    Below,
+    Beside,
+}
+
+impl SudokuApp {
+    pub(crate) fn render_title_bar(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::get(cx).clone();
+        let t = tr(cx);
+        let drag_region = || {
+            div().flex_1().h_full().on_mouse_down(MouseButton::Left, |e, window, _| {
+                if e.click_count >= 2 {
+                    window.titlebar_double_click();
+                } else {
+                    window.start_window_move();
+                }
+            })
+        };
+
+        // Centre: difficulty, timer and pause, with a thin progress line below.
+        let busy = self.is_busy();
+        let status = match self.game.validity() {
+            _ if busy || self.editor.is_some() => None,
+            Validity::Multiple => Some(status_label(t.badge_multiple, theme.warning).into_any_element()),
+            Validity::Invalid => Some(status_label(t.badge_no_solution, theme.danger).into_any_element()),
+            Validity::Unique => self
+                .game
+                .difficulty
+                .map(|d| status_label((t.difficulty_name)(d), theme.difficulty(d)).into_any_element()),
+        };
+        let progress = self.game.progress();
+        let centre = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_1()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .children(status)
+                    .child(
+                        div()
+                            .text_base()
+                            .font_family("Menlo")
+                            .text_color(theme.text_muted)
+                            .child(self.game.clock.format()),
+                    )
+                    .child(
+                        Button::new("pause")
+                            .icon(if self.paused { Icon::Play } else { Icon::Pause })
+                            .tooltip(if self.paused { t.resume_tip } else { t.pause_tip })
+                            .disabled(self.editor.is_some() || busy)
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_pause(cx))),
+                    ),
+            )
+            .child(
+                div()
+                    .w(px(160.))
+                    .h(px(2.))
+                    .rounded_full()
+                    .bg(theme.border)
+                    .child(div().h_full().rounded_full().bg(theme.accent).w(gpui::relative(progress))),
+            );
+
+        let panel_open = self.settings.panel_open;
+        let actions = div()
+            .flex_1()
+            .h_full()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(drag_region())
+            .child(
+                Button::new("undo")
+                    .icon(Icon::Undo)
+                    .tooltip(t.undo_tip)
+                    .disabled(!self.game.can_undo())
+                    .on_click(cx.listener(|this, _, _, cx| this.undo(cx))),
+            )
+            .child(
+                Button::new("redo")
+                    .icon(Icon::Redo)
+                    .tooltip(t.redo_tip)
+                    .disabled(!self.game.can_redo())
+                    .on_click(cx.listener(|this, _, _, cx| this.redo(cx))),
+            )
+            .child(
+                Button::new("toggle-panel")
+                    .icon(if panel_open { Icon::PanelRightClose } else { Icon::PanelRightOpen })
+                    .tooltip(if panel_open { t.hide_panel_tip } else { t.show_panel_tip })
+                    .active(!panel_open)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
+            )
+            .child(
+                Button::new("settings")
+                    .icon(Icon::Settings)
+                    .tooltip(t.settings_tip)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.overlay = Some(crate::ui::app::Overlay::Settings);
+                        cx.notify();
+                    })),
+            )
+            .child(div().w(px(6.)))
+            .child(
+                Button::new("new-game")
+                    .icon(Icon::Sparkles)
+                    .label(t.new_game)
+                    .style(ButtonStyle::Primary)
+                    .tooltip(t.new_game_tip)
+                    .on_click(cx.listener(|this, _, _, cx| this.open_menu(cx))),
+            );
+
+        // Equal-width sides keep the centre cluster centred in the window.
+        div()
+            .h(px(TITLE_BAR_HEIGHT))
+            .flex_none()
+            .flex()
+            .items_center()
+            .pl(px(84.))
+            .pr_4()
+            .child(drag_region())
+            .child(centre)
+            .child(actions)
+    }
+
+    pub(crate) fn render_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let panel_open = self.settings.panel_open;
+        let viewport = window.viewport_size();
+        let side = if panel_open { PANEL_WIDTH + 24. } else { 0. };
+        let banner = self.render_banner(cx);
+        let banner_height = if banner.is_some() { BANNER_HEIGHT } else { 0. };
+        let height = f32::from(viewport.height) - TITLE_BAR_HEIGHT - banner_height - 40.;
+        let width = f32::from(viewport.width) - side - 48.;
+        // Pick whichever keypad placement leaves the larger board.
+        let below = (height - KEYPAD_HEIGHT - 16.).min(width);
+        let beside = height.min(width - SIDE_KEYPAD_WIDTH - 32.);
+        let placement = if beside > below + 24. { KeypadPlacement::Beside } else { KeypadPlacement::Below };
+        let board_size = below.max(beside).clamp(300., MAX_BOARD);
+        let geometry = Geometry::for_size(board_size);
+
+        let board_column = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .children(banner.map(|b| b.w(px(geometry.size()))))
+            .child(self.render_board(geometry, cx));
+        let play_area = match placement {
+            KeypadPlacement::Below => {
+                board_column.gap_4().child(self.render_keypad(geometry.size(), placement, cx))
+            }
+            // The keypad sits centred beside the board.
+            KeypadPlacement::Beside => div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_8()
+                .child(board_column)
+                .child(self.render_keypad(SIDE_KEYPAD_WIDTH, placement, cx)),
+        };
+
+        div()
+            .flex_1()
+            .min_h_0()
+            .relative()
+            .flex()
+            .flex_row()
+            .gap_6()
+            .px_6()
+            .pb_6()
+            .child(
+                div().flex_1().min_w_0().flex().items_center().justify_center().child(
+                    // Presses on the board or keypad must not reach the root,
+                    // which deselects on any other click.
+                    play_area.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+                ),
+            )
+            .children(panel_open.then(|| {
+                div().w(px(PANEL_WIDTH)).flex_none().h_full().child(self.render_panel(window, cx))
+            }))
+            .children(self.menu_visible().then(|| {
+                self.render_game_menu(panel_open.then_some(PANEL_WIDTH + 24. + 24.), cx)
+            }))
+    }
+
+    /// Context line above the board while entering a puzzle or previewing a
+    /// step; `None` otherwise so the board can use the space.
+    fn render_banner(&mut self, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        let theme = Theme::get(cx).clone();
+        let t = tr(cx);
+        let row = div().h(px(BANNER_HEIGHT - 8.)).flex().items_center().gap_2().px_3().rounded_lg();
+        if self.editor.is_some() {
+            return Some(
+                row.bg(theme.accent_soft)
+                    .child(icon(Icon::SquarePen, px(16.), theme.accent))
+                    .child(div().flex_1().text_sm().truncate().child(t.editor_banner))
+                    .child(
+                        Button::new("editor-cancel")
+                            .label(t.cancel)
+                            .on_click(cx.listener(|this, _, _, cx| this.cancel_editor(cx))),
+                    )
+                    .child(
+                        Button::new("editor-done")
+                            .label(t.done)
+                            .icon(Icon::Check)
+                            .style(ButtonStyle::Primary)
+                            .on_click(cx.listener(|this, _, _, cx| this.finish_editor(cx))),
+                    ),
+            );
+        }
+        let preview = self.preview.as_ref()?;
+        let can_apply = preview.grid == *self.game.grid();
+        let what = match preview.source {
+            PreviewSource::Path(i) => fill(t.path_step_label, &[&(i + 1)]),
+            PreviewSource::Available => t.available_step.to_string(),
+        };
+        Some(
+            row.bg(theme.cover_unit)
+                .child(icon(Icon::Eye, px(16.), theme.warning))
+                .child(div().flex_1().text_sm().truncate().child(fill(t.previewing, &[&what])))
+                .children(can_apply.then(|| {
+                    Button::new("preview-apply")
+                        .label(t.apply)
+                        .icon(Icon::Check)
+                        .on_click(cx.listener(|this, _, _, cx| this.apply_preview(cx)))
+                }))
+                .child(
+                    Button::new("preview-close")
+                        .label(t.back_to_game)
+                        .style(ButtonStyle::Subtle)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.preview = None;
+                            cx.notify();
+                        })),
+                ),
+        )
+    }
+
+    /// Compact hint card shown with the keypad while the side panel is hidden.
+    fn render_hint_card_compact(&self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> AnyElement {
+        let card = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_xl()
+            .bg(theme.accent_soft)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(icon(Icon::Lightbulb, px(16.), theme.accent))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(self.hint.as_ref().map(|h| (t.technique)(h.step.technique)).unwrap_or(t.thinking)),
+                    )
+                    .children(self.hint.is_some().then(|| {
+                        Button::new("bar-dismiss").icon(Icon::X).tooltip(t.dismiss).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.hint = None;
+                                cx.notify();
+                            },
+                        ))
+                    })),
+            );
+        let Some(hint) = &self.hint else { return card.into_any_element() };
+        match hint.reveal {
+            Reveal::Area => card
+                .child(div().text_xs().text_color(theme.text_muted).child((t.technique_summary)(hint.step.technique)))
+                .child(
+                    Button::new("bar-reveal")
+                        .icon(Icon::Eye)
+                        .label(t.show_pattern)
+                        .style(ButtonStyle::Subtle)
+                        .full_width()
+                        .on_click(cx.listener(|this, _, _, cx| this.hint(cx))),
+                )
+                .into_any_element(),
+            Reveal::Full => card
+                .child(div().text_xs().font_family("Menlo").text_color(theme.accent).child(hint.step.effect()))
+                .child(
+                    Button::new("bar-apply")
+                        .icon(Icon::Check)
+                        .label(t.apply)
+                        .style(ButtonStyle::Primary)
+                        .full_width()
+                        .tooltip(t.apply_tip)
+                        .on_click(cx.listener(|this, _, _, cx| this.apply_hint(cx))),
+                )
+                .into_any_element(),
+        }
+    }
+
+    fn render_board(&mut self, geometry: Geometry, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_press = cx.listener(|this, press: &CellPress, _, cx| this.press_cell(press, cx));
+        let on_drag = cx.listener(|this, cell: &u8, _, cx| this.drag_to_cell(*cell, cx));
+        let step = if let Some(p) = &self.preview {
+            Some((p.step.clone(), Reveal::Full))
+        } else {
+            self.hint.as_ref().map(|h| (h.step.clone(), h.reveal))
+        };
+        let wrong: CellSet = if self.settings.highlight_mistakes && self.preview.is_none() && self.editor.is_none() {
+            self.game.wrong_cells().into_iter().collect()
+        } else {
+            CellSet::EMPTY
+        };
+        Board {
+            grid: self.display_grid(),
+            notes: self.display_notes(),
+            geometry,
+            selection: if self.preview.is_some() { CellSet::EMPTY } else { self.selection },
+            cursor: self.cursor,
+            highlight_digit: self.filter_digit,
+            wrong,
+            step,
+            hidden: self.menu_visible(),
+            on_press: Rc::new(on_press),
+            on_drag: Rc::new(on_drag),
+        }
+    }
+
+    fn render_keypad(&mut self, width: f32, placement: KeypadPlacement, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::get(cx).clone();
+        let t = tr(cx);
+        let beside = placement == KeypadPlacement::Beside;
+        let notes = self.mode == InputMode::Notes;
+
+        let show_hint_card = !self.settings.panel_open && (self.hint.is_some() || self.hint_task.is_some());
+        let hint_card = show_hint_card.then(|| self.render_hint_card_compact(&theme, t, cx));
+
+        let tools = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(
+                Button::new("mode-notes")
+                    .icon(Icon::Pencil)
+                    .label(t.mode_notes)
+                    .active(notes)
+                    .grow(beside)
+                    .tooltip(t.notes_tip)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_mode(cx))),
+            )
+            .child(
+                Button::new("erase")
+                    .icon(Icon::Eraser)
+                    .label(t.erase)
+                    .grow(beside)
+                    .tooltip(t.erase_tip)
+                    .on_click(cx.listener(|this, _, _, cx| this.erase(cx))),
+            )
+            .when(!beside, |d| d.child(div().flex_1()))
+            .child(
+                Button::new("hint")
+                    .icon(Icon::Lightbulb)
+                    .label(t.hint)
+                    .grow(beside)
+                    .tooltip(t.hint_tip)
+                    .on_click(cx.listener(|this, _, _, cx| this.hint(cx))),
+            );
+
+        // Phone-style numpad beside the board, a single row below it.
+        let order: [u8; 9] = if beside { [7, 8, 9, 4, 5, 6, 1, 2, 3] } else { [1, 2, 3, 4, 5, 6, 7, 8, 9] };
+        let key_height = if beside { 72. } else { 64. };
+        let mut digits = if beside { div().grid().grid_cols(3).gap_1() } else { div().flex().gap_1() };
+        for d in order {
+            let remaining = if self.editor.is_some() { 9 } else { self.game.remaining(d) };
+            let done = remaining == 0;
+            let active = self.filter_digit == Some(d);
+            let color = if active { theme.accent } else { theme.text };
+            let hover = theme.surface_hover;
+            let key = div()
+                .id(("digit", d as u32))
+                .when(!beside, |k| k.flex_1())
+                .h(px(key_height))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_xl()
+                .when(active, |k| k.bg(theme.accent_soft))
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .when(done, |k| k.opacity(0.3))
+                .on_click(cx.listener(move |this, _, _, cx| this.enter_digit(d, false, cx)))
+                .tooltip(Tooltip::view(fill(t.digit_tip, &[&d, &d])))
+                .child(
+                    // Digit with its remaining count as a superscript.
+                    div()
+                        .relative()
+                        .child(
+                            div()
+                                .text_size(px(36.))
+                                .line_height(px(40.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(color)
+                                .child(d.to_string()),
+                        )
+                        .when(!done, |w| {
+                            w.child(
+                                div()
+                                    .absolute()
+                                    .top(px(-4.))
+                                    .right(px(-14.))
+                                    .text_size(px(14.))
+                                    .text_color(theme.text_faint)
+                                    .child(remaining.to_string()),
+                            )
+                        }),
+                );
+            digits = digits.child(key);
+        }
+
+        div().w(px(width)).flex().flex_col().gap_3().children(hint_card).child(tools).child(digits)
+    }
+}

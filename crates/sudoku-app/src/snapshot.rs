@@ -1,0 +1,114 @@
+//! Developer tool: scripted offscreen screenshots.
+//!
+//! Build with `--features snapshot` and run with
+//! `SUDOKU_SNAPSHOT="out_dir;cmd,cmd|cmd,cmd|..."`. Each `|`-separated group
+//! of commands is executed, then the window is rendered to
+//! `out_dir/shot-N.png`. The app quits when the script ends.
+//!
+//! Commands: `wait`, `select:<cell>`, `digit:<d>`, `note:<d>`, `hint`,
+//! `apply`, `panel:hint|steps|path|stats`, `preview:<i>`, `theme`,
+//! `notes`, `menu`, `continue`, `overlay:settings|solved`, `keyspage`, `pause`, `auto`,
+//! `fill`, `addselect:<cell>`,
+//! `lang:en|ja|zh`, `sidepanel` (toggle),
+//! `puzzle:<81 chars>`.
+
+use crate::ui::app::{Overlay, Panel, SudokuApp};
+use crate::i18n::Language;
+use gpui::{App, AppContext as _, AsyncApp, Context, Window, WindowHandle};
+use std::time::Duration;
+
+pub fn start(handle: WindowHandle<SudokuApp>, spec: String, cx: &mut App) {
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        let (dir, script) = spec.split_once(';').unwrap_or((".", ""));
+        let _ = std::fs::create_dir_all(dir);
+        // Give the generator time to deliver the first puzzle.
+        cx.background_executor().timer(Duration::from_millis(1500)).await;
+        for (n, group) in script.split('|').enumerate() {
+            for cmd in group.split(',').filter(|c| !c.is_empty()) {
+                if cmd == "wait" {
+                    cx.background_executor().timer(Duration::from_millis(1200)).await;
+                    continue;
+                }
+                let _ = handle.update(cx, |app, window, cx| app.run_command(cmd, window, cx));
+                cx.background_executor().timer(Duration::from_millis(150)).await;
+            }
+            // Let analysis tasks finish and a frame render.
+            cx.background_executor().timer(Duration::from_millis(600)).await;
+            // Draw explicitly: the display link does not fire while the screen
+            // is locked or the window is hidden.
+            let _ = cx.update_window(handle.into(), |_, window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+            let path = format!("{dir}/shot-{n}.png");
+            let _ = cx.update_window(handle.into(), |_, window, _| match window.render_to_image() {
+                Ok(img) => match img.save(&path) {
+                    Ok(()) => eprintln!("snapshot: wrote {path}"),
+                    Err(e) => eprintln!("snapshot: {e}"),
+                },
+                Err(e) => eprintln!("snapshot: render failed: {e}"),
+            });
+        }
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
+}
+
+impl SudokuApp {
+    fn run_command(&mut self, cmd: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let (name, arg) = cmd.split_once(':').unwrap_or((cmd, ""));
+        let num = || arg.parse::<u8>().unwrap_or(0);
+        match name {
+            "select" => {
+                self.selection = sudoku_core::CellSet::single(num());
+                self.cursor = Some(num());
+            }
+            "addselect" => {
+                self.selection.insert(num());
+                self.cursor = Some(num());
+            }
+            "digit" => self.enter_digit(num(), false, cx),
+            "note" => self.enter_digit(num(), true, cx),
+            "hint" => self.hint(cx),
+            "apply" => self.apply_hint(cx),
+            "panel" => {
+                let panel = match arg {
+                    "steps" => Panel::Steps,
+                    "path" => Panel::Path,
+                    "stats" => Panel::Stats,
+                    _ => Panel::Hint,
+                };
+                self.set_panel(panel, cx);
+            }
+            "preview" => self.preview_path_step(arg.parse().unwrap_or(0), cx),
+            "theme" => self.toggle_theme(window, cx),
+            "keyspage" => self.settings_page = crate::ui::app::SettingsPage::Keyboard,
+            "auto" => self.toggle_auto_candidates(cx),
+            "lang" => {
+                if let Some(lang) = Language::from_code(arg) {
+                    self.set_language(lang, window, cx);
+                }
+            }
+            "sidepanel" => self.toggle_side_panel(cx),
+            "notes" => self.toggle_mode(cx),
+            "pause" => self.toggle_pause(cx),
+            "fill" => self.fill_notes(cx),
+            "menu" => self.open_menu(cx),
+            "continue" => self.close_menu(cx),
+            "overlay" => {
+                self.overlay = match arg {
+                    "settings" => Some(Overlay::Settings),
+                    "solved" => Some(Overlay::Solved),
+                    _ => None,
+                }
+            }
+            "puzzle" => {
+                if let Ok(grid) = sudoku_core::Grid::parse(arg) {
+                    self.load_custom_for_snapshot(grid, cx);
+                }
+            }
+            _ => eprintln!("snapshot: unknown command {cmd}"),
+        }
+        cx.notify();
+    }
+}

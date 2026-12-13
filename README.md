@@ -1,1 +1,124 @@
 # Sudoku
+
+A Sudoku player, trainer and analyzer written in Rust with [GPUI](https://gpui.rs).
+It is a reimplementation of [HoDoKu](https://sourceforge.net/projects/hodoku/)'s
+core ideas (human-style solver, difficulty rating, hints, solution path) with a
+new, modern interface. Icons are from [Lucide](https://lucide.dev) (ISC licence),
+downloaded via [allsvgicons.com](https://allsvgicons.com/pack/lucide/).
+
+## Running
+
+```sh
+cargo run --release -p sudoku-app
+```
+
+The toolchain is pinned in `rust-toolchain.toml` (GPUI tracks the latest stable
+Rust). Metal shaders are compiled at runtime (`runtime-shaders` feature, on by
+default), so only the Xcode Command Line Tools are required. With full Xcode
+installed you can build with `--no-default-features` to precompile them.
+
+## Features
+
+* Random puzzles in five levels (Easy, Medium, Hard, Unfair, Extreme), each with
+  a unique solution and rated by the logical solver. One puzzle per level is
+  pre-generated in the background, so "New game" is usually instant.
+* Pencil marks are the player's own and start empty. "Fill candidates" (`⌘R`)
+  fills them in, and *Show all candidates* (Settings) displays the logical
+  candidates instead. Hints work either way: they always draw the
+  candidates they use.
+* Drag across cells (or ⌘/⇧-click) to select several; digits then toggle a
+  pencil mark in all of them at once. Clicking outside the board deselects.
+  Any note may be written; notes that a placed digit rules out show in red.
+* Pausing (or "New game") blurs the board and shows the game menu: continue,
+  resume the previous unfinished game, or start a new one. The current and
+  previous games are saved automatically and restored on the next launch.
+* Digit highlighting, mistake highlighting (optional), undo/redo, pause, timer.
+* Progressive hints: first the area to look at, then the full pattern with
+  coloured candidates, chain arrows and eliminations, then apply.
+* **Steps** tab: every step currently available, grouped by technique, with
+  board previews.
+* **Path** tab: the full logical solution from the current position.
+* **Stats** tab: difficulty, score and the techniques the puzzle requires.
+* Paste / copy puzzles (`⌘V` / `⌘C`, any common one-line or block format) and
+  enter your own puzzles.
+* English, Japanese (日本語) and Simplified Chinese (简体中文), including
+  technique names and explanations. The system language is used by default;
+  switch with the language button or `L`.
+* Collapsible side panel (`⌘B`): the board grows, the keypad moves beside it
+  when that leaves more room, and hints appear as a compact bar above the board.
+* A settings dialog (gear icon, `⌘,`) holds appearance (system / light /
+  dark), language, gameplay options and the keyboard shortcut list.
+* Settings and games are remembered between launches
+  (`~/Library/Application Support/sudoku/settings.txt` on macOS).
+
+## Workspace layout
+
+| Crate | Purpose |
+| --- | --- |
+| `crates/sudoku-core` | Grid model: bit sets, units/peers, `Grid` (values, givens, candidates), parsing and a fast brute-force solver. |
+| `crates/sudoku-solver` | Human-style techniques, `Step` (deduction + highlighting data), `Solver` (hint, all steps, solve and rate). |
+| `crates/sudoku-generator` | Random grids, minimal puzzles and generation for a target difficulty; `examples/sudoku_cli.rs` CLI. |
+| `crates/sudoku-app` | The GPUI desktop app. |
+
+Inside the app:
+
+* `game.rs` – UI-independent game state: the logical grid the solver uses,
+  the player's notes kept separately, history, clock, mistakes; unit tested.
+* `theme.rs` – light/dark palettes; views never hard-code colours.
+* `i18n/` – one `Strings` table per language (`en.rs`, `ja.rs`, `zh.rs`); views
+  never hard-code text. To add a language, copy `en.rs`, translate it and add a
+  `Language` variant. Step notation from the solver (`r1c2<>5`, chains) is
+  language-neutral; names and explanations come from these tables.
+* `settings.rs` – persisted preferences.
+* `persistence.rs` – saving the current and previous game.
+* `menus.rs` – the menu bar, rebuilt when the language changes.
+* `actions.rs` – actions and key bindings.
+* `assets.rs` – embedded icons.
+* `ui/app.rs` – root view: state, input handling, background generation and analysis.
+* `ui/board.rs` – the board, candidate highlighting and chain arrows.
+* `ui/layout.rs`, `ui/panel.rs`, `ui/overlays.rs`, `ui/components.rs` – the rest of the UI.
+
+### Techniques
+
+Full House, Naked/Hidden Single, Locked Candidates (pointing/claiming), Locked
+Pair/Triple, Naked/Hidden Pair/Triple/Quadruple, X-Wing, Swordfish, Jellyfish
+(basic, finned and sashimi), Skyscraper, 2-String Kite, Turbot Fish, Empty
+Rectangle, W-Wing, XY-Wing, XYZ-Wing, Unique Rectangle types 1/2/4/5, Hidden
+Rectangle, BUG+1, Simple Colors, Multi Colors, Remote Pair, X-Chain, XY-Chain,
+Nice Loop / AIC (including continuous loops), ALS-XZ (incl. doubly linked),
+ALS-XY-Wing, Forcing Chains/Nets (contradiction and verity) and Brute Force.
+Scores and levels follow HoDoKu's defaults.
+
+Adding a technique: add a row to the `techniques!` table in
+`sudoku-solver/src/technique.rs`, write a finder in `src/techniques/`, and route
+it in `techniques/mod.rs`. The randomized soundness test picks it up
+automatically.
+
+## Testing
+
+```sh
+cargo test --workspace
+VALIDITY_PUZZLES=200 cargo test --release -p sudoku-generator --test solver_validity -- --nocapture
+```
+
+`solver_validity` solves random puzzles and checks **every** step every
+technique reports at every stage against the brute-force solution.
+
+### Visual snapshots
+
+The `snapshot` feature renders the window offscreen to PNGs from a script,
+which is handy for reviewing UI changes:
+
+```sh
+cargo build -p sudoku-app --features snapshot
+SUDOKU_SNAPSHOT="/tmp/shots;wait|select:20,hint|hint|panel:path,preview:3|lang:ja,sidepanel|theme" \
+  ./target/debug/sudoku
+```
+
+See `crates/sudoku-app/src/snapshot.rs` for the commands. Snapshot runs never
+write settings or saved games.
+
+## Not (yet) ported from HoDoKu
+
+Franken/mutant/kraken fish, Sue de Coq, Death Blossom, grouped nice loops,
+templates, the booklet printer, ColorKu mode, training mode and saved settings.

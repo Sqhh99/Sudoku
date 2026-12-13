@@ -1,0 +1,1006 @@
+//! The root view: owns the game and every piece of UI state, handles input
+//! and orchestrates background work (generation and analysis).
+
+use crate::actions::*;
+use crate::game::{Game, InputMode, Notes, Validity};
+use crate::i18n::{Language, Locale, fill, tr};
+use crate::persistence::{self, Slot};
+use crate::settings::Settings;
+use crate::theme::{Appearance, Theme};
+use crate::ui::board::{CellPress, Reveal};
+use gpui::{
+    App, ClipboardItem, Context, FocusHandle, Focusable, KeyDownEvent, Task, Window, prelude::*,
+};
+use rand::SeedableRng;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use sudoku_core::{Cell, CellSet, DigitSet, Grid, col_of, row_of};
+use sudoku_generator::{Generated, GeneratorOptions, generate};
+use sudoku_solver::{Difficulty, SolveResult, Solver, Step};
+
+/// Tabs of the side panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Panel {
+    Hint,
+    Steps,
+    Path,
+    Stats,
+}
+
+/// Modal overlays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Overlay {
+    Settings,
+    Solved,
+}
+
+/// Pages of the settings dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsPage {
+    General,
+    Keyboard,
+}
+
+/// A hint the player asked for.
+pub struct HintState {
+    pub step: Step,
+    pub reveal: Reveal,
+}
+
+/// Where a previewed step comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewSource {
+    /// Index into the solution path.
+    Path(usize),
+    /// The list of available steps.
+    Available,
+}
+
+/// A step shown on the board without changing the game (from the solution
+/// path or the step list).
+pub struct Preview {
+    pub grid: Grid,
+    pub step: Step,
+    pub source: PreviewSource,
+}
+
+/// One step of the logical solution path and the grid it applies to.
+pub struct PathEntry {
+    pub before: Grid,
+    pub step: Step,
+}
+
+/// Result of an analysis computed in the background, tagged with the grid
+/// revision it belongs to.
+pub enum Computed<T> {
+    Idle,
+    Running(#[allow(dead_code)] Task<()>),
+    Ready { revision: u64, value: T },
+}
+
+impl<T> Computed<T> {
+    pub fn value(&self, revision: u64) -> Option<&T> {
+        match self {
+            Computed::Ready { revision: r, value } if *r == revision => Some(value),
+            _ => None,
+        }
+    }
+
+    pub fn is_running(&self) -> bool {
+        matches!(self, Computed::Running(_))
+    }
+}
+
+pub struct Toast {
+    pub text: String,
+    pub id: u64,
+}
+
+pub struct SudokuApp {
+    pub(crate) focus: FocusHandle,
+    pub(crate) game: Game,
+    /// The game set aside when a new one was started; can be resumed.
+    pub(crate) previous: Option<Game>,
+    /// Increases on every edit; invalidates cached analysis.
+    pub(crate) revision: u64,
+    /// Selected cells (several when drag- or ⌘-selecting).
+    pub(crate) selection: CellSet,
+    /// The most recently selected cell; arrow keys move from here.
+    pub(crate) cursor: Option<Cell>,
+    /// A drag-selection is in progress.
+    dragging: bool,
+    pub(crate) mode: InputMode,
+    pub(crate) settings_page: SettingsPage,
+    pub(crate) filter_digit: Option<u8>,
+    pub(crate) hint: Option<HintState>,
+    pub(crate) hint_task: Option<Task<()>>,
+    pub(crate) panel: Panel,
+    pub(crate) preview: Option<Preview>,
+    pub(crate) overlay: Option<Overlay>,
+    pub(crate) paused: bool,
+    /// Givens being typed in for a custom puzzle.
+    pub(crate) editor: Option<[u8; 81]>,
+
+    pub(crate) path: Computed<Vec<PathEntry>>,
+    pub(crate) all_steps: Computed<Vec<Step>>,
+    /// Rating of the puzzle from its start position.
+    pub(crate) rating: Computed<SolveResult>,
+
+    cache: HashMap<Difficulty, Generated>,
+    /// Background generators, with a flag to stop them early.
+    refills: HashMap<Difficulty, (Task<()>, Arc<AtomicBool>)>,
+    /// Difficulty the player is waiting for.
+    pub(crate) pending: Option<Difficulty>,
+
+    pub(crate) settings: Settings,
+    /// Disabled by the snapshot tool so scripted runs leave preferences alone.
+    pub(crate) persist_settings: bool,
+    pub(crate) toast: Option<Toast>,
+    toast_counter: u64,
+    _ticker: Task<()>,
+    _subscriptions: Vec<gpui::Subscription>,
+}
+
+impl Drop for SudokuApp {
+    fn drop(&mut self) {
+        self.save_games();
+        for (_, cancel) in self.refills.values() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+impl Focusable for SudokuApp {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl SudokuApp {
+    /// `persist` controls whether settings and games are written to disk.
+    pub fn new(settings: Settings, persist: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+
+        // Redraw the clock twice a second while it runs.
+        let ticker = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(500)).await;
+                let alive = this.update(cx, |this, cx| {
+                    if this.game.clock.is_running() {
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        });
+
+        // Stop the clock while the window is in the background.
+        let activation = cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.resume_clock();
+            } else {
+                this.game.clock.stop();
+                this.save_games();
+            }
+            cx.notify();
+        });
+
+        // Follow the system appearance unless the player picked one.
+        let appearance = cx.observe_window_appearance(window, |this, window, cx| {
+            if this.settings.appearance.is_none() {
+                cx.set_global(Theme::new(Appearance::from_window(window.appearance())));
+                cx.notify();
+            }
+        });
+
+        let mut app = Self {
+            focus,
+            game: Game::new(Grid::empty()),
+            previous: persistence::load(Slot::Previous).filter(|g| g.in_progress()),
+            revision: 0,
+            selection: CellSet::EMPTY,
+            cursor: None,
+            dragging: false,
+            mode: InputMode::Value,
+            settings_page: SettingsPage::General,
+            filter_digit: None,
+            hint: None,
+            hint_task: None,
+            panel: Panel::Hint,
+            preview: None,
+            overlay: None,
+            paused: false,
+            editor: None,
+            path: Computed::Idle,
+            all_steps: Computed::Idle,
+            rating: Computed::Idle,
+            cache: HashMap::new(),
+            refills: HashMap::new(),
+            pending: None,
+            settings,
+            persist_settings: persist,
+            toast: None,
+            toast_counter: 0,
+            _ticker: ticker,
+            _subscriptions: vec![activation, appearance],
+        };
+        // Pick up where the player left off, or start a fresh game.
+        match persistence::load(Slot::Current).filter(|g| g.validity() == Validity::Unique && !g.is_complete()) {
+            Some(saved) => {
+                app.start_game(saved, cx);
+                app.rate_current(cx);
+                app.open_menu(cx);
+            }
+            None => app.request_game(Difficulty::Medium, cx),
+        }
+        for d in Difficulty::ALL {
+            app.refill(d, cx);
+        }
+        app
+    }
+
+    // ----------------------------------------------------------------- state
+
+    /// The grid shown on the board.
+    pub(crate) fn display_grid(&self) -> Grid {
+        if let Some(values) = &self.editor {
+            return Grid::from_values(values);
+        }
+        match &self.preview {
+            Some(p) => p.grid.clone(),
+            None => self.game.grid().clone(),
+        }
+    }
+
+    pub(crate) fn is_busy(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    fn resume_clock(&mut self) {
+        let playable = !self.paused && self.editor.is_none() && !self.game.is_complete() && !self.is_busy();
+        if playable {
+            self.game.clock.start();
+        }
+    }
+
+    /// Called after every change to the game grid.
+    fn edited(&mut self, cx: &mut Context<Self>) {
+        self.revision += 1;
+        self.hint = None;
+        self.hint_task = None;
+        self.preview = None;
+        if self.game.is_complete() {
+            self.game.clock.stop();
+            self.overlay = Some(Overlay::Solved);
+            self.clear_selection();
+        } else {
+            self.resume_clock();
+        }
+        self.save_games();
+        self.ensure_analysis(cx);
+        cx.notify();
+    }
+
+    /// Writes the current and previous games to disk.
+    pub(crate) fn save_games(&self) {
+        if !self.persist_settings {
+            return;
+        }
+        let current = (self.game.validity() == Validity::Unique && !self.game.is_complete()).then_some(&self.game);
+        persistence::save(Slot::Current, current);
+        persistence::save(Slot::Previous, self.previous.as_ref());
+    }
+
+    // ------------------------------------------------------------ game menu
+
+    /// Pauses and shows the game menu (continue / previous / new game).
+    pub(crate) fn open_menu(&mut self, cx: &mut Context<Self>) {
+        if self.editor.is_some() {
+            return;
+        }
+        self.paused = true;
+        self.overlay = None;
+        self.hint = None;
+        self.game.clock.stop();
+        self.save_games();
+        cx.notify();
+    }
+
+    /// Hides the game menu and resumes play.
+    pub(crate) fn close_menu(&mut self, cx: &mut Context<Self>) {
+        if self.is_busy() {
+            return;
+        }
+        self.paused = false;
+        self.resume_clock();
+        cx.notify();
+    }
+
+    /// Whether the game menu is showing.
+    pub(crate) fn menu_visible(&self) -> bool {
+        self.paused || self.is_busy()
+    }
+
+    /// Swaps the current game with the one set aside earlier.
+    pub(crate) fn resume_previous(&mut self, cx: &mut Context<Self>) {
+        let Some(previous) = self.previous.take() else { return };
+        self.pending = None;
+        self.start_game(previous, cx);
+        self.rate_current(cx);
+    }
+
+    pub(crate) fn show_toast(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
+        self.toast_counter += 1;
+        let id = self.toast_counter;
+        self.toast = Some(Toast { text: text.into(), id });
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(2600)).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.toast.as_ref().is_some_and(|t| t.id == id) {
+                    this.toast = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    // ------------------------------------------------------------ new games
+
+    /// Starts a game of `difficulty`, from the cache when possible.
+    pub(crate) fn request_game(&mut self, difficulty: Difficulty, cx: &mut Context<Self>) {
+        self.overlay = None;
+        self.paused = true;
+        if let Some(generated) = self.cache.remove(&difficulty) {
+            self.pending = None;
+            self.load_generated(generated, cx);
+        } else {
+            self.pending = Some(difficulty);
+            self.game.clock.stop();
+        }
+        self.refill(difficulty, cx);
+        cx.notify();
+    }
+
+    /// Stops waiting for a generated puzzle and returns to the menu.
+    pub(crate) fn cancel_pending(&mut self, cx: &mut Context<Self>) {
+        self.pending = None;
+        cx.notify();
+    }
+
+    /// Generates a puzzle of `difficulty` in the background unless one is
+    /// cached or already being generated.
+    fn refill(&mut self, difficulty: Difficulty, cx: &mut Context<Self>) {
+        if self.cache.contains_key(&difficulty) || self.refills.contains_key(&difficulty) {
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        let job = cx.background_spawn({
+            let cancel = cancel.clone();
+            async move {
+                let mut rng = rand::rngs::StdRng::from_os_rng();
+                generate(&GeneratorOptions::new(difficulty), &mut rng, &cancel)
+            }
+        });
+        let task = cx.spawn(async move |this, cx| {
+            let generated = job.await;
+            let _ = this.update(cx, |this, cx| {
+                this.refills.remove(&difficulty);
+                let Some(generated) = generated else { return };
+                if this.pending == Some(difficulty) {
+                    this.pending = None;
+                    this.load_generated(generated, cx);
+                    this.refill(difficulty, cx);
+                } else {
+                    this.cache.insert(difficulty, generated);
+                }
+                cx.notify();
+            });
+        });
+        self.refills.insert(difficulty, (task, cancel));
+    }
+
+    fn load_generated(&mut self, generated: Generated, cx: &mut Context<Self>) {
+        let mut game = Game::new(generated.puzzle.clone());
+        game.difficulty = Some(generated.rating.difficulty);
+        game.score = Some(generated.rating.score);
+        let rating = generated.rating;
+        self.start_game(game, cx);
+        self.rating = Computed::Ready { revision: 0, value: rating };
+    }
+
+    /// Replaces the current game. An unfinished game is set aside as the
+    /// "previous" game so it can be resumed from the menu.
+    fn start_game(&mut self, game: Game, cx: &mut Context<Self>) {
+        let mut old = std::mem::replace(&mut self.game, game);
+        if old.in_progress() {
+            old.clock.stop();
+            self.previous = Some(old);
+        }
+        self.revision = 0;
+        self.clear_selection();
+        self.filter_digit = None;
+        self.hint = None;
+        self.hint_task = None;
+        self.preview = None;
+        self.paused = false;
+        self.editor = None;
+        self.overlay = None;
+        self.path = Computed::Idle;
+        self.all_steps = Computed::Idle;
+        self.rating = Computed::Idle;
+        if self.game.validity() == Validity::Unique {
+            self.game.clock.start();
+        }
+        self.save_games();
+        self.ensure_analysis(cx);
+        cx.notify();
+    }
+
+    /// Rates the current puzzle from its start position in the background.
+    fn rate_current(&mut self, cx: &mut Context<Self>) {
+        let puzzle = self.game.grid().puzzle();
+        let job = cx.background_spawn(async move { Solver::default().solve(&puzzle) });
+        let task = cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.game.validity() == Validity::Unique {
+                    this.game.difficulty = Some(result.difficulty);
+                    this.game.score = Some(result.score);
+                }
+                this.rating = Computed::Ready { revision: 0, value: result };
+                cx.notify();
+            });
+        });
+        self.rating = Computed::Running(task);
+    }
+
+    /// Loads a puzzle given by the player (pasted or typed in) and rates it.
+    fn load_custom(&mut self, puzzle: Grid, cx: &mut Context<Self>) {
+        let game = Game::new(puzzle);
+        match game.validity() {
+            Validity::Invalid => {
+                self.show_toast(tr(cx).toast_no_solution, cx);
+                return;
+            }
+            Validity::Multiple => self.show_toast(tr(cx).toast_multiple, cx),
+            Validity::Unique => {}
+        }
+        self.pending = None;
+        self.start_game(game, cx);
+        self.rate_current(cx);
+    }
+
+    #[cfg(feature = "snapshot")]
+    pub(crate) fn load_custom_for_snapshot(&mut self, puzzle: Grid, cx: &mut Context<Self>) {
+        self.load_custom(puzzle, cx);
+    }
+
+    pub(crate) fn start_editor(&mut self, cx: &mut Context<Self>) {
+        self.overlay = None;
+        self.pending = None;
+        self.game.clock.stop();
+        self.editor = Some([0; 81]);
+        self.select_single(0);
+        self.preview = None;
+        self.hint = None;
+        cx.notify();
+    }
+
+    pub(crate) fn finish_editor(&mut self, cx: &mut Context<Self>) {
+        let Some(values) = self.editor.take() else { return };
+        let grid = Grid::from_values(&values);
+        if let Some((digit, unit)) = grid.first_conflict() {
+            self.editor = Some(values);
+            self.show_toast(fill(tr(cx).toast_digit_twice, &[&digit, &unit]), cx);
+            return;
+        }
+        if 81 - grid.unsolved_count() < 17 {
+            self.editor = Some(values);
+            self.show_toast(tr(cx).toast_min_givens, cx);
+            return;
+        }
+        self.load_custom(grid, cx);
+        if self.game.validity() == Validity::Invalid {
+            self.editor = Some(values);
+        }
+    }
+
+    pub(crate) fn cancel_editor(&mut self, cx: &mut Context<Self>) {
+        self.editor = None;
+        self.resume_clock();
+        cx.notify();
+    }
+
+    // -------------------------------------------------------------- analysis
+
+    /// Starts any background analysis the visible panel needs.
+    pub(crate) fn ensure_analysis(&mut self, cx: &mut Context<Self>) {
+        if self.editor.is_some() || self.game.validity() == Validity::Invalid {
+            return;
+        }
+        let revision = self.revision;
+        match self.panel {
+            Panel::Path if self.path.value(revision).is_none() => {
+                let grid = self.game.grid().clone();
+                let job = cx.background_spawn(async move {
+                    let result = Solver::default().solve(&grid);
+                    let mut g = grid;
+                    result
+                        .steps
+                        .into_iter()
+                        .map(|step| {
+                            let before = g.clone();
+                            step.apply(&mut g);
+                            PathEntry { before, step }
+                        })
+                        .collect::<Vec<_>>()
+                });
+                let task = cx.spawn(async move |this, cx| {
+                    let value = job.await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.path = Computed::Ready { revision, value };
+                        cx.notify();
+                    });
+                });
+                self.path = Computed::Running(task);
+            }
+            Panel::Steps if self.all_steps.value(revision).is_none() => {
+                let grid = self.game.grid().clone();
+                let job = cx.background_spawn(async move { Solver::default().all_steps(&grid) });
+                let task = cx.spawn(async move |this, cx| {
+                    let value = job.await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.all_steps = Computed::Ready { revision, value };
+                        cx.notify();
+                    });
+                });
+                self.all_steps = Computed::Running(task);
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn set_panel(&mut self, panel: Panel, cx: &mut Context<Self>) {
+        self.panel = panel;
+        if panel != Panel::Path && panel != Panel::Steps {
+            self.preview = None;
+        }
+        self.ensure_analysis(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn preview_path_step(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(entries) = self.path.value(self.revision) else { return };
+        let Some(entry) = entries.get(index) else { return };
+        self.preview = Some(Preview {
+            grid: entry.before.clone(),
+            step: entry.step.clone(),
+            source: PreviewSource::Path(index),
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn preview_step(&mut self, step: Step, cx: &mut Context<Self>) {
+        self.preview = Some(Preview {
+            grid: self.game.grid().clone(),
+            step,
+            source: PreviewSource::Available,
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn apply_preview(&mut self, cx: &mut Context<Self>) {
+        let Some(preview) = self.preview.take() else { return };
+        if preview.grid == *self.game.grid() && self.game.apply_step(&preview.step) {
+            self.edited(cx);
+        }
+        cx.notify();
+    }
+
+    // ------------------------------------------------------------------ hints
+
+    pub(crate) fn hint(&mut self, cx: &mut Context<Self>) {
+        if self.editor.is_some() || self.paused || self.game.is_complete() {
+            return;
+        }
+        self.preview = None;
+        self.panel = Panel::Hint;
+        if let Some(hint) = &mut self.hint {
+            hint.reveal = Reveal::Full;
+            cx.notify();
+            return;
+        }
+        if self.hint_task.is_some() {
+            return;
+        }
+        if !self.game.wrong_cells().is_empty() {
+            self.show_toast(tr(cx).toast_wrong_entries, cx);
+            return;
+        }
+        let grid = self.game.grid().clone();
+        let revision = self.revision;
+        let job = cx.background_spawn(async move { Solver::default().next_step(&grid) });
+        self.hint_task = Some(cx.spawn(async move |this, cx| {
+            let step = job.await;
+            let _ = this.update(cx, |this, cx| {
+                this.hint_task = None;
+                if this.revision != revision {
+                    return;
+                }
+                match step {
+                    Some(step) => {
+                        this.game.hints_used += 1;
+                        this.hint = Some(HintState { step, reveal: Reveal::Area });
+                    }
+                    None => this.show_toast(tr(cx).toast_no_step, cx),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    pub(crate) fn apply_hint(&mut self, cx: &mut Context<Self>) {
+        if self.preview.is_some() {
+            self.apply_preview(cx);
+            return;
+        }
+        let Some(hint) = self.hint.take() else {
+            self.hint(cx);
+            return;
+        };
+        if let Some(p) = hint.step.placements.first() {
+            self.select_single(p.cell);
+        }
+        if self.game.apply_step(&hint.step) {
+            self.edited(cx);
+        }
+    }
+
+    // ------------------------------------------------------------------ input
+
+    pub(crate) fn clear_selection(&mut self) {
+        self.selection = CellSet::EMPTY;
+        self.cursor = None;
+    }
+
+    fn select_single(&mut self, cell: Cell) {
+        self.selection = CellSet::single(cell);
+        self.cursor = Some(cell);
+    }
+
+    /// Pencil marks to draw: the player's notes, or every logical candidate
+    /// when "show all candidates" is on (and always while previewing a step).
+    pub(crate) fn display_notes(&self) -> Notes {
+        if self.editor.is_some() {
+            return [DigitSet::EMPTY; 81];
+        }
+        let from_grid = |g: &Grid| std::array::from_fn(|c| g.candidates(c as u8));
+        match &self.preview {
+            Some(p) => from_grid(&p.grid),
+            None if self.settings.auto_candidates => from_grid(self.game.grid()),
+            None => *self.game.notes(),
+        }
+    }
+
+    pub(crate) fn enter_digit(&mut self, digit: u8, as_note: bool, cx: &mut Context<Self>) {
+        if self.paused || self.is_busy() {
+            return;
+        }
+        let Some(cursor) = self.cursor.filter(|_| !self.selection.is_empty()) else {
+            self.filter_digit = if self.filter_digit == Some(digit) { None } else { Some(digit) };
+            cx.notify();
+            return;
+        };
+        if let Some(values) = &mut self.editor {
+            let v = &mut values[cursor as usize];
+            *v = if *v == digit { 0 } else { digit };
+            cx.notify();
+            return;
+        }
+        self.preview = None;
+        // Several selected cells always take notes: that is what
+        // multi-selection is for.
+        let notes = as_note || self.mode == InputMode::Notes || self.selection.len() > 1;
+        let changed = if notes {
+            self.game.toggle_notes(self.selection, digit)
+        } else if self.game.grid().value(cursor) == digit {
+            self.game.clear_cells(CellSet::single(cursor))
+        } else {
+            self.game.set_value(cursor, digit)
+        };
+        if changed {
+            if !notes {
+                self.filter_digit = Some(digit);
+            }
+            self.edited(cx);
+        }
+    }
+
+    /// Mouse press on a cell: select it (or extend the selection) and start
+    /// a drag-selection.
+    pub(crate) fn press_cell(&mut self, press: &CellPress, cx: &mut Context<Self>) {
+        if self.paused {
+            return;
+        }
+        let cell = press.cell;
+        if press.extend {
+            if self.selection.contains(cell) {
+                self.selection.remove(cell);
+            } else {
+                self.selection.insert(cell);
+            }
+            self.cursor = Some(cell);
+            self.filter_digit = None;
+        } else if self.selection == CellSet::single(cell) {
+            self.clear_selection();
+            self.filter_digit = None;
+        } else {
+            self.select_single(cell);
+            let v = self.display_grid().value(cell);
+            self.filter_digit = (v != 0).then_some(v);
+        }
+        self.dragging = !self.selection.is_empty();
+        cx.notify();
+    }
+
+    /// The pointer moved into `cell` with the button held.
+    pub(crate) fn drag_to_cell(&mut self, cell: Cell, cx: &mut Context<Self>) {
+        if !self.dragging || self.selection.contains(cell) {
+            return;
+        }
+        self.selection.insert(cell);
+        self.cursor = Some(cell);
+        self.filter_digit = None;
+        cx.notify();
+    }
+
+    fn end_drag(&mut self) {
+        self.dragging = false;
+    }
+
+    fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let ks = &event.keystroke;
+        if ks.modifiers.platform || ks.modifiers.control {
+            return;
+        }
+        let key = ks.key.as_str();
+        // Shifted digits arrive as symbols on most layouts.
+        let shifted = ["!", "@", "#", "$", "%", "^", "&", "*", "("];
+        let digit = match key.parse::<u8>() {
+            Ok(d @ 1..=9) => Some(d),
+            _ => shifted.iter().position(|s| *s == key).map(|i| i as u8 + 1),
+        };
+        if let Some(d) = digit {
+            let as_note = ks.modifiers.shift || ks.modifiers.alt || shifted.contains(&key);
+            self.enter_digit(d, as_note, cx);
+            cx.stop_propagation();
+        }
+    }
+
+    fn move_selection(&mut self, dr: i8, dc: i8, cx: &mut Context<Self>) {
+        let cell = self.cursor.unwrap_or(40);
+        let r = (row_of(cell) as i8 + dr).rem_euclid(9) as u8;
+        let c = (col_of(cell) as i8 + dc).rem_euclid(9) as u8;
+        self.select_single(r * 9 + c);
+        cx.notify();
+    }
+
+    pub(crate) fn erase(&mut self, cx: &mut Context<Self>) {
+        if self.selection.is_empty() {
+            return;
+        }
+        if let Some(values) = &mut self.editor {
+            for c in self.selection.iter() {
+                values[c as usize] = 0;
+            }
+            cx.notify();
+        } else if !self.paused && self.game.clear_cells(self.selection) {
+            self.edited(cx);
+        }
+    }
+
+    pub(crate) fn undo(&mut self, cx: &mut Context<Self>) {
+        if !self.paused && self.editor.is_none() && self.game.undo() {
+            self.overlay = None;
+            self.edited(cx);
+        }
+    }
+
+    pub(crate) fn redo(&mut self, cx: &mut Context<Self>) {
+        if !self.paused && self.editor.is_none() && self.game.redo() {
+            self.edited(cx);
+        }
+    }
+
+    pub(crate) fn toggle_pause(&mut self, cx: &mut Context<Self>) {
+        if self.paused {
+            self.close_menu(cx);
+        } else {
+            self.open_menu(cx);
+        }
+    }
+
+    pub(crate) fn toggle_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let next = Theme::get(cx).appearance.toggled();
+        self.set_appearance(Some(next), window, cx);
+    }
+
+    /// `None` follows the system appearance.
+    pub(crate) fn set_appearance(&mut self, appearance: Option<Appearance>, window: &mut Window, cx: &mut Context<Self>) {
+        let effective = appearance.unwrap_or(Appearance::from_window(window.appearance()));
+        cx.set_global(Theme::new(effective));
+        self.update_settings(|s| s.appearance = appearance);
+        cx.notify();
+    }
+
+    pub(crate) fn set_language(&mut self, language: Language, window: &mut Window, cx: &mut Context<Self>) {
+        cx.set_global(Locale(language));
+        crate::menus::install(cx);
+        window.set_window_title(tr(cx).app_name);
+        self.update_settings(|s| s.language = language);
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_side_panel(&mut self, cx: &mut Context<Self>) {
+        let open = !self.settings.panel_open;
+        self.update_settings(|s| s.panel_open = open);
+        if open {
+            self.ensure_analysis(cx);
+        } else {
+            self.preview = None;
+        }
+        cx.notify();
+    }
+
+    fn update_settings(&mut self, change: impl FnOnce(&mut Settings)) {
+        change(&mut self.settings);
+        if self.persist_settings {
+            self.settings.save();
+        }
+    }
+
+    pub(crate) fn toggle_mode(&mut self, cx: &mut Context<Self>) {
+        self.mode = match self.mode {
+            InputMode::Value => InputMode::Notes,
+            InputMode::Notes => InputMode::Value,
+        };
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_auto_candidates(&mut self, cx: &mut Context<Self>) {
+        let on = !self.settings.auto_candidates;
+        self.update_settings(|s| s.auto_candidates = on);
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_highlight_mistakes(&mut self, cx: &mut Context<Self>) {
+        let on = !self.settings.highlight_mistakes;
+        self.update_settings(|s| s.highlight_mistakes = on);
+        cx.notify();
+    }
+
+    pub(crate) fn fill_notes(&mut self, cx: &mut Context<Self>) {
+        if self.editor.is_none() && self.game.fill_notes() {
+            self.edited(cx);
+            self.show_toast(tr(cx).toast_candidates_recomputed, cx);
+        }
+    }
+
+    pub(crate) fn restart(&mut self, cx: &mut Context<Self>) {
+        if self.editor.is_none() && self.game.restart() {
+            self.overlay = None;
+            self.paused = false;
+            self.edited(cx);
+        }
+    }
+
+    pub(crate) fn reveal_solution(&mut self, cx: &mut Context<Self>) {
+        if self.editor.is_none() && self.game.reveal_solution() {
+            self.edited(cx);
+        }
+    }
+
+    pub(crate) fn copy_puzzle(&mut self, cx: &mut Context<Self>) {
+        let text = match &self.editor {
+            Some(values) => Grid::from_values(values).to_puzzle_string(),
+            None => self.game.grid().to_puzzle_string(),
+        };
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        self.show_toast(tr(cx).toast_copied, cx);
+    }
+
+    pub(crate) fn paste_puzzle(&mut self, cx: &mut Context<Self>) {
+        let text = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
+        match Grid::parse(&text) {
+            Ok(grid) => {
+                self.editor = None;
+                self.load_custom(grid, cx);
+            }
+            Err(_) => self.show_toast(tr(cx).toast_bad_clipboard, cx),
+        }
+    }
+
+    fn dismiss(&mut self, cx: &mut Context<Self>) {
+        // Close the topmost thing: overlay, preview, hint, pause, selection.
+        let closed = self.overlay.take().is_some() || self.preview.take().is_some() || self.hint.take().is_some();
+        if closed {
+        } else if self.paused {
+            self.close_menu(cx);
+        } else {
+            self.clear_selection();
+            self.filter_digit = None;
+        }
+        cx.notify();
+    }
+}
+
+impl Render for SudokuApp {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::get(cx).clone();
+        gpui::div()
+            .id("sudoku")
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key_down))
+            .on_action(cx.listener(|this, _: &NewGame, _, cx| this.open_menu(cx)))
+            .on_action(cx.listener(|this, _: &Undo, _, cx| this.undo(cx)))
+            .on_action(cx.listener(|this, _: &Redo, _, cx| this.redo(cx)))
+            .on_action(cx.listener(|this, _: &Hint, _, cx| this.hint(cx)))
+            .on_action(cx.listener(|this, _: &ApplyHint, _, cx| this.apply_hint(cx)))
+            .on_action(cx.listener(|this, _: &ToggleNotes, _, cx| this.toggle_mode(cx)))
+            .on_action(cx.listener(|this, _: &Erase, _, cx| this.erase(cx)))
+            .on_action(cx.listener(|this, _: &MoveUp, _, cx| this.move_selection(-1, 0, cx)))
+            .on_action(cx.listener(|this, _: &MoveDown, _, cx| this.move_selection(1, 0, cx)))
+            .on_action(cx.listener(|this, _: &MoveLeft, _, cx| this.move_selection(0, -1, cx)))
+            .on_action(cx.listener(|this, _: &MoveRight, _, cx| this.move_selection(0, 1, cx)))
+            .on_action(cx.listener(|this, _: &CopyPuzzle, _, cx| this.copy_puzzle(cx)))
+            .on_action(cx.listener(|this, _: &PastePuzzle, _, cx| this.paste_puzzle(cx)))
+            .on_action(cx.listener(|this, _: &TogglePause, _, cx| this.toggle_pause(cx)))
+            .on_action(cx.listener(|this, _: &ToggleTheme, window, cx| this.toggle_theme(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleCandidates, _, cx| this.toggle_auto_candidates(cx)))
+            .on_action(cx.listener(|this, _: &ResetCandidates, _, cx| this.fill_notes(cx)))
+            .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
+                this.overlay = Some(Overlay::Settings);
+                cx.notify();
+            }))
+            // Clicking anywhere that is not the board or keypad deselects;
+            // those areas stop the event before it gets here.
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    if !this.selection.is_empty() || this.filter_digit.is_some() {
+                        this.clear_selection();
+                        this.filter_digit = None;
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, _, _, _| this.end_drag()))
+            .on_action(cx.listener(|this, _: &Restart, _, cx| this.restart(cx)))
+            .on_action(cx.listener(|this, _: &RevealSolution, _, cx| this.reveal_solution(cx)))
+            .on_action(cx.listener(|this, _: &Dismiss, _, cx| this.dismiss(cx)))
+            .on_action(cx.listener(|this, _: &ToggleSidePanel, _, cx| this.toggle_side_panel(cx)))
+            .on_action(cx.listener(|this, _: &NextLanguage, window, cx| {
+                let next = this.settings.language.next();
+                this.set_language(next, window, cx);
+            }))
+            .size_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .bg(theme.background)
+            .text_color(theme.text)
+            .child(self.render_title_bar(window, cx))
+            .child(self.render_body(window, cx))
+            .children(self.render_overlay(window, cx))
+            .children(self.render_toast(cx))
+    }
+}

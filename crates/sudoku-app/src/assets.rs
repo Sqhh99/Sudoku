@@ -1,0 +1,79 @@
+//! Embedded assets and the icon set (Lucide, ISC licence).
+
+use gpui::{AssetSource, Result, SharedString};
+use std::borrow::Cow;
+
+macro_rules! icons {
+    ($( $variant:ident => $file:literal, )*) => {
+        /// Icons bundled with the app.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Icon {
+            $( $variant, )*
+        }
+
+        impl Icon {
+            pub fn path(self) -> SharedString {
+                match self {
+                    $( Icon::$variant => concat!("icons/", $file, ".svg").into(), )*
+                }
+            }
+        }
+
+        fn load_icon(path: &str) -> Option<&'static [u8]> {
+            match path {
+                $( concat!("icons/", $file, ".svg") => Some(include_bytes!(concat!("../../../assets/icons/", $file, ".svg"))), )*
+                _ => None,
+            }
+        }
+
+        const ICON_PATHS: &[&str] = &[ $( concat!("icons/", $file, ".svg"), )* ];
+    };
+}
+
+icons! {
+    Brain => "brain",
+    Check => "check",
+    ChevronRight => "chevron-right",
+    CircleCheck => "circle-check",
+    ClipboardPaste => "clipboard-paste",
+    Copy => "copy",
+    Eraser => "eraser",
+    Eye => "eye",
+    Gauge => "gauge",
+    Highlighter => "highlighter",
+    Info => "info",
+    Lightbulb => "lightbulb",
+    Monitor => "monitor",
+    Moon => "moon",
+    PanelRightClose => "panel-right-close",
+    PanelRightOpen => "panel-right-open",
+    Pause => "pause",
+    Pencil => "pencil",
+    Play => "play",
+    Redo => "redo-2",
+    RotateCcw => "rotate-ccw",
+    Route => "route",
+    Settings => "settings",
+    SearchCheck => "search-check",
+    Sparkles => "sparkles",
+    SquarePen => "square-pen",
+    Sun => "sun",
+    TriangleAlert => "triangle-alert",
+    Trophy => "trophy",
+    Undo => "undo-2",
+    WandSparkles => "wand-sparkles",
+    X => "x",
+}
+
+/// Serves the embedded files to GPUI.
+pub struct Assets;
+
+impl AssetSource for Assets {
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        Ok(load_icon(path).map(Cow::Borrowed))
+    }
+
+    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        Ok(ICON_PATHS.iter().filter(|p| p.starts_with(path)).map(|p| (*p).into()).collect())
+    }
+}

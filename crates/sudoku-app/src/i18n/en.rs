@@ -1,0 +1,246 @@
+//! English.
+
+use super::Strings;
+use sudoku_solver::{Difficulty, Technique};
+
+pub const STRINGS: Strings = Strings {
+    app_name: "Sudoku",
+
+    new_game: "New game",
+    new_game_tip: "New game (⌘N)",
+    undo_tip: "Undo (⌘Z)",
+    redo_tip: "Redo (⇧⌘Z)",
+    show_panel_tip: "Show side panel (⌘B)",
+    hide_panel_tip: "Hide side panel (⌘B)",
+    pause_tip: "Pause (P)",
+    resume_tip: "Resume (P)",
+    badge_multiple: "Multiple solutions",
+    badge_no_solution: "No solution",
+
+    editor_banner: "Type the givens of your puzzle, then press Done.",
+    cancel: "Cancel",
+    done: "Done",
+    previewing: "Previewing: {}",
+    apply: "Apply",
+    back_to_game: "Back to game",
+
+    generating: "Generating a {} puzzle…",
+    generating_detail: "Rating candidates with the logical solver",
+    paused: "Paused",
+    resume: "Continue",
+    resume_previous: "Resume previous game",
+
+    mode_notes: "Notes",
+    erase_tip: "Erase (⌫)",
+    hint: "Hint",
+    hint_tip: "Show the next logical step (H)",
+    digit_tip: "{} — click to enter, ⇧{} for a note",
+
+    toast_no_solution: "This puzzle has no solution",
+    toast_multiple: "Warning: this puzzle has more than one solution",
+    toast_digit_twice: "{} appears twice in {}",
+    toast_min_givens: "Enter at least 17 givens",
+    toast_wrong_entries: "Some entries are wrong — fix them before asking for a hint",
+    toast_no_step: "No step found — the candidates may be inconsistent",
+    toast_candidates_recomputed: "Notes filled with all candidates",
+    toast_copied: "Puzzle copied to the clipboard",
+    toast_bad_clipboard: "The clipboard does not contain a valid puzzle",
+
+    path_step_label: "step {} of the solution path",
+    available_step: "available step",
+
+    tab_hint: "Hint",
+    tab_steps: "Steps",
+    tab_path: "Path",
+    tab_stats: "Stats",
+
+    editor_title: "Enter your own puzzle",
+    editor_text: "Select cells and type digits to place givens. The puzzle is checked for a unique solution when you press Done.",
+    thinking: "Thinking…",
+    thinking_text: "Searching for the simplest next step.",
+    solved_title: "Solved",
+    solved_text: "Start a new game whenever you are ready.",
+    stuck_title: "Stuck?",
+    stuck_text: "A hint first points at the area to look at. Ask again to see the full pattern, then apply it.",
+    get_hint: "Get a hint",
+    game_caption: "Game",
+    restart: "Restart",
+    fill_candidates: "Fill candidates",
+    copy_puzzle: "Copy puzzle",
+    paste_puzzle: "Paste puzzle",
+    reveal_solution: "Reveal solution",
+    enter_puzzle: "Enter puzzle",
+    next_step: "Next step",
+    show_pattern: "Show the pattern",
+    dismiss: "Dismiss",
+    apply_tip: "Apply this step (Enter)",
+
+    finding_steps: "Finding every available step…",
+    nothing_to_do: "Nothing to do",
+    no_step_available: "No logical step is available.",
+    steps_available: "{} steps available. Click one to preview it on the board.",
+    solving_path: "Solving from the current position…",
+    nothing_left: "Nothing left",
+    grid_complete: "The grid is already complete.",
+    path_summary: "{} steps · score {}",
+
+    no_solution_title: "No solution",
+    no_solution_text: "This puzzle cannot be solved.",
+    multiple_title: "Multiple solutions",
+    multiple_text: "The puzzle is not uniquely solvable, so it cannot be rated. Uniqueness techniques may give wrong results.",
+    difficulty: "Difficulty",
+    score: "Score",
+    hardest_technique: "Hardest technique",
+    logical_steps: "Logical steps",
+    techniques_needed: "Techniques needed",
+    rating: "Rating the puzzle…",
+    this_game: "This game",
+    time: "Time",
+    givens: "Givens",
+    empty_cells: "Empty cells",
+    mistakes: "Mistakes",
+    hints_used: "Hints used",
+    waiting: "Waiting for a puzzle…",
+    analysing: "Analysing",
+
+    fish_body: "Fish body",
+    fins: "Fins",
+    chain_on: "Chain: on",
+    chain_off: "Chain: off",
+    wing_digit: "Wing digit",
+    pivot_link: "Pivot / link",
+    conclusion: "Conclusion",
+    assumption: "Assumption",
+    pattern: "Pattern",
+    supporting: "Supporting",
+    color_a: "Colour / set A",
+    color_b: "Colour / set B",
+    color_c: "Colour / set C",
+    removed: "Removed",
+    strong_link: "strong",
+    weak_link: "weak link",
+
+    enter_your_own: "Enter your own",
+    solved_big: "Solved!",
+    hints: "Hints",
+    close: "Close",
+    language: "Language",
+
+    menu_game: "Game",
+    menu_edit: "Edit",
+    menu_view: "View",
+    menu_help: "Help",
+    menu_services: "Services",
+    menu_quit: "Quit Sudoku",
+    menu_new_game: "New Game…",
+    menu_pause: "Pause",
+    menu_undo: "Undo",
+    menu_redo: "Redo",
+    menu_toggle_notes: "Toggle Notes Mode",
+    menu_recompute: "Fill Candidates",
+    menu_toggle_candidates: "Show All Candidates",
+    menu_toggle_theme: "Toggle Light / Dark",
+    menu_toggle_panel: "Show / Hide Side Panel",
+    menu_next_language: "Next Language",
+
+    settings_tip: "Settings (⌘,)",
+    settings_title: "Settings",
+    tab_general: "General",
+    tab_keyboard: "Keyboard",
+    appearance: "Appearance",
+    appearance_system: "System",
+    appearance_light: "Light",
+    appearance_dark: "Dark",
+    gameplay: "Gameplay",
+    auto_candidates: "Show all candidates",
+    auto_candidates_desc: "Display every possible candidate instead of your own notes.",
+    highlight_mistakes: "Highlight mistakes",
+    highlight_mistakes_desc: "Show values that contradict the solution in red.",
+    erase: "Erase",
+    notes_tip: "Notes mode (N): digits toggle pencil marks. Drag or ⌘-click to select several cells.",
+    menu_settings: "Settings…",
+
+    shortcuts: [
+        "Enter digit (or pencil mark in notes mode)",
+        "Toggle pencil mark",
+        "Select several cells",
+        "Erase",
+        "Move selection",
+        "Toggle notes mode",
+        "Hint (press again for more detail)",
+        "Apply hint",
+        "Show all candidates",
+        "Fill candidates into notes",
+        "Pause",
+        "Toggle light / dark",
+        "Switch language",
+        "Show / hide side panel",
+        "Settings",
+        "Undo / redo",
+        "New game",
+        "Copy / paste puzzle",
+    ],
+
+    technique: |t| t.name(),
+    technique_summary,
+    category: |c| c.name(),
+    difficulty_name: |d| d.name(),
+    difficulty_blurb,
+};
+
+fn difficulty_blurb(d: Difficulty) -> &'static str {
+    match d {
+        Difficulty::Easy => "Singles only — a relaxing warm-up",
+        Difficulty::Medium => "Locked candidates and subsets",
+        Difficulty::Hard => "Fish, wings, colouring and uniqueness",
+        Difficulty::Unfair => "Chains and almost locked sets",
+        Difficulty::Extreme => "Forcing chains and beyond",
+    }
+}
+
+fn technique_summary(t: Technique) -> &'static str {
+    use Technique::*;
+    match t {
+        FullHouse => "A unit has a single empty cell left; it takes the missing digit.",
+        NakedSingle => "Only one candidate remains in a cell.",
+        HiddenSingle => "A digit fits in only one cell of a row, column or box.",
+        LockedPair | LockedTriple => "A naked subset sits in the intersection of a box and a line, clearing both units.",
+        LockedCandidatesPointing => "Within a box a digit is confined to one line, so the rest of that line loses it.",
+        LockedCandidatesClaiming => "Within a line a digit is confined to one box, so the rest of that box loses it.",
+        NakedPair | NakedTriple | NakedQuadruple => {
+            "N cells in a unit share exactly N candidates; those digits leave the other cells of the unit."
+        }
+        HiddenPair | HiddenTriple | HiddenQuadruple => {
+            "N digits fit only in N cells of a unit; those cells can hold nothing else."
+        }
+        XWing | Swordfish | Jellyfish => {
+            "A digit in N lines is confined to N crossing lines, which then lose it everywhere else."
+        }
+        FinnedXWing | FinnedSwordfish | FinnedJellyfish | SashimiXWing | SashimiSwordfish | SashimiJellyfish => {
+            "A fish with extra 'fin' candidates: cells seeing both the fish and its fins lose the digit."
+        }
+        RemotePair => "A chain of identical bivalue cells alternates digits; cells seeing both ends lose both.",
+        BugPlusOne => "All cells but one are bivalue; the extra cell must avoid the deadly pattern.",
+        Skyscraper | TwoStringKite | TurbotFish => {
+            "Two strong links joined by a weak link: one end must be true, so cells seeing both ends lose the digit."
+        }
+        EmptyRectangle => "A box's candidates form a cross that, with a strong link, rules out a cell.",
+        WWing => "Two identical bivalue cells connected by a strong link: one of them holds the other digit.",
+        XyWing => "A pivot and two pincers: whichever way the pivot goes, one pincer holds the shared digit.",
+        XyzWing => "Like an XY-Wing with a three-candidate pivot; cells seeing all three lose the digit.",
+        UniqueRectangle1 | UniqueRectangle2 | UniqueRectangle4 | UniqueRectangle5 | HiddenRectangle => {
+            "Four cells must not form a deadly pattern that would allow two solutions."
+        }
+        SimpleColors => {
+            "Colour a digit's conjugate pairs; a colour that contradicts itself, or cells seeing both colours, can be cleared."
+        }
+        MultiColors => "Two colour clusters interact through a weak link and exclude candidates.",
+        XChain => "A single-digit chain of alternating strong and weak links: one end is true.",
+        XyChain => "A chain through bivalue cells: one of its two end candidates is true.",
+        NiceLoop => "An alternating inference chain: at least one end is true (or a loop locks every link).",
+        AlsXz => "Two almost locked sets linked by a restricted common digit lock their shared digit.",
+        AlsXyWing => "Three almost locked sets chained by two restricted commons.",
+        ForcingChain => "Following the consequences of an assumption leads to a contradiction or a forced value.",
+        BruteForce => "No logical technique applies; the solution value is placed directly.",
+    }
+}

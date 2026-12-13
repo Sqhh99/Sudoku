@@ -1,0 +1,110 @@
+//! Preferences remembered between launches, stored as `key=value` lines in
+//! the platform config directory (e.g. `~/Library/Application Support/sudoku`).
+
+use crate::i18n::Language;
+use crate::theme::Appearance;
+use std::path::PathBuf;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    pub language: Language,
+    /// `None` follows the system appearance.
+    pub appearance: Option<Appearance>,
+    pub panel_open: bool,
+    /// Show every logical candidate instead of the player's own notes.
+    pub auto_candidates: bool,
+    /// Colour values that contradict the solution.
+    pub highlight_mistakes: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            language: Language::detect(),
+            appearance: None,
+            panel_open: true,
+            auto_candidates: false,
+            highlight_mistakes: true,
+        }
+    }
+}
+
+impl Settings {
+    fn path() -> Option<PathBuf> {
+        Some(dirs::config_dir()?.join("sudoku").join("settings.txt"))
+    }
+
+    pub fn load() -> Self {
+        let text = Self::path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+        Self::parse(&text)
+    }
+
+    fn parse(text: &str) -> Self {
+        let mut settings = Self::default();
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once('=') else { continue };
+            match (key.trim(), value.trim()) {
+                ("language", v) => {
+                    if let Some(l) = Language::from_code(v) {
+                        settings.language = l;
+                    }
+                }
+                ("appearance", "light") => settings.appearance = Some(Appearance::Light),
+                ("appearance", "dark") => settings.appearance = Some(Appearance::Dark),
+                ("panel_open", v) => settings.panel_open = v != "false",
+                ("auto_candidates", v) => settings.auto_candidates = v == "true",
+                ("highlight_mistakes", v) => settings.highlight_mistakes = v != "false",
+                _ => {}
+            }
+        }
+        settings
+    }
+
+    fn serialize(&self) -> String {
+        let appearance = match self.appearance {
+            Some(Appearance::Light) => "light",
+            Some(Appearance::Dark) => "dark",
+            None => "system",
+        };
+        format!(
+            "language={}\nappearance={}\npanel_open={}\nauto_candidates={}\nhighlight_mistakes={}\n",
+            self.language.code(),
+            appearance,
+            self.panel_open,
+            self.auto_candidates,
+            self.highlight_mistakes
+        )
+    }
+
+    /// Writes the settings; failures are ignored (preferences are optional).
+    pub fn save(&self) {
+        let Some(path) = Self::path() else { return };
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, self.serialize());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roundtrip() {
+        let s = Settings {
+            language: Language::Japanese,
+            appearance: Some(Appearance::Dark),
+            panel_open: false,
+            auto_candidates: true,
+            highlight_mistakes: false,
+        };
+        assert_eq!(Settings::parse(&s.serialize()), s);
+    }
+
+    #[test]
+    fn ignores_garbage() {
+        let s = Settings::parse("nonsense\nlanguage=xx\npanel_open=true");
+        assert!(s.panel_open);
+    }
+}
