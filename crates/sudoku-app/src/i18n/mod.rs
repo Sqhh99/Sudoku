@@ -99,7 +99,6 @@ pub struct Strings {
 
     // Title bar
     pub new_game: &'static str,
-    pub new_game_tip: &'static str,
     pub undo_tip: &'static str,
     pub redo_tip: &'static str,
     pub show_panel_tip: &'static str,

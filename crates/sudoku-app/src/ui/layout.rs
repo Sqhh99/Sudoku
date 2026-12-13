@@ -128,15 +128,7 @@ impl SudokuApp {
                         cx.notify();
                     })),
             )
-            .child(div().w(px(6.)))
-            .child(
-                Button::new("new-game")
-                    .icon(Icon::Sparkles)
-                    .label(t.new_game)
-                    .style(ButtonStyle::Primary)
-                    .tooltip(t.new_game_tip)
-                    .on_click(cx.listener(|this, _, _, cx| this.open_menu(cx))),
-            );
+;
 
         // Equal-width sides keep the centre cluster centred in the window.
         div()

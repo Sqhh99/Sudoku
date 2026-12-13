@@ -3,6 +3,7 @@
 
 use crate::game::Notes;
 use crate::theme::Theme;
+use crate::ui::selection_outline::{outline_loops, paint_selection};
 use gpui::{
     App, BoxShadow, Bounds, FontWeight, Hsla, IntoElement, MouseButton, ParentElement, PathBuilder, Pixels, Point,
     RenderOnce, Styled, Window, canvas, div, point, prelude::*, px,
@@ -259,22 +260,6 @@ impl Board {
             }
             return el;
         }
-        if self.selection.contains(cell) {
-            // "Bubble" selection: tinted centre with a thick coloured ring.
-            let inset = px((g.cell * 0.06).max(3.));
-            el = el.child(
-                div()
-                    .absolute()
-                    .top(inset)
-                    .left(inset)
-                    .right(inset)
-                    .bottom(inset)
-                    .rounded(px(g.cell * 0.16))
-                    .border(px(2.5))
-                    .border_color(theme.accent)
-                    .bg(theme.accent.opacity(0.14)),
-            );
-        }
 
         if value != 0 {
             let given = self.grid.is_given(cell);
@@ -384,6 +369,18 @@ impl RenderOnce for Board {
         }
         for cell in 0..81u8 {
             board = board.child(self.render_cell(cell, &theme));
+        }
+        if !self.hidden && !self.selection.is_empty() {
+            let loops = outline_loops(self.selection);
+            let (fill, stroke) = (theme.accent.opacity(0.13), theme.accent);
+            board = board.child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| paint_selection(bounds, g, &loops, fill, stroke, window),
+                )
+                .absolute()
+                .inset_0(),
+            );
         }
         if !links.is_empty() {
             board = board.child(

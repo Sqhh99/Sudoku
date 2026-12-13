@@ -7,12 +7,11 @@ pub const STRINGS: Strings = Strings {
     app_name: "Sudoku",
 
     new_game: "New game",
-    new_game_tip: "New game (⌘N)",
     undo_tip: "Undo (⌘Z)",
     redo_tip: "Redo (⇧⌘Z)",
     show_panel_tip: "Show side panel (⌘B)",
     hide_panel_tip: "Hide side panel (⌘B)",
-    pause_tip: "Pause (P)",
+    pause_tip: "Pause / new game (P)",
     resume_tip: "Resume (P)",
     badge_multiple: "Multiple solutions",
     badge_no_solution: "No solution",

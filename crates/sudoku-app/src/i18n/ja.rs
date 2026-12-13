@@ -7,12 +7,11 @@ pub const STRINGS: Strings = Strings {
     app_name: "数独",
 
     new_game: "新しいゲーム",
-    new_game_tip: "新しいゲーム (⌘N)",
     undo_tip: "元に戻す (⌘Z)",
     redo_tip: "やり直す (⇧⌘Z)",
     show_panel_tip: "サイドパネルを表示 (⌘B)",
     hide_panel_tip: "サイドパネルを隠す (⌘B)",
-    pause_tip: "一時停止 (P)",
+    pause_tip: "一時停止 / 新しいゲーム (P)",
     resume_tip: "再開 (P)",
     badge_multiple: "複数解あり",
     badge_no_solution: "解なし",

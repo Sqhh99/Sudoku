@@ -7,3 +7,4 @@ pub mod components;
 mod layout;
 mod overlays;
 mod panel;
+mod selection_outline;

@@ -8,12 +8,11 @@ pub const STRINGS: Strings = Strings {
     app_name: "数独",
 
     new_game: "新游戏",
-    new_game_tip: "新游戏 (⌘N)",
     undo_tip: "撤销 (⌘Z)",
     redo_tip: "重做 (⇧⌘Z)",
     show_panel_tip: "显示侧边栏 (⌘B)",
     hide_panel_tip: "隐藏侧边栏 (⌘B)",
-    pause_tip: "暂停 (P)",
+    pause_tip: "暂停 / 新游戏 (P)",
     resume_tip: "继续 (P)",
     badge_multiple: "多解",
     badge_no_solution: "无解",
