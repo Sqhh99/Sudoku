@@ -9,7 +9,7 @@
 //! `apply`, `panel:hint|steps|path|stats`, `preview:<i>`, `theme`,
 //! `notes`, `menu`, `continue`, `overlay:settings|solved`, `keyspage`, `pause`, `auto`,
 //! `fill`, `addselect:<cell>`,
-//! `lang:en|ja|zh`, `sidepanel` (toggle),
+//! `lang:en|ja|zh`, `sidepanel` (toggle), `resize:<w>x<h>`,
 //! `puzzle:<81 chars>`.
 
 use crate::ui::app::{Overlay, Panel, SudokuApp};
@@ -90,6 +90,12 @@ impl SudokuApp {
                 }
             }
             "sidepanel" => self.toggle_side_panel(cx),
+            "resize" => {
+                // `resize:1600x1000`
+                if let Some((w, h)) = arg.split_once('x').and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?))) {
+                    window.resize(gpui::size(gpui::px(w), gpui::px(h)));
+                }
+            }
             "notes" => self.toggle_mode(cx),
             "pause" => self.toggle_pause(cx),
             "fill" => self.fill_notes(cx),

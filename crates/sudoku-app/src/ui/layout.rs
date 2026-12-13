@@ -16,10 +16,13 @@ use sudoku_core::CellSet;
 
 const TITLE_BAR_HEIGHT: f32 = 56.;
 const PANEL_WIDTH: f32 = 348.;
+/// Keypad height (below the board) at scale 1.
 const KEYPAD_HEIGHT: f32 = 112.;
+/// Window height at which the keypad is drawn at scale 1; it grows and
+/// shrinks with the window from there.
+const REFERENCE_HEIGHT: f32 = 860.;
 const BANNER_HEIGHT: f32 = 44.;
-const MAX_BOARD: f32 = 860.;
-/// Width of the keypad when it sits beside the board.
+/// Width of the keypad beside the board, at scale 1.
 const SIDE_KEYPAD_WIDTH: f32 = 232.;
 
 /// Where the keypad goes relative to the board.
@@ -152,30 +155,37 @@ impl SudokuApp {
         let height = f32::from(viewport.height) - TITLE_BAR_HEIGHT - banner_height - 40.;
         let width = f32::from(viewport.width) - side - 48.;
         // Pick whichever keypad placement leaves the larger board.
-        let below = (height - KEYPAD_HEIGHT - 16.).min(width);
-        let beside = height.min(width - SIDE_KEYPAD_WIDTH - 32.);
+        // The keypad scales with the window so it stays in proportion to the
+        // board when the window is zoomed or made full screen.
+        let scale = (f32::from(viewport.height) / REFERENCE_HEIGHT).clamp(0.85, 2.0);
+        let below = (height - KEYPAD_HEIGHT * scale - 16.).min(width);
+        let beside = height.min(width - SIDE_KEYPAD_WIDTH * scale - 32. * scale);
         let placement = if beside > below + 24. { KeypadPlacement::Beside } else { KeypadPlacement::Below };
-        let board_size = below.max(beside).clamp(300., MAX_BOARD);
+        let board_size = below.max(beside).max(300.);
         let geometry = Geometry::for_size(board_size);
 
+        // Presses on the board, banner or keypad must not reach the root,
+        // which deselects on any other click. Only those elements block it,
+        // not the space around them.
+        let keep_selection = |el: gpui::Div| el.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         let board_column = div()
             .flex()
             .flex_col()
             .gap_2()
-            .children(banner.map(|b| b.w(px(geometry.size()))))
-            .child(self.render_board(geometry, cx));
+            .children(banner.map(|b| keep_selection(b.w(px(geometry.size())))))
+            .child(keep_selection(div().child(self.render_board(geometry, cx))));
         let play_area = match placement {
-            KeypadPlacement::Below => {
-                board_column.gap_4().child(self.render_keypad(geometry.size(), placement, cx))
-            }
+            KeypadPlacement::Below => board_column
+                .gap_4()
+                .child(keep_selection(div().child(self.render_keypad(geometry.size(), placement, scale, cx)))),
             // The keypad sits centred beside the board.
             KeypadPlacement::Beside => div()
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap_8()
+                .gap(px(32. * scale))
                 .child(board_column)
-                .child(self.render_keypad(SIDE_KEYPAD_WIDTH, placement, cx)),
+                .child(keep_selection(div().child(self.render_keypad(SIDE_KEYPAD_WIDTH * scale, placement, scale, cx)))),
         };
 
         div()
@@ -188,11 +198,7 @@ impl SudokuApp {
             .px_6()
             .pb_6()
             .child(
-                div().flex_1().min_w_0().flex().items_center().justify_center().child(
-                    // Presses on the board or keypad must not reach the root,
-                    // which deselects on any other click.
-                    play_area.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
-                ),
+                div().flex_1().min_w_0().flex().items_center().justify_center().child(play_area),
             )
             .children(panel_open.then(|| {
                 div().w(px(PANEL_WIDTH)).flex_none().h_full().child(self.render_panel(window, cx))
@@ -342,7 +348,13 @@ impl SudokuApp {
         }
     }
 
-    fn render_keypad(&mut self, width: f32, placement: KeypadPlacement, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_keypad(
+        &mut self,
+        width: f32,
+        placement: KeypadPlacement,
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = Theme::get(cx).clone();
         let t = tr(cx);
         let beside = placement == KeypadPlacement::Beside;
@@ -384,7 +396,7 @@ impl SudokuApp {
 
         // Phone-style numpad beside the board, a single row below it.
         let order: [u8; 9] = if beside { [7, 8, 9, 4, 5, 6, 1, 2, 3] } else { [1, 2, 3, 4, 5, 6, 7, 8, 9] };
-        let key_height = if beside { 72. } else { 64. };
+        let key_height = if beside { 72. } else { 64. } * scale;
         let mut digits = if beside { div().grid().grid_cols(3).gap_1() } else { div().flex().gap_1() };
         for d in order {
             let remaining = if self.editor.is_some() { 9 } else { self.game.remaining(d) };
@@ -412,8 +424,8 @@ impl SudokuApp {
                         .relative()
                         .child(
                             div()
-                                .text_size(px(36.))
-                                .line_height(px(40.))
+                                .text_size(px(36. * scale))
+                                .line_height(px(40. * scale))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(color)
                                 .child(d.to_string()),
@@ -422,9 +434,9 @@ impl SudokuApp {
                             w.child(
                                 div()
                                     .absolute()
-                                    .top(px(-4.))
-                                    .right(px(-14.))
-                                    .text_size(px(14.))
+                                    .top(px(-4. * scale))
+                                    .right(px(-14. * scale))
+                                    .text_size(px(14. * scale))
                                     .text_color(theme.text_faint)
                                     .child(remaining.to_string()),
                             )
