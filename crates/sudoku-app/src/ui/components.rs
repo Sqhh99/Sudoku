@@ -66,6 +66,7 @@ pub struct Button {
     disabled: bool,
     full_width: bool,
     grow: bool,
+    vertical: bool,
     on_click: Option<ClickHandler>,
 }
 
@@ -81,6 +82,7 @@ impl Button {
             disabled: false,
             full_width: false,
             grow: false,
+            vertical: false,
             on_click: None,
         }
     }
@@ -120,6 +122,12 @@ impl Button {
         self
     }
 
+    /// Icon above a small label, for tool palettes.
+    pub fn vertical(mut self) -> Self {
+        self.vertical = true;
+        self
+    }
+
     /// Share the remaining space of a flex row with sibling buttons.
     pub fn grow(mut self, grow: bool) -> Self {
         self.grow = grow;
@@ -155,7 +163,13 @@ impl RenderOnce for Button {
             .text_color(fg)
             .text_sm()
             .font_weight(FontWeight::MEDIUM);
-        el = if icon_only { el.w(px(32.)) } else { el.px_3() };
+        el = if self.vertical {
+            el.flex_col().gap_1().h(px(52.)).px_1().text_xs()
+        } else if icon_only {
+            el.w(px(32.))
+        } else {
+            el.px_3()
+        };
         if self.style == ButtonStyle::Subtle && !self.active {
             el = el.border_1().border_color(theme.border);
         }
@@ -166,7 +180,7 @@ impl RenderOnce for Button {
             el = el.flex_1();
         }
         if let Some(i) = self.icon {
-            el = el.child(icon(i, px(16.), fg));
+            el = el.child(icon(i, px(if self.vertical { 18. } else { 16. }), fg));
         }
         if let Some(label) = self.label {
             el = el.child(label);

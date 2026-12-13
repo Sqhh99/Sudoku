@@ -7,6 +7,7 @@ mod coloring;
 mod fish;
 mod forcing;
 mod intersections;
+mod misc;
 mod single_digit;
 mod singles;
 mod subsets;
@@ -52,10 +53,13 @@ pub fn find(technique: Technique, grid: &Grid, out: &mut Collector) -> ControlFl
         WWing => wings::w_wing(grid, out),
         XyWing => wings::xy_wing(grid, out),
         XyzWing => wings::xyz_wing(grid, out),
-        UniqueRectangle1 | UniqueRectangle2 | UniqueRectangle4 | UniqueRectangle5 => {
+        UniqueRectangle1 | UniqueRectangle2 | UniqueRectangle3 | UniqueRectangle4 | UniqueRectangle5
+        | UniqueRectangle6 => {
             uniqueness::unique_rectangle(grid, technique, out)
         }
         HiddenRectangle => uniqueness::hidden_rectangle(grid, out),
+        AvoidableRectangle1 | AvoidableRectangle2 => uniqueness::avoidable_rectangle(grid, technique, out),
+        SueDeCoq => misc::sue_de_coq(grid, out),
         SimpleColors => coloring::simple_colors(grid, out),
         MultiColors => coloring::multi_colors(grid, out),
         XChain => chains::x_chain(grid, out),
@@ -63,6 +67,7 @@ pub fn find(technique: Technique, grid: &Grid, out: &mut Collector) -> ControlFl
         NiceLoop => chains::nice_loop(grid, out),
         AlsXz => als::als_xz(grid, out),
         AlsXyWing => als::als_xy_wing(grid, out),
+        AlsXyChain => als::als_xy_chain(grid, out),
         ForcingChain => forcing::forcing_chain(grid, out),
         BruteForce => forcing::brute_force(grid, out),
     }

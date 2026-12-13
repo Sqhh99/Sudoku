@@ -158,6 +158,15 @@ pub const STRINGS: Strings = Strings {
     erase: "Erase",
     notes_tip: "Notes mode (N): digits toggle pencil marks. Drag or ⌘-click to select several cells.",
     menu_settings: "Settings…",
+    color: "Color",
+    color_tip: "Color mode (O): pick a swatch to paint the selected cells, or click a note to paint it",
+    pairs: "Pairs",
+    pairs_tip: "Highlight cells with exactly two notes (B)",
+    clear_colors: "Clear colors",
+    set_all_singles: "Set all singles",
+    solve_to_next: "Solve to next technique",
+    toast_singles_placed: "Placed {} singles",
+    toast_no_singles: "No singles to place",
 
     shortcuts: [
         "Enter digit (or pencil mark in notes mode)",
@@ -166,8 +175,12 @@ pub const STRINGS: Strings = Strings {
         "Erase",
         "Move selection",
         "Toggle notes mode",
+        "Color mode (1–6 pick a color)",
+        "Highlight cells with two notes",
         "Hint (press again for more detail)",
         "Apply hint",
+        "Set all singles",
+        "Solve to the next technique",
         "Show all candidates",
         "Fill candidates into notes",
         "Pause",
@@ -227,8 +240,16 @@ fn technique_summary(t: Technique) -> &'static str {
         WWing => "Two identical bivalue cells connected by a strong link: one of them holds the other digit.",
         XyWing => "A pivot and two pincers: whichever way the pivot goes, one pincer holds the shared digit.",
         XyzWing => "Like an XY-Wing with a three-candidate pivot; cells seeing all three lose the digit.",
-        UniqueRectangle1 | UniqueRectangle2 | UniqueRectangle4 | UniqueRectangle5 | HiddenRectangle => {
-            "Four cells must not form a deadly pattern that would allow two solutions."
+        UniqueRectangle1 | UniqueRectangle2 | UniqueRectangle4 | UniqueRectangle5 | UniqueRectangle6
+        | HiddenRectangle => "Four cells must not form a deadly pattern that would allow two solutions.",
+        UniqueRectangle3 => {
+            "The extra digits of two rectangle cells act as one cell that forms a naked subset with other cells of their unit."
+        }
+        AvoidableRectangle1 | AvoidableRectangle2 => {
+            "Solved (non-given) cells must not complete a deadly pattern, or their digits could be swapped."
+        }
+        SueDeCoq => {
+            "Cells in a box-line intersection share their digits with cells of the line and of the box, locking them in both units."
         }
         SimpleColors => {
             "Colour a digit's conjugate pairs; a colour that contradicts itself, or cells seeing both colours, can be cleared."
@@ -239,6 +260,7 @@ fn technique_summary(t: Technique) -> &'static str {
         NiceLoop => "An alternating inference chain: at least one end is true (or a loop locks every link).",
         AlsXz => "Two almost locked sets linked by a restricted common digit lock their shared digit.",
         AlsXyWing => "Three almost locked sets chained by two restricted commons.",
+        AlsXyChain => "A chain of almost locked sets: the first or the last one is locked, so they lock a shared digit.",
         ForcingChain => "Following the consequences of an assumption leads to a contradiction or a forced value.",
         BruteForce => "No logical technique applies; the solution value is placed directly.",
     }

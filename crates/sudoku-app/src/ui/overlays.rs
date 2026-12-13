@@ -336,7 +336,10 @@ impl SudokuApp {
             SettingsPage::General => self.render_general_settings(theme, t, cx).into_any_element(),
             SettingsPage::Keyboard => render_shortcuts(theme, t).into_any_element(),
         };
-        div().flex().flex_col().gap_4().child(header).child(pages).child(body)
+        div().flex().flex_col().gap_4().child(header).child(pages).child(
+            // The shortcut list is long; keep the dialog inside the window.
+            div().id("settings-body").max_h(px(560.)).overflow_y_scroll().child(body),
+        )
     }
 
     fn render_general_settings(&mut self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> impl IntoElement {

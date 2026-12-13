@@ -1,5 +1,6 @@
-//! Uniqueness techniques: Unique Rectangles (types 1, 2, 4, 5), Hidden
-//! Rectangle and BUG+1. They assume the puzzle has exactly one solution.
+//! Uniqueness techniques: Unique Rectangles (types 1–6), Hidden Rectangle,
+//! Avoidable Rectangles (types 1, 2) and BUG+1. They assume the puzzle has
+//! exactly one solution.
 
 use crate::step::{Collector, Role, Step};
 use crate::technique::Technique;
@@ -126,7 +127,185 @@ pub fn unique_rectangle(grid: &Grid, wanted: Technique, out: &mut Collector) -> 
                     }
                 }
             }
+            (Technique::UniqueRectangle3, 2) => {
+                ur_type3(grid, &rect, &extra_cells, out)?;
+            }
+            (Technique::UniqueRectangle6, 2) => {
+                ur_type6(grid, &rect, &extra_cells, out)?;
+            }
             _ => {}
+        }
+    }
+    ControlFlow::Continue(())
+}
+
+/// Type 3: the two roof cells' extra digits act as one "virtual cell" that
+/// forms a naked subset with other cells of a unit containing both roofs.
+fn ur_type3(grid: &Grid, rect: &Rectangle, roofs: &[u8], out: &mut Collector) -> ControlFlow<()> {
+    let ab = DigitSet::from_iter([rect.a, rect.b]);
+    let roof_set: CellSet = roofs.iter().copied().collect();
+    let extras = roofs.iter().fold(DigitSet::EMPTY, |acc, &c| acc | grid.candidates(c).difference(ab));
+    for unit in common_units(roof_set) {
+        let others: Vec<u8> = (unit.cells() & (grid.empty_cells() - roof_set)).iter().collect();
+        for size in 1..=3usize {
+            let mut found = Ok(());
+            let _ = crate::util::for_each_combination(&others, size, &mut |subset| {
+                let digits = subset.iter().fold(extras, |acc, &c| acc | grid.candidates(c));
+                if digits.len() as usize != size + 1 {
+                    return ControlFlow::Continue(());
+                }
+                let locked: CellSet = subset.iter().copied().collect::<CellSet>() | roof_set;
+                let mut step = ur_step(
+                    grid,
+                    Technique::UniqueRectangle3,
+                    rect,
+                    &format!(" ({} {})", crate::step::digits_text(digits), unit),
+                );
+                for &c in subset {
+                    for d in grid.candidates(c).iter() {
+                        step.highlight(c, d, Role::Secondary);
+                    }
+                }
+                for &c in roofs {
+                    for d in grid.candidates(c).difference(ab).iter() {
+                        step.highlight(c, d, Role::Secondary);
+                    }
+                }
+                for c in (unit.cells() - locked).iter() {
+                    for d in grid.candidates(c).intersection(digits).iter() {
+                        step.eliminate(c, d);
+                    }
+                }
+                step.base_units.push(unit);
+                if out.add(step).is_break() {
+                    found = Err(());
+                    return ControlFlow::Break(());
+                }
+                ControlFlow::Continue(())
+            });
+            if found.is_err() {
+                return ControlFlow::Break(());
+            }
+        }
+    }
+    ControlFlow::Continue(())
+}
+
+/// Type 6: the extra cells are diagonal and one UR digit forms an X-Wing on
+/// the rectangle's rows (or columns); that digit must then sit in the two
+/// bivalue corners, so the extra cells lose it.
+fn ur_type6(grid: &Grid, rect: &Rectangle, extras: &[u8], out: &mut Collector) -> ControlFlow<()> {
+    let (e1, e2) = (extras[0], extras[1]);
+    if row_of(e1) == row_of(e2) || col_of(e1) == col_of(e2) {
+        return ControlFlow::Continue(()); // not diagonal
+    }
+    let corners = CellSet::from_iter(rect.cells);
+    let rows = [Unit::row(row_of(rect.cells[0])), Unit::row(row_of(rect.cells[3]))];
+    let cols = [Unit::col(col_of(rect.cells[0])), Unit::col(col_of(rect.cells[3]))];
+    for digit in [rect.a, rect.b] {
+        let confined =
+            |units: &[Unit; 2]| units.iter().all(|&u| grid.positions_in(digit, u).is_subset_of(corners));
+        let lines = if confined(&rows) {
+            rows
+        } else if confined(&cols) {
+            cols
+        } else {
+            continue;
+        };
+        let mut step = ur_step(grid, Technique::UniqueRectangle6, rect, &format!(" ({digit} X-Wing)"));
+        step.eliminate(e1, digit);
+        step.eliminate(e2, digit);
+        step.base_units = lines.to_vec();
+        out.add(step)?;
+    }
+    ControlFlow::Continue(())
+}
+
+/// Avoidable Rectangles: like Unique Rectangles, but some corners are
+/// already solved (not given). Corners on a diagonal must hold the same
+/// digit in a deadly pattern, which fixes the value each open corner would
+/// need to complete it.
+pub fn avoidable_rectangle(grid: &Grid, wanted: Technique, out: &mut Collector) -> ControlFlow<()> {
+    for r1 in 0..9u8 {
+        for r2 in r1 + 1..9 {
+            for c1 in 0..9u8 {
+                for c2 in c1 + 1..9 {
+                    let cells = [cell_at(r1, c1), cell_at(r1, c2), cell_at(r2, c1), cell_at(r2, c2)];
+                    let boxes: DigitSet = cells.iter().map(|&c| box_of(c) + 1).collect();
+                    if boxes.len() != 2 || cells.iter().any(|&c| grid.is_given(c)) {
+                        continue;
+                    }
+                    let solved = cells.iter().filter(|&&c| grid.value(c) != 0).count();
+                    if !(2..=3).contains(&solved) {
+                        continue;
+                    }
+                    // Corners 0/3 and 1/2 are diagonal and must be equal.
+                    let pair = |i: usize, j: usize| {
+                        let (v, w) = (grid.value(cells[i]), grid.value(cells[j]));
+                        match (v, w) {
+                            (0, 0) => Some(0),
+                            (0, x) | (x, 0) => Some(x),
+                            (x, y) if x == y => Some(x),
+                            _ => None,
+                        }
+                    };
+                    let (Some(x), Some(y)) = (pair(0, 3), pair(1, 2)) else { continue };
+                    if x == 0 || y == 0 || x == y {
+                        continue;
+                    }
+                    let needed = |i: usize| if i == 0 || i == 3 { x } else { y };
+                    let open: Vec<usize> = (0..4).filter(|&i| grid.value(cells[i]) == 0).collect();
+                    let technique = if open.len() == 1 {
+                        Technique::AvoidableRectangle1
+                    } else {
+                        Technique::AvoidableRectangle2
+                    };
+                    if technique != wanted {
+                        continue;
+                    }
+                    let mut step = Step::new(technique);
+                    if let [i] = open[..] {
+                        if grid.has_candidate(cells[i], needed(i)) {
+                            step.eliminate(cells[i], needed(i));
+                        }
+                    } else {
+                        // Both open corners must be {needed, z} with the same z.
+                        let rest: Vec<DigitSet> = open
+                            .iter()
+                            .map(|&i| grid.candidates(cells[i]).difference(DigitSet::single(needed(i))))
+                            .collect();
+                        let ok = open.iter().all(|&i| {
+                            grid.candidates(cells[i]).len() == 2 && grid.has_candidate(cells[i], needed(i))
+                        }) && rest[0] == rest[1];
+                        if !ok {
+                            continue;
+                        }
+                        let z = rest[0].first().unwrap_or_default();
+                        let pair_set = CellSet::from_iter(open.iter().map(|&i| cells[i]));
+                        for t in (pair_set.common_peers() & grid.positions(z)).iter() {
+                            step.eliminate(t, z);
+                        }
+                        for &i in &open {
+                            step.highlight(cells[i], z, Role::Secondary);
+                        }
+                    }
+                    if !step.is_productive() {
+                        continue;
+                    }
+                    let mut sorted = cells.to_vec();
+                    sorted.sort_unstable();
+                    step.description = format!(
+                        "{}/{} {}",
+                        x.min(y),
+                        x.max(y),
+                        sorted.iter().map(|&c| cell_name(c)).collect::<Vec<_>>().join(",")
+                    );
+                    for &i in &open {
+                        step.highlight(cells[i], needed(i), Role::Primary);
+                    }
+                    out.add(step)?;
+                }
+            }
         }
     }
     ControlFlow::Continue(())

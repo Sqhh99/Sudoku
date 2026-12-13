@@ -17,7 +17,7 @@ use sudoku_core::CellSet;
 const TITLE_BAR_HEIGHT: f32 = 56.;
 const PANEL_WIDTH: f32 = 348.;
 /// Keypad height (below the board) at scale 1.
-const KEYPAD_HEIGHT: f32 = 112.;
+const KEYPAD_HEIGHT: f32 = 132.;
 /// Window height at which the keypad is drawn at scale 1; it grows and
 /// shrinks with the window from there.
 const REFERENCE_HEIGHT: f32 = 860.;
@@ -323,6 +323,8 @@ impl SudokuApp {
     fn render_board(&mut self, geometry: Geometry, cx: &mut Context<Self>) -> impl IntoElement {
         let on_press = cx.listener(|this, press: &CellPress, _, cx| this.press_cell(press, cx));
         let on_drag = cx.listener(|this, cell: &u8, _, cx| this.drag_to_cell(*cell, cx));
+        let on_candidate =
+            cx.listener(|this, c: &sudoku_core::Candidate, _, cx| this.paint_candidate(c.cell, c.digit, cx));
         let step = if let Some(p) = &self.preview {
             Some((p.step.clone(), Reveal::Full))
         } else {
@@ -345,9 +347,59 @@ impl SudokuApp {
             conflicts,
             step,
             hidden: self.menu_visible(),
+            colors: if self.preview.is_some() { Default::default() } else { self.game.colors().clone() },
+            pairs_filter: self.pairs_filter,
+            color_mode: self.color_mode && self.preview.is_none(),
             on_press: Rc::new(on_press),
             on_drag: Rc::new(on_drag),
+            on_candidate: Rc::new(on_candidate),
         }
+    }
+
+    /// Colour swatches shown instead of the digits in colour mode.
+    fn render_swatches(
+        &mut self,
+        beside: bool,
+        scale: f32,
+        theme: &Theme,
+        t: &'static Strings,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let size = 40. * scale;
+        let mut grid = if beside { div().grid().grid_cols(3).gap_1() } else { div().flex().gap_1() };
+        for k in 1..=crate::game::PALETTE_SIZE {
+            let active = self.active_color == k;
+            let hover = theme.surface_hover;
+            grid = grid.child(
+                div()
+                    .id(("swatch", k as u32))
+                    .when(!beside, |d| d.flex_1())
+                    .h(px(size + 20.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_xl()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover))
+                    .on_click(cx.listener(move |this, _, _, cx| this.pick_color(k, cx)))
+                    .child(
+                        div()
+                            .size(px(size))
+                            .rounded_full()
+                            .bg(theme.paint(k))
+                            .when(active, |d| d.border(px(3.)).border_color(theme.text)),
+                    ),
+            );
+        }
+        div().flex().flex_col().gap_2().child(grid).child(
+            Button::new("clear-colors")
+                .icon(Icon::Eraser)
+                .label(t.clear_colors)
+                .style(ButtonStyle::Subtle)
+                .full_width()
+                .disabled(self.game.colors().is_empty())
+                .on_click(cx.listener(|this, _, _, cx| this.clear_colors(cx))),
+        )
     }
 
     fn render_keypad(
@@ -365,36 +417,41 @@ impl SudokuApp {
         let show_hint_card = !self.settings.panel_open && (self.hint.is_some() || self.hint_task.is_some());
         let hint_card = show_hint_card.then(|| self.render_hint_card_compact(&theme, t, cx));
 
+        let tool = |id: &'static str, ic: Icon, label: &'static str, tip: &'static str| {
+            Button::new(id).icon(ic).label(label).vertical().grow(true).tooltip(tip)
+        };
         let tools = div()
             .flex()
             .items_center()
-            .gap_1()
+            .gap_0p5()
             .child(
-                Button::new("mode-notes")
-                    .icon(Icon::Pencil)
-                    .label(t.mode_notes)
+                tool("mode-notes", Icon::Pencil, t.mode_notes, t.notes_tip)
                     .active(notes)
-                    .grow(beside)
-                    .tooltip(t.notes_tip)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_mode(cx))),
             )
             .child(
-                Button::new("erase")
-                    .icon(Icon::Eraser)
-                    .label(t.erase)
-                    .grow(beside)
-                    .tooltip(t.erase_tip)
+                tool("erase", Icon::Eraser, t.erase, t.erase_tip)
                     .on_click(cx.listener(|this, _, _, cx| this.erase(cx))),
             )
-            .when(!beside, |d| d.child(div().flex_1()))
             .child(
-                Button::new("hint")
-                    .icon(Icon::Lightbulb)
-                    .label(t.hint)
-                    .grow(beside)
-                    .tooltip(t.hint_tip)
+                tool("color", Icon::Palette, t.color, t.color_tip)
+                    .active(self.color_mode)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_color_mode(cx))),
+            )
+            .child(
+                tool("pairs", Icon::Funnel, t.pairs, t.pairs_tip)
+                    .active(self.pairs_filter)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_pairs_filter(cx))),
+            )
+            .child(
+                tool("hint", Icon::Lightbulb, t.hint, t.hint_tip)
                     .on_click(cx.listener(|this, _, _, cx| this.hint(cx))),
             );
+
+        if self.color_mode {
+            let swatches = self.render_swatches(beside, scale, &theme, t, cx);
+            return div().w(px(width)).flex().flex_col().gap_3().children(hint_card).child(tools).child(swatches);
+        }
 
         // Phone-style numpad beside the board, a single row below it.
         let order: [u8; 9] = if beside { [7, 8, 9, 4, 5, 6, 1, 2, 3] } else { [1, 2, 3, 4, 5, 6, 7, 8, 9] };

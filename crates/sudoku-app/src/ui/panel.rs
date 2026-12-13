@@ -93,6 +93,14 @@ impl SudokuApp {
                     .grid_cols(2)
                     .gap_2()
                     .child(
+                        action("act-singles", Icon::ListChecks, t.set_all_singles)
+                            .on_click(cx.listener(|this, _, _, cx| this.set_all_singles(cx))),
+                    )
+                    .child(
+                        action("act-solve-next", Icon::FastForward, t.solve_to_next)
+                            .on_click(cx.listener(|this, _, _, cx| this.solve_to_next_technique(cx))),
+                    )
+                    .child(
                         action("act-restart", Icon::RotateCcw, t.restart)
                             .on_click(cx.listener(|this, _, _, cx| this.restart(cx))),
                     )

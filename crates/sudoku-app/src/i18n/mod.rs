@@ -273,8 +273,20 @@ pub struct Strings {
     pub notes_tip: &'static str,
     pub menu_settings: &'static str,
 
+    // Colouring, filters and solving aids
+    pub color: &'static str,
+    pub color_tip: &'static str,
+    pub pairs: &'static str,
+    pub pairs_tip: &'static str,
+    pub clear_colors: &'static str,
+    pub set_all_singles: &'static str,
+    pub solve_to_next: &'static str,
+    /// `{}` = count.
+    pub toast_singles_placed: &'static str,
+    pub toast_no_singles: &'static str,
+
     /// Descriptions for [`crate::actions::SHORTCUT_KEYS`], in the same order.
-    pub shortcuts: [&'static str; 18],
+    pub shortcuts: [&'static str; 22],
 
     pub technique: fn(Technique) -> &'static str,
     pub technique_summary: fn(Technique) -> &'static str,
