@@ -1,0 +1,10 @@
+//! GPUI views. [`app::SudokuApp`] is the root; the other modules add
+//! rendering for one region of the window each.
+
+pub mod app;
+pub mod board;
+pub mod components;
+mod layout;
+mod overlays;
+mod panel;
+mod selection_outline;

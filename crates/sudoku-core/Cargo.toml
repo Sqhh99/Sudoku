@@ -1,0 +1,13 @@
+[package]
+name = "sudoku-core"
+description = "Sudoku grid model: cells, candidates, units and bit sets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[lints]
+workspace = true

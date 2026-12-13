@@ -1,0 +1,13 @@
+[package]
+name = "sudoku-solver"
+description = "Human-style Sudoku solving techniques, step finder and difficulty rating"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sudoku-core.workspace = true
+
+[lints]
+workspace = true
