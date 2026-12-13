@@ -328,8 +328,10 @@ impl SudokuApp {
         } else {
             self.hint.as_ref().map(|h| (h.step.clone(), h.reveal))
         };
-        let wrong: CellSet = if self.settings.highlight_mistakes && self.preview.is_none() && self.editor.is_none() {
-            self.game.wrong_cells().into_iter().collect()
+        // Only rule violations are shown; comparing with the solution would
+        // let players test digits until one is not marked.
+        let conflicts: CellSet = if self.settings.highlight_conflicts && self.preview.is_none() && self.editor.is_none() {
+            self.game.conflicts()
         } else {
             CellSet::EMPTY
         };
@@ -340,7 +342,7 @@ impl SudokuApp {
             selection: if self.preview.is_some() { CellSet::EMPTY } else { self.selection },
             cursor: self.cursor,
             highlight_digit: self.filter_digit,
-            wrong,
+            conflicts,
             step,
             hidden: self.menu_visible(),
             on_press: Rc::new(on_press),

@@ -167,14 +167,17 @@ impl Game {
         true
     }
 
-    /// Whether the value in `cell` contradicts the known solution.
+    /// Whether the value in `cell` contradicts the known solution. Never
+    /// shown on the board (that would let players test digits for free);
+    /// only revealed when the player spends a hint.
     pub fn is_wrong(&self, cell: Cell) -> bool {
         let v = self.grid.value(cell);
         v != 0 && self.solution.is_some_and(|s| s[cell as usize] != v)
     }
 
     /// Places a value; the cell's notes and that digit in the peers' notes
-    /// are cleared. Returns `false` when nothing changed.
+    /// are cleared. A placement that repeats a digit in a row, column or box
+    /// counts as a mistake. Returns `false` when nothing changed.
     pub fn set_value(&mut self, cell: Cell, digit: u8) -> bool {
         if self.grid.is_given(cell) || self.grid.value(cell) == digit {
             return false;
@@ -184,7 +187,7 @@ impl Game {
             g.set_value(cell, digit);
             clear_notes_for_placement(n, cell, digit);
         });
-        if changed && self.is_wrong(cell) {
+        if changed && self.conflicts().contains(cell) {
             self.mistakes += 1;
         }
         changed
@@ -291,6 +294,12 @@ impl Game {
             }
             None => false,
         }
+    }
+
+    /// Cells whose value repeats in a row, column or box. Only the rules are
+    /// checked, never the solution.
+    pub fn conflicts(&self) -> CellSet {
+        self.grid.conflicting_cells()
     }
 
     /// Values entered by the player that differ from the solution.
@@ -417,11 +426,17 @@ mod tests {
     fn givens_are_protected_and_mistakes_counted() {
         let mut g = game();
         assert!(!g.set_value(0, 1));
-        assert!(g.set_value(2, 1)); // solution is 4
-        assert_eq!(g.mistakes, 1);
+        // Wrong (the solution is 4) but legal: not shown, not a mistake.
+        assert!(g.set_value(2, 1));
+        assert_eq!(g.mistakes, 0);
+        assert!(g.conflicts().is_empty());
         assert_eq!(g.wrong_cells(), vec![2]);
+        // A 5 repeats the 5 in r1c1: a visible conflict and a mistake.
+        assert!(g.set_value(2, 5));
+        assert_eq!(g.mistakes, 1);
+        assert_eq!(g.conflicts(), CellSet::from_iter([0u8, 2]));
         assert!(g.clear_cells(CellSet::single(2)));
-        assert!(g.wrong_cells().is_empty());
+        assert!(g.conflicts().is_empty() && g.wrong_cells().is_empty());
     }
 
     #[test]

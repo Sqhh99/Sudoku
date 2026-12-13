@@ -132,7 +132,8 @@ pub struct Board {
     pub selection: CellSet,
     pub cursor: Option<Cell>,
     pub highlight_digit: Option<u8>,
-    pub wrong: CellSet,
+    /// Cells whose digit repeats in a row, column or box.
+    pub conflicts: CellSet,
     pub step: Option<(Step, Reveal)>,
     pub hidden: bool,
     pub on_press: CellPressHandler,
@@ -205,7 +206,9 @@ impl Board {
     fn cell_background(&self, cell: Cell, theme: &Theme) -> Hsla {
         let value = self.grid.value(cell);
         let single = self.selection.len() == 1;
-        if value != 0 && self.highlight_digit == Some(value) {
+        if value != 0 && self.grid.is_given(cell) && self.conflicts.contains(cell) {
+            theme.cell // the red conflict tint goes on top of a plain cell
+        } else if value != 0 && self.highlight_digit == Some(value) {
             theme.cell_same_digit
         } else if single && self.step.is_none() && self.cursor.is_some_and(|s| peers(s).contains(cell)) {
             theme.cell_peer
@@ -261,9 +264,20 @@ impl Board {
             return el;
         }
 
+        // In a clash only the player's own digits turn red; a given they
+        // clash with keeps its colour and gets a red-tinted cell instead.
+        let conflict = value != 0 && self.conflicts.contains(cell);
+        if conflict && self.grid.is_given(cell) {
+            el = el.child(round_corner(
+                div().absolute().inset_0().bg(theme.wrong_text.opacity(0.14)),
+                corner,
+                g.inner_radius(),
+            ));
+        }
+
         if value != 0 {
             let given = self.grid.is_given(cell);
-            let color = if self.wrong.contains(cell) {
+            let color = if conflict && !given {
                 theme.wrong_text
             } else if given {
                 theme.given_text

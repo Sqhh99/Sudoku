@@ -139,7 +139,8 @@ pub struct Strings {
     /// `{}` digit, `{}` unit.
     pub toast_digit_twice: &'static str,
     pub toast_min_givens: &'static str,
-    pub toast_wrong_entries: &'static str,
+    /// `{}` = cell name.
+    pub toast_wrong_entry: &'static str,
     pub toast_no_step: &'static str,
     pub toast_candidates_recomputed: &'static str,
     pub toast_copied: &'static str,
@@ -266,8 +267,8 @@ pub struct Strings {
     pub gameplay: &'static str,
     pub auto_candidates: &'static str,
     pub auto_candidates_desc: &'static str,
-    pub highlight_mistakes: &'static str,
-    pub highlight_mistakes_desc: &'static str,
+    pub highlight_conflicts: &'static str,
+    pub highlight_conflicts_desc: &'static str,
     pub erase: &'static str,
     pub notes_tip: &'static str,
     pub menu_settings: &'static str,
@@ -308,6 +309,7 @@ mod tests {
             assert_eq!(s.digit_tip.matches("{}").count(), 2, "{lang:?}");
             assert_eq!(s.path_summary.matches("{}").count(), 2, "{lang:?}");
             assert_eq!(s.toast_digit_twice.matches("{}").count(), 2, "{lang:?}");
+            assert_eq!(s.toast_wrong_entry.matches("{}").count(), 1, "{lang:?}");
         }
     }
 

@@ -620,8 +620,15 @@ impl SudokuApp {
         if self.hint_task.is_some() {
             return;
         }
-        if !self.game.wrong_cells().is_empty() {
-            self.show_toast(tr(cx).toast_wrong_entries, cx);
+        // A wrong digit makes every further hint meaningless, so the hint
+        // points it out. This is the only place the solution is revealed,
+        // and it costs a hint like any other.
+        if let Some(&cell) = self.game.wrong_cells().first() {
+            self.game.hints_used += 1;
+            self.select_single(cell);
+            self.filter_digit = None;
+            let name = sudoku_core::cell_name(cell);
+            self.show_toast(fill(tr(cx).toast_wrong_entry, &[&name]), cx);
             return;
         }
         let grid = self.game.grid().clone();
@@ -881,9 +888,9 @@ impl SudokuApp {
         cx.notify();
     }
 
-    pub(crate) fn toggle_highlight_mistakes(&mut self, cx: &mut Context<Self>) {
-        let on = !self.settings.highlight_mistakes;
-        self.update_settings(|s| s.highlight_mistakes = on);
+    pub(crate) fn toggle_highlight_conflicts(&mut self, cx: &mut Context<Self>) {
+        let on = !self.settings.highlight_conflicts;
+        self.update_settings(|s| s.highlight_conflicts = on);
         cx.notify();
     }
 

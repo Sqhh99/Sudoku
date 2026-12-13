@@ -398,10 +398,10 @@ impl SudokuApp {
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_auto_candidates(cx))),
             ))
             .child(toggle_row(
-                t.highlight_mistakes,
-                t.highlight_mistakes_desc,
-                Switch::new("mistakes", self.settings.highlight_mistakes)
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_highlight_mistakes(cx))),
+                t.highlight_conflicts,
+                t.highlight_conflicts_desc,
+                Switch::new("conflicts", self.settings.highlight_conflicts)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_highlight_conflicts(cx))),
             ))
     }
 }
