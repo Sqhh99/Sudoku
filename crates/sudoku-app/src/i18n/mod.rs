@@ -127,11 +127,7 @@ pub struct Strings {
 
     // Keypad
     pub mode_notes: &'static str,
-    pub erase_tip: &'static str,
     pub hint: &'static str,
-    pub hint_tip: &'static str,
-    /// `{}` digit, `{}` digit.
-    pub digit_tip: &'static str,
 
     // Toasts
     pub toast_no_solution: &'static str,
@@ -270,14 +266,11 @@ pub struct Strings {
     pub highlight_conflicts: &'static str,
     pub highlight_conflicts_desc: &'static str,
     pub erase: &'static str,
-    pub notes_tip: &'static str,
     pub menu_settings: &'static str,
 
     // Colouring, filters and solving aids
     pub color: &'static str,
-    pub color_tip: &'static str,
     pub pairs: &'static str,
-    pub pairs_tip: &'static str,
     pub clear_colors: &'static str,
     pub set_all_singles: &'static str,
     pub solve_to_next: &'static str,
@@ -318,7 +311,6 @@ mod tests {
             }
             // Templates keep their placeholders.
             assert_eq!(s.generating.matches("{}").count(), 1, "{lang:?}");
-            assert_eq!(s.digit_tip.matches("{}").count(), 2, "{lang:?}");
             assert_eq!(s.path_summary.matches("{}").count(), 2, "{lang:?}");
             assert_eq!(s.toast_digit_twice.matches("{}").count(), 2, "{lang:?}");
             assert_eq!(s.toast_wrong_entry.matches("{}").count(), 1, "{lang:?}");

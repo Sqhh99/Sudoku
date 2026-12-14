@@ -6,7 +6,7 @@ use crate::i18n::{Strings, fill, tr};
 use crate::theme::Theme;
 use crate::ui::app::{PreviewSource, SudokuApp};
 use crate::ui::board::{Board, CellPress, Geometry, Reveal};
-use crate::ui::components::{Button, ButtonStyle, Tooltip, icon, status_label};
+use crate::ui::components::{Button, ButtonStyle, icon, status_label};
 use gpui::{
     AnyElement, Context, FontWeight, IntoElement, MouseButton, ParentElement, Styled, Window, div, prelude::*,
     px,
@@ -417,34 +417,33 @@ impl SudokuApp {
         let show_hint_card = !self.settings.panel_open && (self.hint.is_some() || self.hint_task.is_some());
         let hint_card = show_hint_card.then(|| self.render_hint_card_compact(&theme, t, cx));
 
-        let tool = |id: &'static str, ic: Icon, label: &'static str, tip: &'static str| {
-            Button::new(id).icon(ic).label(label).vertical().grow(true).tooltip(tip)
-        };
+        // Keypad controls are self-explanatory; no tooltips to cover the board.
+        let tool = |id: &'static str, ic: Icon, label: &'static str| Button::new(id).icon(ic).label(label).vertical().grow(true);
         let tools = div()
             .flex()
             .items_center()
             .gap_0p5()
             .child(
-                tool("mode-notes", Icon::Pencil, t.mode_notes, t.notes_tip)
+                tool("mode-notes", Icon::Pencil, t.mode_notes)
                     .active(notes)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_mode(cx))),
             )
             .child(
-                tool("erase", Icon::Eraser, t.erase, t.erase_tip)
+                tool("erase", Icon::Eraser, t.erase)
                     .on_click(cx.listener(|this, _, _, cx| this.erase(cx))),
             )
             .child(
-                tool("color", Icon::Palette, t.color, t.color_tip)
+                tool("color", Icon::Palette, t.color)
                     .active(self.color_mode)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_color_mode(cx))),
             )
             .child(
-                tool("pairs", Icon::Funnel, t.pairs, t.pairs_tip)
+                tool("pairs", Icon::Funnel, t.pairs)
                     .active(self.pairs_filter)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_pairs_filter(cx))),
             )
             .child(
-                tool("hint", Icon::Lightbulb, t.hint, t.hint_tip)
+                tool("hint", Icon::Lightbulb, t.hint)
                     .on_click(cx.listener(|this, _, _, cx| this.hint(cx))),
             );
 
@@ -476,7 +475,6 @@ impl SudokuApp {
                 .hover(move |s| s.bg(hover))
                 .when(done, |k| k.opacity(0.3))
                 .on_click(cx.listener(move |this, _, _, cx| this.enter_digit(d, false, cx)))
-                .tooltip(Tooltip::view(fill(t.digit_tip, &[&d, &d])))
                 .child(
                     // Digit with its remaining count as a superscript.
                     div()

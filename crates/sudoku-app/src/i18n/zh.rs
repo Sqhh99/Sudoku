@@ -31,10 +31,7 @@ pub const STRINGS: Strings = Strings {
     resume_previous: "继续上一局",
 
     mode_notes: "笔记",
-    erase_tip: "清除 (⌫)",
     hint: "提示",
-    hint_tip: "显示下一步逻辑推理 (H)",
-    digit_tip: "{} — 点击填入，⇧{} 记为笔记",
 
     toast_no_solution: "此题无解",
     toast_multiple: "注意：此题有多个解",
@@ -157,12 +154,9 @@ pub const STRINGS: Strings = Strings {
     highlight_conflicts: "标出冲突",
     highlight_conflicts_desc: "将在行、列或宫中重复的数字显示为红色。",
     erase: "清除",
-    notes_tip: "笔记模式 (N)：数字键切换候选数笔记。拖动或 ⌘ 点击可选择多个格子。",
     menu_settings: "设置…",
     color: "涂色",
-    color_tip: "涂色模式 (O)：选择颜色涂选中的格子，或点击笔记为其涂色",
     pairs: "双值",
-    pairs_tip: "标出恰好有两个笔记的格子 (B)",
     clear_colors: "清除所有颜色",
     set_all_singles: "填入所有唯一数",
     solve_to_next: "解到下一个技巧",

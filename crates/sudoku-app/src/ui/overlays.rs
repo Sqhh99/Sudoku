@@ -52,6 +52,10 @@ impl SudokuApp {
 
     /// The pause / game menu shown over a blurred board: continue, resume
     /// the previous game or start a new one.
+    ///
+    /// Everything below the header is one list of identical rows (icon slot,
+    /// title, detail, chevron) so the menu reads as a single surface; only
+    /// "Continue" uses the accent colour.
     /// `side_panel_width` is the room taken by the side panel on the right,
     /// if it is open.
     pub(crate) fn render_game_menu(&mut self, side_panel_width: Option<f32>, cx: &mut Context<Self>) -> AnyElement {
@@ -60,15 +64,16 @@ impl SudokuApp {
         let card = card(&theme)
             .id("game-menu")
             .w(px(400.))
-            .p_5()
+            .p_4()
             .shadow_2xl()
             .flex()
             .flex_col()
-            .gap_3()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
 
         let card = if let Some(d) = self.pending {
             card.items_center()
+                .gap_3()
+                .py_6()
                 .child(icon(Icon::Sparkles, px(28.), theme.accent))
                 .child(
                     div()
@@ -85,119 +90,64 @@ impl SudokuApp {
                 )
         } else {
             let playable = self.game.validity() == Validity::Unique && !self.game.is_complete();
-            let summary = |game: &crate::game::Game| {
-                let mut parts = Vec::new();
-                if let Some(d) = game.difficulty {
-                    parts.push((t.difficulty_name)(d).to_string());
-                }
-                parts.push(format!("{}%", (game.progress() * 100.0).round()));
-                parts.push(game.clock.format());
-                parts.join(" · ")
-            };
-            let mut card = card.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_xl()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(if playable { t.paused } else { t.new_game }),
-                    )
-                    .children(
-                        playable.then(|| div().text_sm().text_color(theme.text_muted).child(summary(&self.game))),
-                    ),
-            );
+            let mut card = card.child(self.render_menu_header(playable, &theme, t));
             if playable {
                 card = card.child(
-                    Button::new("menu-continue")
-                        .icon(Icon::Play)
-                        .label(t.resume)
-                        .style(ButtonStyle::Primary)
-                        .full_width()
-                        .on_click(cx.listener(|this, _, _, cx| this.close_menu(cx))),
-                );
-            }
-            if let Some(previous) = &self.previous {
-                let detail = summary(previous);
-                let hover = theme.surface_hover;
-                card = card.child(
                     div()
-                        .id("menu-previous")
+                        .id("menu-continue")
+                        .mt_4()
+                        .h(px(44.))
                         .flex()
                         .items_center()
-                        .gap_3()
-                        .px_3()
-                        .py_2()
-                        .rounded_lg()
-                        .border_1()
-                        .border_color(theme.border)
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(hover))
-                        .on_click(cx.listener(|this, _, _, cx| this.resume_previous(cx)))
-                        .child(icon(Icon::RotateCcw, px(16.), theme.text_muted))
-                        .child(
-                            div()
-                                .flex_1()
-                                .flex()
-                                .flex_col()
-                                .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(t.resume_previous))
-                                .child(div().text_xs().text_color(theme.text_muted).child(detail)),
-                        ),
-                );
-            }
-            let mut levels = div().flex().flex_col().gap_0p5();
-            for d in Difficulty::ALL {
-                let color = theme.difficulty(d);
-                let hover = theme.surface_hover;
-                levels = levels.child(
-                    div()
-                        .id(("level", d as u32))
-                        .flex()
-                        .items_center()
-                        .gap_3()
-                        .px_3()
-                        .py_2()
-                        .rounded_lg()
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(hover))
-                        .on_click(cx.listener(move |this, _, _, cx| this.request_game(d, cx)))
-                        .child(div().size(px(9.)).rounded_full().bg(color))
-                        .child(
-                            div()
-                                .w(px(84.))
-                                .text_sm()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child((t.difficulty_name)(d)),
-                        )
-                        .child(div().flex_1().text_xs().text_color(theme.text_muted).child((t.difficulty_blurb)(d))),
-                );
-            }
-            card.child(div().h(px(1.)).bg(theme.border))
-                .child(caption(t.new_game, &theme))
-                .child(levels)
-                .child(
-                    div()
-                        .flex()
+                        .justify_center()
                         .gap_2()
-                        .child(
-                            Button::new("new-paste")
-                                .icon(Icon::ClipboardPaste)
-                                .label(t.paste_puzzle)
-                                .style(ButtonStyle::Subtle)
-                                .grow(true)
-                                .on_click(cx.listener(|this, _, _, cx| this.paste_puzzle(cx))),
-                        )
-                        .child(
-                            Button::new("new-own")
-                                .icon(Icon::SquarePen)
-                                .label(t.enter_your_own)
-                                .style(ButtonStyle::Subtle)
-                                .grow(true)
-                                .on_click(cx.listener(|this, _, _, cx| this.start_editor(cx))),
-                        ),
+                        .rounded_xl()
+                        .bg(theme.accent)
+                        .text_color(theme.on_accent)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .cursor_pointer()
+                        .hover(|s| s.opacity(0.92))
+                        .on_click(cx.listener(|this, _, _, cx| this.close_menu(cx)))
+                        .child(icon(Icon::Play, px(16.), theme.on_accent))
+                        .child(t.resume),
+                );
+            }
+
+            // New game: one row per difficulty.
+            let mut list = div().flex().flex_col().mt_4().child(section_label(t.new_game, &theme));
+            for d in Difficulty::ALL {
+                let dot = div().size(px(10.)).rounded_full().bg(theme.difficulty(d));
+                list = list.child(
+                    menu_row(("level", d as u32), &theme, dot, (t.difficulty_name)(d), (t.difficulty_blurb)(d))
+                        .on_click(cx.listener(move |this, _, _, cx| this.request_game(d, cx))),
+                );
+            }
+
+            // Other ways to get a puzzle, in the same row style.
+            list = list.child(div().h(px(1.)).my_2().bg(theme.border));
+            if let Some(previous) = &self.previous {
+                let detail = menu_summary(previous, t);
+                list = list.child(
+                    menu_row(
+                        "menu-previous",
+                        &theme,
+                        icon(Icon::RotateCcw, px(15.), theme.text_muted),
+                        t.resume_previous,
+                        &detail,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.resume_previous(cx))),
+                );
+            }
+            list = list
+                .child(
+                    menu_row("new-paste", &theme, icon(Icon::ClipboardPaste, px(15.), theme.text_muted), t.paste_puzzle, "")
+                        .on_click(cx.listener(|this, _, _, cx| this.paste_puzzle(cx))),
                 )
+                .child(
+                    menu_row("new-own", &theme, icon(Icon::SquarePen, px(15.), theme.text_muted), t.enter_your_own, "")
+                        .on_click(cx.listener(|this, _, _, cx| this.start_editor(cx))),
+                );
+            card.child(list)
         };
 
         div()
@@ -213,6 +163,60 @@ impl SudokuApp {
             .child(div().flex_1().h_full().flex().items_center().justify_center().child(card))
             .children(side_panel_width.map(|w| div().w(px(w)).flex_none()))
             .into_any_element()
+    }
+
+    /// Title, time, difficulty and progress of the current game.
+    fn render_menu_header(&self, playable: bool, theme: &Theme, t: &'static Strings) -> impl IntoElement {
+        let title = div()
+            .flex()
+            .items_baseline()
+            .child(
+                div()
+                    .flex_1()
+                    .text_xl()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(if playable { t.paused } else { t.new_game }),
+            )
+            .when(playable, |d| {
+                d.child(div().text_base().font_family("Menlo").text_color(theme.text_muted).child(self.game.clock.format()))
+            });
+        if !playable {
+            return div().px_2().pt_1().child(title);
+        }
+        let progress = self.game.progress();
+        let level = self.game.difficulty.map(|d| {
+            div()
+                .flex()
+                .items_center()
+                .gap_1p5()
+                .child(div().size(px(7.)).rounded_full().bg(theme.difficulty(d)))
+                .child((t.difficulty_name)(d))
+        });
+        div()
+            .px_2()
+            .pt_1()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(title)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .text_sm()
+                    .text_color(theme.text_muted)
+                    .children(level)
+                    .child(
+                        div()
+                            .flex_1()
+                            .h(px(3.))
+                            .rounded_full()
+                            .bg(theme.border)
+                            .child(div().h_full().rounded_full().bg(theme.accent).w(gpui::relative(progress))),
+                    )
+                    .child(format!("{}%", (progress * 100.0).round())),
+            )
     }
 
     fn render_solved(&mut self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> impl IntoElement {
@@ -423,4 +427,46 @@ fn render_shortcuts(theme: &Theme, t: &Strings) -> impl IntoElement {
         );
     }
     list
+}
+
+/// Small grey heading inside the game menu.
+fn section_label(text: &str, theme: &Theme) -> impl IntoElement {
+    div().px_2().pb_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_faint).child(text.to_string())
+}
+
+/// One row of the game menu: a leading mark, a title, an optional detail
+/// and a chevron. Every option in the menu uses this, so they line up.
+fn menu_row(
+    id: impl Into<gpui::ElementId>,
+    theme: &Theme,
+    lead: impl IntoElement,
+    title: &str,
+    detail: &str,
+) -> gpui::Stateful<gpui::Div> {
+    let hover = theme.surface_hover;
+    div()
+        .id(id)
+        .h(px(42.))
+        .px_2()
+        .flex()
+        .items_center()
+        .gap_3()
+        .rounded_lg()
+        .cursor_pointer()
+        .hover(move |s| s.bg(hover))
+        .child(div().w(px(18.)).flex().justify_center().child(lead))
+        .child(div().flex_none().text_sm().font_weight(FontWeight::MEDIUM).text_color(theme.text).child(title.to_string()))
+        .child(div().flex_1().min_w_0().truncate().text_right().text_xs().text_color(theme.text_muted).child(detail.to_string()))
+        .child(icon(Icon::ChevronRight, px(14.), theme.text_faint))
+}
+
+/// "Hard · 37% · 03:53" for a saved game.
+fn menu_summary(game: &crate::game::Game, t: &Strings) -> String {
+    let mut parts = Vec::new();
+    if let Some(d) = game.difficulty {
+        parts.push((t.difficulty_name)(d).to_string());
+    }
+    parts.push(format!("{}%", (game.progress() * 100.0).round()));
+    parts.push(game.clock.format());
+    parts.join(" · ")
 }

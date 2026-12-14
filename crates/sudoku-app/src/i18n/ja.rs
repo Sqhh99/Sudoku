@@ -30,10 +30,7 @@ pub const STRINGS: Strings = Strings {
     resume_previous: "前のゲームを再開",
 
     mode_notes: "メモ",
-    erase_tip: "消去 (⌫)",
     hint: "ヒント",
-    hint_tip: "次の論理的な一手を表示 (H)",
-    digit_tip: "{} — クリックで入力、⇧{} でメモ",
 
     toast_no_solution: "この問題には解がありません",
     toast_multiple: "注意: この問題には複数の解があります",
@@ -156,12 +153,9 @@ pub const STRINGS: Strings = Strings {
     highlight_conflicts: "重複を強調表示",
     highlight_conflicts_desc: "行・列・ブロック内で重複している数字を赤で表示します。",
     erase: "消去",
-    notes_tip: "メモモード (N): 数字で候補メモを切り替えます。ドラッグまたは ⌘ クリックで複数のマスを選択できます。",
     menu_settings: "設定…",
     color: "色",
-    color_tip: "色モード (O): 色を選んで選択中のマスを塗る、またはメモをクリックして塗ります",
     pairs: "ペア",
-    pairs_tip: "メモがちょうど二つのマスを強調表示 (B)",
     clear_colors: "色をすべて消す",
     set_all_singles: "シングルをすべて配置",
     solve_to_next: "次の手筋まで解く",

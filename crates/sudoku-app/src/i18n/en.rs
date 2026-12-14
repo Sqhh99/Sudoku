@@ -30,10 +30,7 @@ pub const STRINGS: Strings = Strings {
     resume_previous: "Resume previous game",
 
     mode_notes: "Notes",
-    erase_tip: "Erase (⌫)",
     hint: "Hint",
-    hint_tip: "Show the next logical step (H)",
-    digit_tip: "{} — click to enter, ⇧{} for a note",
 
     toast_no_solution: "This puzzle has no solution",
     toast_multiple: "Warning: this puzzle has more than one solution",
@@ -156,12 +153,9 @@ pub const STRINGS: Strings = Strings {
     highlight_conflicts: "Highlight conflicts",
     highlight_conflicts_desc: "Show digits that repeat in a row, column or box in red.",
     erase: "Erase",
-    notes_tip: "Notes mode (N): digits toggle pencil marks. Drag or ⌘-click to select several cells.",
     menu_settings: "Settings…",
     color: "Color",
-    color_tip: "Color mode (O): pick a swatch to paint the selected cells, or click a note to paint it",
     pairs: "Pairs",
-    pairs_tip: "Highlight cells with exactly two notes (B)",
     clear_colors: "Clear colors",
     set_all_singles: "Set all singles",
     solve_to_next: "Solve to next technique",
