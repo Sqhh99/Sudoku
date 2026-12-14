@@ -25,5 +25,7 @@ repository-specific rules in [AGENTS.md](../AGENTS.md). See
 
 ## Active task lists
 - [2026-12-12-hodoku-migration.md](tasks/2026-12-12-hodoku-migration.md) — HoDoKu → Rust/GPUI feature parity & desktop polish tracker.
-- [2026-12-14-sidebar-redesign.md](tasks/2026-12-14-sidebar-redesign.md) — Sidebar four-tab (`Hint`, `Steps`, `Path`, `Stats`) layout redesign & action pruning.
 - [2026-12-14-test-coverage.md](tasks/2026-12-14-test-coverage.md) — High-ROI test coverage & solver technique regression suite.
+
+## Completed task lists
+- [2026-12-14-sidebar-redesign.md](tasks/2026-12-14-sidebar-redesign.md) — Sidebar four-tab (`Hint`, `Steps`, `Path`, `Stats`) layout redesign & action pruning.
