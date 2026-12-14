@@ -726,9 +726,13 @@ impl SudokuApp {
         self.load_custom(puzzle, cx);
     }
 
+    /// Opens the puzzle editor. It is started from the game menu, which
+    /// closes so the board can be edited; the clock stays stopped until the
+    /// puzzle is finished or the editor cancelled.
     pub(crate) fn start_editor(&mut self, cx: &mut Context<Self>) {
         self.overlay = None;
         self.pending = None;
+        self.paused = false;
         self.game.clock.stop();
         self.editor = Some([0; 81]);
         self.select_single(0);
