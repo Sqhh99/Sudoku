@@ -50,6 +50,8 @@ spoiler or duplicate actions.
   - Snapshot commands: `previewstep`, `stepfilter`, `pathkey`.
   - Unused icons and `Game::solution` removed.
   - README updated.
+- **Also included (maintainer docs):** the new task list
+  `docs/tasks/2026-12-14-test-coverage.md` and its entry in the `docs/README.md` index.
 
 ## Type of change
 - [ ] Bug fix
