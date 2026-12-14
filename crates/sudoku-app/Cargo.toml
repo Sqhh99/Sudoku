@@ -22,6 +22,12 @@ sudoku-solver.workspace = true
 sudoku-generator.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "NSApplication", "NSControl", "NSDockTile", "NSImage", "NSImageView", "NSResponder", "NSView",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSData", "NSString"] }
+
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
 

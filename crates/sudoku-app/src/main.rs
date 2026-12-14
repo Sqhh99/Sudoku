@@ -26,6 +26,9 @@ fn main() {
     gpui_platform::application()
         .with_assets(assets::Assets)
         .run(|cx: &mut App| {
+            #[cfg(target_os = "macos")]
+            install_dock_icon();
+
             let settings = Settings::load();
             cx.set_global(Locale(settings.language));
             cx.set_reduce_motion(!settings.animations);
@@ -67,4 +70,27 @@ fn main() {
             window.detach_and_log_err(cx);
             cx.activate(true);
         });
+}
+
+/// Cargo launches a bare executable. Leave the packaged app's multi-size ICNS to macOS.
+#[cfg(target_os = "macos")]
+fn install_dock_icon() {
+    use objc2_app_kit::{NSApplication, NSImage, NSImageView};
+    use objc2_foundation::{MainThreadMarker, NSBundle, NSData, ns_string};
+
+    if NSBundle::mainBundle()
+        .objectForInfoDictionaryKey(ns_string!("CFBundleIconFile"))
+        .is_some()
+    {
+        return;
+    }
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let data = NSData::with_bytes(include_bytes!("../../../assets/app-icon.png"));
+    let Some(icon) = NSImage::initWithData(mtm.alloc(), &data) else {
+        return;
+    };
+    let view = NSImageView::imageViewWithImage(&icon, mtm);
+    let tile = NSApplication::sharedApplication(mtm).dockTile();
+    tile.setContentView(Some(&view));
+    tile.display();
 }
