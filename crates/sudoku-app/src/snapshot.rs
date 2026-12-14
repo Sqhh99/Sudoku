@@ -8,7 +8,7 @@
 //! Commands: `wait`, `now` (capture without settling), `select:<cell>`, `digit:<d>`, `note:<d>`, `hint`,
 //! `apply`, `panel:hint|steps|path|stats`, `preview:<i>`, `previewstep:<i>`,
 //! `stepfilter:all|advanced|singles`, `pathkey` (toggle), `theme`,
-//! `notes`, `menu`, `menupage:new|history|main`, `continue`, `overlay:settings|solved`,
+//! `notes`, `menu`, `menupage:new|history|main`, `continue`, `editor`, `overlay:settings|solved`,
 //! `settingspage:appearance|gameplay|shortcuts|general`, `resetsettings`, `pause`, `auto`,
 //! `fill`, `addselect:<cell>`,
 //! `lang:en|ja|zh`, `sidepanel` (toggle), `resize:<w>x<h>`, `color`,
@@ -182,6 +182,7 @@ impl SudokuApp {
                 }
             }
             "continue" => self.close_menu(cx),
+            "editor" => self.start_editor(cx),
             "overlay" => {
                 self.overlay = match arg {
                     "settings" => Some(Overlay::Settings),
