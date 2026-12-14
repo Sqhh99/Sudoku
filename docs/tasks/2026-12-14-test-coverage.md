@@ -7,6 +7,7 @@ scope: [sudoku-solver, sudoku-app, sudoku-generator, ci]
 related:
   - ./2026-12-12-hodoku-migration.md
   - ../README.md
+  - ../work-logs/2026-12-14-technique-test-harness.md
 ---
 
 # Task List: High-ROI Test Coverage & Solver Regression Suite
@@ -33,29 +34,34 @@ related:
 
 | Phase | Total | Done | In Progress | Todo | Blocked | Deferred | Cancelled |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Phase 1 — Solver Technique & Pipeline Tests | 7 | 0 | 0 | 7 | 0 | 0 | 0 |
+| Phase 1 — Solver Technique & Pipeline Tests | 7 | 2 | 0 | 5 | 0 | 0 | 0 |
 | Phase 2 — Persistence & State Compatibility | 3 | 0 | 0 | 3 | 0 | 0 | 0 |
 | Phase 3 — Generator & CI Guardrails | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
-| **Total** | **12** | **0** | **0** | **12** | **0** | **0** | **0** |
+| **Total** | **12** | **2** | **0** | **10** | **0** | **0** | **0** |
 
 ## Next up / Handoff notes
-- **Current focus:** `T1-01` — Build the lightweight `crates/sudoku-solver/tests/techniques.rs`
-  harness first so all Phase 1 technique fixtures share one clean assertion helper.
-- **Resume context:** Start from a clean branch off `main` when ready to implement.
-  Standard fixtures can be constructed from minimal 81-char puzzles (or explicit candidate
-  states after initial singles/eliminations) and cross-checked against `sudoku_core::brute_force`
-  to prove both hit accuracy and soundness.
+- **Current focus:** `T1-03` … `T1-06`. Mine fixtures with
+  `MINE=<Technique,...> MINE_PUZZLES=100 cargo test --release -p sudoku-generator --test fixture_miner -- --ignored --nocapture`,
+  paste the `fixture(...)` lines into `crates/sudoku-solver/tests/techniques.rs`, and remove
+  the techniques from `PENDING`.
+- **Resume context:** branch `test-coverage`. A 100-puzzle survey (2026-12-14) found 36 of 37 remaining
+  techniques.
+  - **Missing:** `UniqueRectangle5`. Mine more puzzles or hand-craft a fixture.
+  - **No breaker:** `UniqueRectangle4/6` and `AvoidableRectangle1/2`. These need hand-written negatives.
+  - **Never mined:** `ForcingChain`, which the miner skips by default because it is slow.
 
 ---
 
 ## Phase 1 — Solver Technique & Pipeline Tests (`crates/sudoku-solver`)
 
-- [ ] **T1-01** Build technique regression test harness (`crates/sudoku-solver/tests/techniques.rs`) — `todo` · `P0`
+- [x] **T1-01** Build technique regression test harness (`crates/sudoku-solver/tests/techniques.rs`) — `done` (2026-12-14, [work log](../work-logs/2026-12-14-technique-test-harness.md))
+  - Harness uses the public `Solver`/`SolverConfig` API; fixtures come from the ignored miner `crates/sudoku-generator/tests/fixture_miner.rs`; `PENDING` + guard test track uncovered techniques.
   - **Acceptance:** Provide compact helpers to construct a `Grid` from an 81-char string or
     explicit candidate-elimination setup, run `techniques::find(technique, &grid, &mut out)`,
     assert the expected `Technique` and target placements/eliminations, and verify every
     reported step is sound against the unique brute-force solution.
-- [ ] **T1-02** Regression fixtures for Singles, Intersections & Subsets — `todo` · `P0` · `depends: T1-01`
+- [x] **T1-02** Regression fixtures for Singles, Intersections & Subsets — `done` (2026-12-14, [work log](../work-logs/2026-12-14-technique-test-harness.md))
+  - 32 fixtures (row/col/box variants), all with breaker negatives except Full House (hand-written negative test).
   - Cover `singles.rs` (`FullHouse`, `NakedSingle`, `HiddenSingle`), `intersections.rs`
     (`LockedCandidatesPointing`, `LockedCandidatesClaiming`), and `subsets.rs`
     (`LockedPair`, `LockedTriple`, `NakedPair/Triple/Quadruple`, `HiddenPair/Triple/Quadruple`).
