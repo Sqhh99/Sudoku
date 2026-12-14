@@ -19,6 +19,7 @@ gpui_platform = { version = "0.3.0", features = ["font-kit"] }
 rand = "0.9"
 sys-locale = "0.3"
 dirs = "6"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 thiserror = "2.0"
 
 [workspace.lints.rust]

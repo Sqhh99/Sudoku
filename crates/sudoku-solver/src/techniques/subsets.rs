@@ -41,11 +41,8 @@ pub fn naked(grid: &Grid, size: usize, locked: bool, out: &mut Collector) -> Con
             if locked && units[0] != unit {
                 return ControlFlow::Continue(());
             }
-            let mut step = Step::new(technique).with_description(format!(
-                "{} {}",
-                digits_text(digits),
-                compress_cells(combo)
-            ));
+            let mut step =
+                Step::new(technique).with_description(format!("{} {}", digits_text(digits), compress_cells(combo)));
             for &c in combo {
                 for d in grid.candidates(c).iter() {
                     step.highlight(c, d, Role::Primary);
@@ -84,7 +81,9 @@ pub fn hidden(grid: &Grid, size: usize, out: &mut Collector) -> ControlFlow<()> 
             .filter(|&d| (2..=size as u32).contains(&grid.positions_in(d, unit).len()))
             .collect();
         for_each_combination(&digits, size, &mut |combo| {
-            let cells = combo.iter().fold(CellSet::EMPTY, |acc, &d| acc | grid.positions_in(d, unit));
+            let cells = combo
+                .iter()
+                .fold(CellSet::EMPTY, |acc, &d| acc | grid.positions_in(d, unit));
             if cells.len() as usize != size {
                 return ControlFlow::Continue(());
             }

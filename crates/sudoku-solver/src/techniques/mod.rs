@@ -54,9 +54,7 @@ pub fn find(technique: Technique, grid: &Grid, out: &mut Collector) -> ControlFl
         XyWing => wings::xy_wing(grid, out),
         XyzWing => wings::xyz_wing(grid, out),
         UniqueRectangle1 | UniqueRectangle2 | UniqueRectangle3 | UniqueRectangle4 | UniqueRectangle5
-        | UniqueRectangle6 => {
-            uniqueness::unique_rectangle(grid, technique, out)
-        }
+        | UniqueRectangle6 => uniqueness::unique_rectangle(grid, technique, out),
         HiddenRectangle => uniqueness::hidden_rectangle(grid, out),
         AvoidableRectangle1 | AvoidableRectangle2 => uniqueness::avoidable_rectangle(grid, technique, out),
         SueDeCoq => misc::sue_de_coq(grid, out),

@@ -26,7 +26,14 @@ pub fn pointing(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
             if targets.is_empty() {
                 continue;
             }
-            out.add(locked_step(Technique::LockedCandidatesPointing, digit, places, targets, bx, line))?;
+            out.add(locked_step(
+                Technique::LockedCandidatesPointing,
+                digit,
+                places,
+                targets,
+                bx,
+                line,
+            ))?;
         }
     }
     ControlFlow::Continue(())
@@ -50,7 +57,14 @@ pub fn claiming(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
             if targets.is_empty() {
                 continue;
             }
-            out.add(locked_step(Technique::LockedCandidatesClaiming, digit, places, targets, line, bx))?;
+            out.add(locked_step(
+                Technique::LockedCandidatesClaiming,
+                digit,
+                places,
+                targets,
+                line,
+                bx,
+            ))?;
         }
     }
     ControlFlow::Continue(())
@@ -65,13 +79,8 @@ fn locked_step(
     cover: Unit,
 ) -> Step {
     let cells: Vec<u8> = places.iter().collect();
-    let mut step = Step::new(technique).with_description(format!(
-        "{} {} → {} ({})",
-        digit,
-        base,
-        cover,
-        compress_cells(&cells)
-    ));
+    let mut step =
+        Step::new(technique).with_description(format!("{} {} → {} ({})", digit, base, cover, compress_cells(&cells)));
     for c in places.iter() {
         step.highlight(c, digit, Role::Primary);
     }

@@ -13,7 +13,8 @@ type LatticePoint = (i8, i8);
 /// corner points, clockwise on screen around selected areas (holes run the
 /// other way, so a non-zero fill leaves them empty).
 pub fn outline_loops(selection: CellSet) -> Vec<Vec<LatticePoint>> {
-    let selected = |r: i8, c: i8| (0..9).contains(&r) && (0..9).contains(&c) && selection.contains(cell_at(r as u8, c as u8));
+    let selected =
+        |r: i8, c: i8| (0..9).contains(&r) && (0..9).contains(&c) && selection.contains(cell_at(r as u8, c as u8));
     // Directed boundary edges, going clockwise around each selected cell.
     let mut edges: HashMap<LatticePoint, Vec<LatticePoint>> = HashMap::new();
     let mut add = |from: LatticePoint, to: LatticePoint| edges.entry(from).or_default().push(to);
@@ -47,7 +48,9 @@ pub fn outline_loops(selection: CellSet) -> Vec<Vec<LatticePoint>> {
                     preference
                         .iter()
                         .find_map(|want| {
-                            outgoing.iter().position(|&(x, y)| (x - current.0, y - current.1) == *want)
+                            outgoing
+                                .iter()
+                                .position(|&(x, y)| (x - current.0, y - current.1) == *want)
                         })
                         .unwrap_or(0)
                 }

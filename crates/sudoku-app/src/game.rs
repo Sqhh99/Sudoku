@@ -1,7 +1,8 @@
 //! Game state independent of the UI: the puzzle, the player's progress,
 //! undo history and the clock.
 
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sudoku_core::{Cell, CellSet, DigitSet, Grid, Solutions, brute_force, peers};
 use sudoku_solver::{Difficulty, Step};
 
@@ -31,7 +32,10 @@ pub struct Clock {
 impl Clock {
     /// A stopped clock showing `elapsed`.
     pub fn with_elapsed(elapsed: Duration) -> Self {
-        Self { accumulated: elapsed, running_since: None }
+        Self {
+            accumulated: elapsed,
+            running_since: None,
+        }
     }
 
     pub fn start(&mut self) {
@@ -57,7 +61,11 @@ impl Clock {
     pub fn format(&self) -> String {
         let secs = self.elapsed().as_secs();
         let (h, m, s) = (secs / 3600, (secs / 60) % 60, secs % 60);
-        if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m:02}:{s:02}") }
+        if h > 0 {
+            format!("{h}:{m:02}:{s:02}")
+        } else {
+            format!("{m:02}:{s:02}")
+        }
     }
 }
 
@@ -78,7 +86,10 @@ pub struct Colors {
 
 impl Default for Colors {
     fn default() -> Self {
-        Self { cells: [0; 81], candidates: [[0; 9]; 81] }
+        Self {
+            cells: [0; 81],
+            candidates: [[0; 9]; 81],
+        }
     }
 }
 
@@ -108,6 +119,10 @@ struct Snapshot {
 /// * [`Notes`] are the player's own pencil marks, empty at the start.
 #[derive(Clone, Debug)]
 pub struct Game {
+    /// Identifies the game in the history; kept across saves.
+    pub id: u64,
+    /// When the game was last played, in seconds since the Unix epoch.
+    pub last_played: u64,
     grid: Grid,
     notes: Notes,
     colors: Colors,
@@ -132,6 +147,8 @@ impl Game {
         let mut grid = puzzle.puzzle();
         grid.rebuild_candidates();
         Self {
+            id: new_id(),
+            last_played: now_secs(),
             grid,
             notes: [DigitSet::EMPTY; 81],
             colors: Colors::default(),
@@ -180,7 +197,11 @@ impl Game {
     }
 
     fn snapshot(&self) -> Snapshot {
-        Snapshot { grid: self.grid.clone(), notes: self.notes, colors: self.colors.clone() }
+        Snapshot {
+            grid: self.grid.clone(),
+            notes: self.notes,
+            colors: self.colors.clone(),
+        }
     }
 
     fn restore(&mut self, s: Snapshot) -> Snapshot {
@@ -318,7 +339,11 @@ impl Game {
     pub fn fill_notes(&mut self) -> bool {
         self.edit(|g, n| {
             for c in 0..81u8 {
-                n[c as usize] = if g.value(c) == 0 { g.candidates(c) } else { DigitSet::EMPTY };
+                n[c as usize] = if g.value(c) == 0 {
+                    g.candidates(c)
+                } else {
+                    DigitSet::EMPTY
+                };
             }
         })
     }
@@ -380,15 +405,33 @@ impl Game {
     }
 
     /// Fraction of cells filled, `0.0..=1.0`.
+    /// Share of the empty cells the player has filled (`0..=1`).
     pub fn progress(&self) -> f32 {
-        (81 - self.grid.unsolved_count()) as f32 / 81.0
+        let open = 81 - self.grid.givens().len() as usize;
+        if open == 0 {
+            return 1.0;
+        }
+        (open - self.grid.unsolved_count().min(open)) as f32 / open as f32
     }
 
     /// Whether the player has done anything worth coming back to.
     pub fn in_progress(&self) -> bool {
-        self.validity == Validity::Unique
-            && !self.is_complete()
-            && (self.can_undo() || self.clock.elapsed() >= Duration::from_secs(10))
+        self.validity == Validity::Unique && !self.is_complete() && self.was_played()
+    }
+
+    /// Whether the game belongs in the history: played for a while, or
+    /// solved.
+    pub fn worth_keeping(&self) -> bool {
+        self.validity == Validity::Unique && (self.is_complete() || self.was_played())
+    }
+
+    fn was_played(&self) -> bool {
+        self.can_undo() || self.clock.elapsed() >= Duration::from_secs(10)
+    }
+
+    /// Records that the game was just played.
+    pub fn touch(&mut self) {
+        self.last_played = now_secs();
     }
 
     /// Serialises the game (without undo history) as `key=value` lines.
@@ -396,13 +439,20 @@ impl Game {
         let digits = |set: DigitSet| set.iter().map(|d| char::from(b'0' + d)).collect::<String>();
         let list = |f: &dyn Fn(Cell) -> String| (0..81u8).map(f).collect::<Vec<_>>().join(",");
         let mut out = String::new();
+        out.push_str(&format!("id={}\nplayed={}\n", self.id, self.last_played));
         out.push_str(&format!("puzzle={}\n", self.grid.to_puzzle_string()));
         out.push_str(&format!("values={}\n", self.grid.to_values_string()));
         out.push_str(&format!("candidates={}\n", list(&|c| digits(self.grid.candidates(c)))));
         out.push_str(&format!("notes={}\n", list(&|c| digits(self.notes[c as usize]))));
         if !self.colors.is_empty() {
             let colors: String = self.colors.cells.iter().map(|&k| char::from(b'0' + k)).collect();
-            let cand: String = self.colors.candidates.iter().flatten().map(|&k| char::from(b'0' + k)).collect();
+            let cand: String = self
+                .colors
+                .candidates
+                .iter()
+                .flatten()
+                .map(|&k| char::from(b'0' + k))
+                .collect();
             out.push_str(&format!("cell_colors={colors}\ncandidate_colors={cand}\n"));
         }
         out.push_str(&format!("elapsed={}\n", self.clock.elapsed().as_secs()));
@@ -419,12 +469,19 @@ impl Game {
     /// Restores a game written by [`Game::to_save`].
     pub fn from_save(text: &str) -> Option<Game> {
         let field = |key: &str| {
-            text.lines().find_map(|l| l.strip_prefix(key).and_then(|r| r.strip_prefix('=')))
+            text.lines()
+                .find_map(|l| l.strip_prefix(key).and_then(|r| r.strip_prefix('=')))
         };
         let parse_sets = |value: Option<&str>| -> Option<Vec<DigitSet>> {
             let sets: Vec<DigitSet> = value?
                 .split(',')
-                .map(|s| s.chars().filter_map(|ch| ch.to_digit(10)).map(|d| d as u8).filter(|d| (1..=9).contains(d)).collect())
+                .map(|s| {
+                    s.chars()
+                        .filter_map(|ch| ch.to_digit(10))
+                        .map(|d| d as u8)
+                        .filter(|d| (1..=9).contains(d))
+                        .collect()
+                })
                 .collect();
             (sets.len() == 81).then_some(sets)
         };
@@ -452,7 +509,9 @@ impl Game {
             game.notes.copy_from_slice(&notes);
         }
         let palette = |text: &str| -> Vec<u8> {
-            text.chars().map(|ch| ch.to_digit(10).map_or(0, |d| d as u8).min(PALETTE_SIZE)).collect()
+            text.chars()
+                .map(|ch| ch.to_digit(10).map_or(0, |d| d as u8).min(PALETTE_SIZE))
+                .collect()
         };
         if let Some(cells) = field("cell_colors").map(palette).filter(|v| v.len() == 81) {
             game.colors.cells.copy_from_slice(&cells);
@@ -468,12 +527,43 @@ impl Game {
         game.hints_used = number("hints").unwrap_or(0) as u32;
         game.difficulty = field("difficulty").and_then(|n| Difficulty::ALL.into_iter().find(|d| d.name() == n));
         game.score = number("score").map(|s| s as u32);
+        if let Some(id) = number("id") {
+            game.id = id;
+        }
+        if let Some(played) = number("played") {
+            game.last_played = played;
+        }
         Some(game)
     }
 
     /// How many more times each digit must be placed.
     pub fn remaining(&self, digit: u8) -> usize {
         9usize.saturating_sub(self.grid.digit_count(digit))
+    }
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// A fresh game id: the creation time in microseconds, bumped if two games
+/// are created within the same microsecond.
+fn new_id() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_micros() as u64)
+        .unwrap_or(0);
+    let mut last = LAST.load(Ordering::Relaxed);
+    loop {
+        let id = now.max(last + 1);
+        match LAST.compare_exchange_weak(last, id, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return id,
+            Err(seen) => last = seen,
+        }
     }
 }
 
@@ -490,8 +580,7 @@ fn clear_notes_for_placement(notes: &mut Notes, cell: Cell, digit: u8) {
 mod tests {
     use super::*;
 
-    const PUZZLE: &str =
-        "53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79";
+    const PUZZLE: &str = "53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79";
 
     fn game() -> Game {
         Game::new(Grid::parse(PUZZLE).unwrap())
@@ -598,7 +687,15 @@ mod tests {
         assert_eq!(restored.colors(), g.colors());
         assert_eq!(restored.mistakes, 2);
         assert_eq!(restored.difficulty, Some(Difficulty::Easy));
+        assert_eq!((restored.id, restored.last_played), (g.id, g.last_played));
         assert!(Game::from_save("garbage").is_none());
+    }
+
+    #[test]
+    fn ids_are_unique_and_progress_ignores_givens() {
+        let (a, b) = (game(), game());
+        assert_ne!(a.id, b.id);
+        assert_eq!(a.progress(), 0.0);
     }
 
     #[test]

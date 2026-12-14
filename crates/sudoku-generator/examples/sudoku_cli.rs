@@ -24,7 +24,12 @@ fn main() {
             };
             let mut rng = rand::rng();
             match generate(&GeneratorOptions::new(level), &mut rng, &AtomicBool::new(false)) {
-                Some(g) => println!("{} {} {}", g.puzzle.to_puzzle_string(), g.rating.difficulty, g.rating.score),
+                Some(g) => println!(
+                    "{} {} {}",
+                    g.puzzle.to_puzzle_string(),
+                    g.rating.difficulty,
+                    g.rating.score
+                ),
                 None => eprintln!("no puzzle found"),
             }
         }
@@ -39,7 +44,10 @@ fn main() {
                     println!("{:3}. {}", i + 1, step);
                 }
             }
-            println!("{} (score {}, solved: {})", result.difficulty, result.score, result.solved);
+            println!(
+                "{} (score {}, solved: {})",
+                result.difficulty, result.score, result.solved
+            );
         }
         _ => eprintln!("usage: sudoku_cli generate <level> | rate <puzzle> | path <puzzle>"),
     }

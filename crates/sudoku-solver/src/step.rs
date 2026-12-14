@@ -143,7 +143,13 @@ impl Step {
 
 impl std::fmt::Display for Step {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}: {} => {}", self.technique.name(), self.description, self.effect())
+        write!(
+            f,
+            "{}: {} => {}",
+            self.technique.name(),
+            self.description,
+            self.effect()
+        )
     }
 }
 
@@ -184,11 +190,19 @@ pub struct Collector {
 
 impl Collector {
     pub fn first() -> Self {
-        Self { steps: Vec::new(), first_only: true, seen: Default::default() }
+        Self {
+            steps: Vec::new(),
+            first_only: true,
+            seen: Default::default(),
+        }
     }
 
     pub fn all() -> Self {
-        Self { steps: Vec::new(), first_only: false, seen: Default::default() }
+        Self {
+            steps: Vec::new(),
+            first_only: false,
+            seen: Default::default(),
+        }
     }
 
     /// Adds a step. Returns `Break` when the caller should stop searching.
@@ -199,7 +213,11 @@ impl Collector {
         if self.seen.insert(step.effect_key()) {
             self.steps.push(step);
         }
-        if self.first_only { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+        if self.first_only {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
     }
 
     /// Whether every step is wanted (as opposed to just the first one).

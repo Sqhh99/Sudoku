@@ -36,6 +36,7 @@ pub fn install(cx: &mut App) {
         ]),
         Menu::new(t.menu_view).items([
             MenuItem::action(t.menu_toggle_panel, ToggleSidePanel),
+            MenuItem::action(t.minimal_mode, ToggleMinimalMode),
             MenuItem::action(t.menu_toggle_candidates, ToggleCandidates),
             MenuItem::action(t.menu_toggle_theme, ToggleTheme),
             MenuItem::action(t.menu_next_language, NextLanguage),

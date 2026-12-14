@@ -2,11 +2,14 @@
 
 use crate::assets::Icon;
 use crate::theme::Theme;
+use crate::ui::motion;
 use gpui::{
-    AnyView, App, ClickEvent, Context, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
-    Render, RenderOnce, SharedString, Styled, Svg, Window, div, prelude::*, px, svg,
+    AnimationExt, AnyView, App, ClickEvent, Context, ElementId, FontWeight, Hsla, Interpolate, IntoElement,
+    ParentElement, Pixels, Render, RenderOnce, SharedString, SpringAnimation, Styled, Svg, Window, div, prelude::*, px,
+    svg,
 };
 use std::rc::Rc;
+use sudoku_solver::Difficulty;
 
 pub type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -243,7 +246,11 @@ pub fn caption(text: impl Into<SharedString>, theme: &Theme) -> impl IntoElement
 
 /// A rounded surface with a border.
 pub fn card(theme: &Theme) -> gpui::Div {
-    div().rounded_xl().bg(theme.surface).border_1().border_color(theme.border)
+    div()
+        .rounded_xl()
+        .bg(theme.surface)
+        .border_1()
+        .border_color(theme.border)
 }
 
 /// A coloured dot and text without a background, for quiet status labels.
@@ -259,6 +266,55 @@ pub fn status_label(text: impl Into<SharedString>, color: Hsla) -> impl IntoElem
         .child(text.into())
 }
 
+/// Five rising bars, filled up to the level: a difficulty at a glance.
+pub fn difficulty_meter(difficulty: Difficulty, theme: &Theme) -> gpui::Div {
+    let level = Difficulty::ALL.iter().position(|d| *d == difficulty).unwrap_or(0);
+    let color = theme.difficulty(difficulty);
+    let mut meter = div().flex_none().flex().items_end().gap(px(1.5)).h(px(12.));
+    for i in 0..Difficulty::ALL.len() {
+        meter = meter.child(
+            div()
+                .w(px(3.))
+                .h(px(4. + 2. * i as f32))
+                .rounded(px(1.))
+                .bg(if i <= level { color } else { theme.border }),
+        );
+    }
+    meter
+}
+
+/// A difficulty's meter and name without a background, for the title bar
+/// and the game menu.
+pub fn difficulty_label(difficulty: Difficulty, name: &'static str, theme: &Theme) -> gpui::Div {
+    div()
+        .flex()
+        .items_center()
+        .gap_1p5()
+        .child(difficulty_meter(difficulty, theme))
+        .child(
+            div()
+                .text_sm()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.text_muted)
+                .child(name),
+        )
+}
+
+/// A difficulty as a small tinted tag, for cards.
+pub fn difficulty_tag(difficulty: Difficulty, name: &'static str, theme: &Theme) -> gpui::Div {
+    let color = theme.difficulty(difficulty);
+    div()
+        .flex_none()
+        .px_1p5()
+        .py(px(1.))
+        .rounded_md()
+        .bg(color.opacity(0.14))
+        .text_color(theme.difficulty_text(difficulty))
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(name)
+}
+
 /// An on/off switch.
 #[derive(IntoElement)]
 pub struct Switch {
@@ -269,7 +325,11 @@ pub struct Switch {
 
 impl Switch {
     pub fn new(id: impl Into<ElementId>, on: bool) -> Self {
-        Self { id: id.into(), on, on_click: None }
+        Self {
+            id: id.into(),
+            on,
+            on_click: None,
+        }
     }
 
     pub fn on_click(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
@@ -281,26 +341,46 @@ impl Switch {
 impl RenderOnce for Switch {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Theme::get(cx);
-        let mut el = div()
-            .id(self.id)
+        let (off, on) = (theme.border, theme.accent);
+        let mut track = div()
+            .id("track")
             .flex_none()
             .w(px(38.))
             .h(px(22.))
             .p(px(2.))
             .flex()
             .rounded_full()
-            .cursor_pointer()
-            .bg(if self.on { theme.accent } else { theme.border })
-            .when(self.on, |d| d.justify_end())
-            .child(div().size(px(18.)).rounded_full().bg(gpui::white()).shadow_sm());
+            .cursor_pointer();
         if let Some(handler) = self.on_click {
-            el = el.on_click(move |e, w, cx| handler(e, w, cx));
+            track = track.on_click(move |e, w, cx| handler(e, w, cx));
         }
-        el
+        // The knob slides across and the track blends to the accent colour.
+        track.with_spring(
+            self.id,
+            SpringAnimation::new(motion::SNAPPY).to(if self.on { 1.0 } else { 0.0 }),
+            move |track, v: f32| {
+                track.bg(Hsla::interpolate(off, on, v.clamp(0.0, 1.0))).child(
+                    div()
+                        .relative()
+                        .left(px(16. * v))
+                        .size(px(18.))
+                        .rounded_full()
+                        .bg(gpui::white())
+                        .shadow_sm(),
+                )
+            },
+        )
     }
 }
 
 /// A row of mutually exclusive options.
 pub fn segmented(theme: &Theme) -> gpui::Div {
-    div().flex().p_0p5().gap_0p5().rounded_lg().bg(theme.surface_raised).border_1().border_color(theme.border)
+    div()
+        .flex()
+        .p_0p5()
+        .gap_0p5()
+        .rounded_lg()
+        .bg(theme.surface_raised)
+        .border_1()
+        .border_color(theme.border)
 }

@@ -73,7 +73,10 @@ impl Global for Locale {}
 
 /// The active string table.
 pub fn tr(cx: &App) -> &'static Strings {
-    cx.try_global::<Locale>().map(|l| l.0).unwrap_or(Language::English).strings()
+    cx.try_global::<Locale>()
+        .map(|l| l.0)
+        .unwrap_or(Language::English)
+        .strings()
 }
 
 /// Replaces each `{}` in `template` with the next argument.
@@ -123,15 +126,21 @@ pub struct Strings {
     pub generating_detail: &'static str,
     pub paused: &'static str,
     pub resume: &'static str,
-    pub resume_previous: &'static str,
+    pub new_or_import: &'static str,
+    pub import_section: &'static str,
+    pub history: &'static str,
+    pub history_empty: &'static str,
+    pub status_in_progress: &'static str,
+    pub status_solved: &'static str,
+    pub progress: &'static str,
+    pub today: &'static str,
+    pub yesterday: &'static str,
+    pub days_ago: &'static str,
+    pub back: &'static str,
 
     // Keypad
     pub mode_notes: &'static str,
-    pub erase_tip: &'static str,
     pub hint: &'static str,
-    pub hint_tip: &'static str,
-    /// `{}` digit, `{}` digit.
-    pub digit_tip: &'static str,
 
     // Toasts
     pub toast_no_solution: &'static str,
@@ -254,7 +263,6 @@ pub struct Strings {
     pub menu_toggle_panel: &'static str,
     pub menu_next_language: &'static str,
 
-
     // Settings and new controls
     pub settings_tip: &'static str,
     pub settings_title: &'static str,
@@ -269,15 +277,16 @@ pub struct Strings {
     pub auto_candidates_desc: &'static str,
     pub highlight_conflicts: &'static str,
     pub highlight_conflicts_desc: &'static str,
+    pub minimal_mode: &'static str,
+    pub minimal_mode_desc: &'static str,
+    pub animations: &'static str,
+    pub animations_desc: &'static str,
     pub erase: &'static str,
-    pub notes_tip: &'static str,
     pub menu_settings: &'static str,
 
     // Colouring, filters and solving aids
     pub color: &'static str,
-    pub color_tip: &'static str,
     pub pairs: &'static str,
-    pub pairs_tip: &'static str,
     pub clear_colors: &'static str,
     pub set_all_singles: &'static str,
     pub solve_to_next: &'static str,
@@ -286,7 +295,7 @@ pub struct Strings {
     pub toast_no_singles: &'static str,
 
     /// Descriptions for [`crate::actions::SHORTCUT_KEYS`], in the same order.
-    pub shortcuts: [&'static str; 22],
+    pub shortcuts: [&'static str; 23],
 
     pub technique: fn(Technique) -> &'static str,
     pub technique_summary: fn(Technique) -> &'static str,
@@ -318,7 +327,6 @@ mod tests {
             }
             // Templates keep their placeholders.
             assert_eq!(s.generating.matches("{}").count(), 1, "{lang:?}");
-            assert_eq!(s.digit_tip.matches("{}").count(), 2, "{lang:?}");
             assert_eq!(s.path_summary.matches("{}").count(), 2, "{lang:?}");
             assert_eq!(s.toast_digit_twice.matches("{}").count(), 2, "{lang:?}");
             assert_eq!(s.toast_wrong_entry.matches("{}").count(), 1, "{lang:?}");

@@ -35,7 +35,11 @@ pub struct GeneratorOptions {
 
 impl GeneratorOptions {
     pub fn new(difficulty: Difficulty) -> Self {
-        Self { difficulty, symmetry: Symmetry::Rotational, max_attempts: 5_000 }
+        Self {
+            difficulty,
+            symmetry: Symmetry::Rotational,
+            max_attempts: 5_000,
+        }
     }
 }
 
@@ -111,16 +115,24 @@ pub fn generate(options: &GeneratorOptions, rng: &mut impl Rng, cancel: &AtomicB
         let (puzzle, solution) = if target <= Difficulty::Medium {
             let solution = full_grid(rng);
             let mut accept = |values: &[u8; 81]| {
-                solver.solve_with_limit(&Grid::from_values(values), Some(target)).is_some_and(|r| r.solved)
+                solver
+                    .solve_with_limit(&Grid::from_values(values), Some(target))
+                    .is_some_and(|r| r.solved)
             };
             (carve(&solution, options.symmetry, rng, &mut accept), solution)
         } else {
             minimal_puzzle(options.symmetry, rng)
         };
         let grid = Grid::from_values(&puzzle);
-        let Some(rating) = solver.solve_with_limit(&grid, Some(target)) else { continue };
+        let Some(rating) = solver.solve_with_limit(&grid, Some(target)) else {
+            continue;
+        };
         if rating.solved && rating.difficulty == target {
-            return Some(Generated { puzzle: grid, solution, rating });
+            return Some(Generated {
+                puzzle: grid,
+                solution,
+                rating,
+            });
         }
     }
     None
@@ -144,7 +156,10 @@ mod tests {
     fn minimal_puzzles_are_unique_and_symmetric() {
         let mut rng = StdRng::seed_from_u64(11);
         let (puzzle, solution) = minimal_puzzle(Symmetry::Rotational, &mut rng);
-        assert_eq!(brute_force::count_solutions(&puzzle), brute_force::Solutions::Unique(solution));
+        assert_eq!(
+            brute_force::count_solutions(&puzzle),
+            brute_force::Solutions::Unique(solution)
+        );
         for c in 0..81 {
             assert_eq!(puzzle[c] == 0, puzzle[80 - c] == 0);
         }

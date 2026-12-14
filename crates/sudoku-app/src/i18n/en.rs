@@ -27,13 +27,20 @@ pub const STRINGS: Strings = Strings {
     generating_detail: "Rating candidates with the logical solver",
     paused: "Paused",
     resume: "Continue",
-    resume_previous: "Resume previous game",
+    new_or_import: "New game / Import puzzle",
+    import_section: "Import",
+    history: "Game history",
+    history_empty: "Games you play will be listed here.",
+    status_in_progress: "In progress",
+    status_solved: "Solved",
+    progress: "progress",
+    today: "Today",
+    yesterday: "Yesterday",
+    days_ago: "{} days ago",
+    back: "Back",
 
     mode_notes: "Notes",
-    erase_tip: "Erase (⌫)",
     hint: "Hint",
-    hint_tip: "Show the next logical step (H)",
-    digit_tip: "{} — click to enter, ⇧{} for a note",
 
     toast_no_solution: "This puzzle has no solution",
     toast_multiple: "Warning: this puzzle has more than one solution",
@@ -156,17 +163,18 @@ pub const STRINGS: Strings = Strings {
     highlight_conflicts: "Highlight conflicts",
     highlight_conflicts_desc: "Show digits that repeat in a row, column or box in red.",
     erase: "Erase",
-    notes_tip: "Notes mode (N): digits toggle pencil marks. Drag or ⌘-click to select several cells.",
     menu_settings: "Settings…",
     color: "Color",
-    color_tip: "Color mode (O): pick a swatch to paint the selected cells, or click a note to paint it",
     pairs: "Pairs",
-    pairs_tip: "Highlight cells with exactly two notes (B)",
     clear_colors: "Clear colors",
     set_all_singles: "Set all singles",
     solve_to_next: "Solve to next technique",
     toast_singles_placed: "Placed {} singles",
     toast_no_singles: "No singles to place",
+    minimal_mode: "Minimalist mode",
+    minimal_mode_desc: "Show only the board. Left-click a cell to enter a digit, right-click to write notes (in every selected cell).",
+    animations: "Animations",
+    animations_desc: "Animate selection, digits, dialogs and the side panel.",
 
     shortcuts: [
         "Enter digit (or pencil mark in notes mode)",
@@ -187,6 +195,7 @@ pub const STRINGS: Strings = Strings {
         "Toggle light / dark",
         "Switch language",
         "Show / hide side panel",
+        "Toggle minimalist mode",
         "Settings",
         "Undo / redo",
         "New game",
@@ -216,7 +225,9 @@ fn technique_summary(t: Technique) -> &'static str {
         FullHouse => "A unit has a single empty cell left; it takes the missing digit.",
         NakedSingle => "Only one candidate remains in a cell.",
         HiddenSingle => "A digit fits in only one cell of a row, column or box.",
-        LockedPair | LockedTriple => "A naked subset sits in the intersection of a box and a line, clearing both units.",
+        LockedPair | LockedTriple => {
+            "A naked subset sits in the intersection of a box and a line, clearing both units."
+        }
         LockedCandidatesPointing => "Within a box a digit is confined to one line, so the rest of that line loses it.",
         LockedCandidatesClaiming => "Within a line a digit is confined to one box, so the rest of that box loses it.",
         NakedPair | NakedTriple | NakedQuadruple => {
@@ -260,7 +271,9 @@ fn technique_summary(t: Technique) -> &'static str {
         NiceLoop => "An alternating inference chain: at least one end is true (or a loop locks every link).",
         AlsXz => "Two almost locked sets linked by a restricted common digit lock their shared digit.",
         AlsXyWing => "Three almost locked sets chained by two restricted commons.",
-        AlsXyChain => "A chain of almost locked sets: the first or the last one is locked, so they lock a shared digit.",
+        AlsXyChain => {
+            "A chain of almost locked sets: the first or the last one is locked, so they lock a shared digit."
+        }
         ForcingChain => "Following the consequences of an assumption leads to a contradiction or a forced value.",
         BruteForce => "No logical technique applies; the solution value is placed directly.",
     }

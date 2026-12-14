@@ -45,12 +45,14 @@ pub fn turbot_family(grid: &Grid, wanted: Technique, out: &mut Collector) -> Con
                         if !sees(x, y) {
                             continue;
                         }
-                        let Some(technique) = classify(l1, l2, x, y, outer1, outer2) else { continue };
+                        let Some(technique) = classify(l1, l2, x, y, outer1, outer2) else {
+                            continue;
+                        };
                         if technique != wanted {
                             continue;
                         }
-                        let targets = (CellSet::single(outer1) | CellSet::single(outer2)).common_peers()
-                            & grid.positions(digit);
+                        let targets =
+                            (CellSet::single(outer1) | CellSet::single(outer2)).common_peers() & grid.positions(digit);
                         let targets = targets - CellSet::from_iter([x, y]);
                         if targets.is_empty() {
                             continue;
@@ -70,9 +72,21 @@ pub fn turbot_family(grid: &Grid, wanted: Technique, out: &mut Collector) -> Con
                         step.highlight(outer2, digit, Role::Secondary);
                         let cand = |c| Candidate::new(c, digit);
                         step.links = vec![
-                            Link { from: cand(outer1), to: cand(x), strong: true },
-                            Link { from: cand(x), to: cand(y), strong: false },
-                            Link { from: cand(y), to: cand(outer2), strong: true },
+                            Link {
+                                from: cand(outer1),
+                                to: cand(x),
+                                strong: true,
+                            },
+                            Link {
+                                from: cand(x),
+                                to: cand(y),
+                                strong: false,
+                            },
+                            Link {
+                                from: cand(y),
+                                to: cand(outer2),
+                                strong: true,
+                            },
                         ];
                         for t in targets.iter() {
                             step.eliminate(t, digit);
@@ -91,8 +105,16 @@ fn classify(l1: &StrongLink, l2: &StrongLink, x: u8, y: u8, o1: u8, o2: u8) -> O
     let (k1, k2) = (l1.unit.kind, l2.unit.kind);
     if k1 == k2 && k1 != UnitKind::Box {
         // Parallel lines: the inner ends share a cross line.
-        let same_cross = if k1 == UnitKind::Row { col_of(x) == col_of(y) } else { row_of(x) == row_of(y) };
-        let outer_aligned = if k1 == UnitKind::Row { col_of(o1) == col_of(o2) } else { row_of(o1) == row_of(o2) };
+        let same_cross = if k1 == UnitKind::Row {
+            col_of(x) == col_of(y)
+        } else {
+            row_of(x) == row_of(y)
+        };
+        let outer_aligned = if k1 == UnitKind::Row {
+            col_of(o1) == col_of(o2)
+        } else {
+            row_of(o1) == row_of(o2)
+        };
         if same_cross {
             // Aligned outer ends would form an X-Wing instead.
             return (!outer_aligned).then_some(Technique::Skyscraper);
@@ -107,12 +129,8 @@ fn classify(l1: &StrongLink, l2: &StrongLink, x: u8, y: u8, o1: u8, o2: u8) -> O
 
 pub fn empty_rectangle(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
     for digit in 1..=9u8 {
-        let conjugate_cols: Vec<StrongLink> = (0..9)
-            .filter_map(|c| two_places(grid, digit, Unit::col(c)))
-            .collect();
-        let conjugate_rows: Vec<StrongLink> = (0..9)
-            .filter_map(|r| two_places(grid, digit, Unit::row(r)))
-            .collect();
+        let conjugate_cols: Vec<StrongLink> = (0..9).filter_map(|c| two_places(grid, digit, Unit::col(c))).collect();
+        let conjugate_rows: Vec<StrongLink> = (0..9).filter_map(|r| two_places(grid, digit, Unit::row(r))).collect();
         for b in 0..9u8 {
             let bx = Unit::boxed(b);
             let places = grid.positions_in(digit, bx);
@@ -174,7 +192,11 @@ fn two_places(grid: &Grid, digit: u8, unit: Unit) -> Option<StrongLink> {
         return None;
     }
     let mut it = places.iter();
-    Some(StrongLink { a: it.next()?, b: it.next()?, unit })
+    Some(StrongLink {
+        a: it.next()?,
+        b: it.next()?,
+        unit,
+    })
 }
 
 fn er_step(digit: u8, bx: Unit, places: CellSet, link: StrongLink, q: u8, p: u8, target: u8) -> Step {

@@ -13,7 +13,9 @@ pub fn full_house(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
         }
         let cell = empty.first().unwrap_or_default();
         let used: DigitSet = unit.cells().iter().map(|c| grid.value(c)).filter(|&v| v != 0).collect();
-        let Some(digit) = DigitSet::ALL.difference(used).first() else { continue };
+        let Some(digit) = DigitSet::ALL.difference(used).first() else {
+            continue;
+        };
         if !grid.has_candidate(cell, digit) {
             continue;
         }
@@ -51,12 +53,9 @@ pub fn hidden_single(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
                 continue;
             }
             let cell = places.first().unwrap_or_default();
-            let mut step = Step::new(Technique::HiddenSingle).place(cell, digit).with_description(format!(
-                "{}={} ({})",
-                cell_name(cell),
-                digit,
-                unit
-            ));
+            let mut step = Step::new(Technique::HiddenSingle)
+                .place(cell, digit)
+                .with_description(format!("{}={} ({})", cell_name(cell), digit, unit));
             step.highlight(cell, digit, Role::Primary);
             step.base_units.push(unit);
             out.add(step)?;

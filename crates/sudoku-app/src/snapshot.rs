@@ -5,16 +5,17 @@
 //! of commands is executed, then the window is rendered to
 //! `out_dir/shot-N.png`. The app quits when the script ends.
 //!
-//! Commands: `wait`, `select:<cell>`, `digit:<d>`, `note:<d>`, `hint`,
+//! Commands: `wait`, `now` (capture without settling), `select:<cell>`, `digit:<d>`, `note:<d>`, `hint`,
 //! `apply`, `panel:hint|steps|path|stats`, `preview:<i>`, `theme`,
-//! `notes`, `menu`, `continue`, `overlay:settings|solved`, `keyspage`, `pause`, `auto`,
+//! `notes`, `menu`, `menupage:new|history|main`, `continue`, `overlay:settings|solved`, `keyspage`, `pause`, `auto`,
 //! `fill`, `addselect:<cell>`,
 //! `lang:en|ja|zh`, `sidepanel` (toggle), `resize:<w>x<h>`, `color`,
 //! `paint:<1-6>`, `paintnote:<cell>.<digit>`, `pairs`, `singles`, `solvenext`,
+//! `minimal`, `click:<cell>`, `rclick:<cell>`, `popdigit:<d>`,
 //! `puzzle:<81 chars>`.
 
-use crate::ui::app::{Overlay, Panel, SudokuApp};
 use crate::i18n::Language;
+use crate::ui::app::{Overlay, Panel, SudokuApp};
 use gpui::{App, AppContext as _, AsyncApp, Context, Window, WindowHandle};
 use std::time::Duration;
 
@@ -25,16 +26,22 @@ pub fn start(handle: WindowHandle<SudokuApp>, spec: String, cx: &mut App) {
         // Give the generator time to deliver the first puzzle.
         cx.background_executor().timer(Duration::from_millis(1500)).await;
         for (n, group) in script.split('|').enumerate() {
+            // `now` captures mid-animation instead of letting things settle.
+            let mut settle = Duration::from_millis(600);
             for cmd in group.split(',').filter(|c| !c.is_empty()) {
                 if cmd == "wait" {
                     cx.background_executor().timer(Duration::from_millis(1200)).await;
+                    continue;
+                }
+                if cmd == "now" {
+                    settle = Duration::ZERO;
                     continue;
                 }
                 let _ = handle.update(cx, |app, window, cx| app.run_command(cmd, window, cx));
                 cx.background_executor().timer(Duration::from_millis(150)).await;
             }
             // Let analysis tasks finish and a frame render.
-            cx.background_executor().timer(Duration::from_millis(600)).await;
+            cx.background_executor().timer(settle).await;
             // Draw explicitly: the display link does not fire while the screen
             // is locked or the window is hidden.
             let _ = cx.update_window(handle.into(), |_, window, cx| {
@@ -95,16 +102,36 @@ impl SudokuApp {
             "paint" => self.pick_color(num(), cx),
             "paintnote" => {
                 // `paintnote:<cell>.<digit>`
-                if let Some((c, d)) = arg.split_once('.').and_then(|(c, d)| Some((c.parse().ok()?, d.parse().ok()?))) {
+                if let Some((c, d)) = arg
+                    .split_once('.')
+                    .and_then(|(c, d)| Some((c.parse().ok()?, d.parse().ok()?)))
+                {
                     self.paint_candidate(c, d, cx);
                 }
             }
             "pairs" => self.toggle_pairs_filter(cx),
+            "minimal" => self.toggle_minimal_mode(cx),
+            // `click:<cell>` and `rclick:<cell>` simulate minimalist-mode clicks.
+            "click" => {
+                self.press_cell(
+                    &crate::ui::board::CellPress {
+                        cell: num(),
+                        extend: false,
+                    },
+                    cx,
+                );
+                self.release_cell(num(), cx);
+            }
+            "rclick" => self.secondary_press_cell(num(), cx),
+            "popdigit" => self.popup_digit(num(), cx),
             "singles" => self.set_all_singles(cx),
             "solvenext" => self.solve_to_next_technique(cx),
             "resize" => {
                 // `resize:1600x1000`
-                if let Some((w, h)) = arg.split_once('x').and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?))) {
+                if let Some((w, h)) = arg
+                    .split_once('x')
+                    .and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?)))
+                {
                     window.resize(gpui::size(gpui::px(w), gpui::px(h)));
                 }
             }
@@ -112,6 +139,14 @@ impl SudokuApp {
             "pause" => self.toggle_pause(cx),
             "fill" => self.fill_notes(cx),
             "menu" => self.open_menu(cx),
+            // `menupage:new|history|main`
+            "menupage" => {
+                self.menu_page = match arg {
+                    "new" => crate::ui::app::MenuPage::NewGame,
+                    "history" => crate::ui::app::MenuPage::History,
+                    _ => crate::ui::app::MenuPage::Main,
+                }
+            }
             "continue" => self.close_menu(cx),
             "overlay" => {
                 self.overlay = match arg {

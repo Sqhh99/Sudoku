@@ -15,6 +15,10 @@ pub struct Settings {
     pub auto_candidates: bool,
     /// Colour digits that repeat in a row, column or box.
     pub highlight_conflicts: bool,
+    /// Only the board; digits are entered through a pop-up on the cell.
+    pub minimal_mode: bool,
+    /// Animate interface transitions (off: reduce motion).
+    pub animations: bool,
 }
 
 impl Default for Settings {
@@ -25,6 +29,8 @@ impl Default for Settings {
             panel_open: true,
             auto_candidates: false,
             highlight_conflicts: true,
+            minimal_mode: false,
+            animations: true,
         }
     }
 }
@@ -35,14 +41,18 @@ impl Settings {
     }
 
     pub fn load() -> Self {
-        let text = Self::path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+        let text = Self::path()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .unwrap_or_default();
         Self::parse(&text)
     }
 
     fn parse(text: &str) -> Self {
         let mut settings = Self::default();
         for line in text.lines() {
-            let Some((key, value)) = line.split_once('=') else { continue };
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
             match (key.trim(), value.trim()) {
                 ("language", v) => {
                     if let Some(l) = Language::from_code(v) {
@@ -54,6 +64,8 @@ impl Settings {
                 ("panel_open", v) => settings.panel_open = v != "false",
                 ("auto_candidates", v) => settings.auto_candidates = v == "true",
                 ("highlight_conflicts", v) => settings.highlight_conflicts = v != "false",
+                ("minimal_mode", v) => settings.minimal_mode = v == "true",
+                ("animations", v) => settings.animations = v != "false",
                 _ => {}
             }
         }
@@ -67,12 +79,14 @@ impl Settings {
             None => "system",
         };
         format!(
-            "language={}\nappearance={}\npanel_open={}\nauto_candidates={}\nhighlight_conflicts={}\n",
+            "language={}\nappearance={}\npanel_open={}\nauto_candidates={}\nhighlight_conflicts={}\nminimal_mode={}\nanimations={}\n",
             self.language.code(),
             appearance,
             self.panel_open,
             self.auto_candidates,
-            self.highlight_conflicts
+            self.highlight_conflicts,
+            self.minimal_mode,
+            self.animations
         )
     }
 
@@ -98,6 +112,8 @@ mod tests {
             panel_open: false,
             auto_candidates: true,
             highlight_conflicts: false,
+            minimal_mode: true,
+            animations: false,
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
     }

@@ -7,7 +7,6 @@ use crate::util::for_each_combination;
 use std::ops::ControlFlow;
 use sudoku_core::{CellSet, Grid, Unit, UnitKind, box_of, col_of, row_of};
 
-
 /// Which fish variant a finder is looking for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum FishKind {
@@ -34,7 +33,11 @@ pub fn technique_for(size: usize, kind: FishKind) -> Option<Technique> {
 
 /// Index of the cover line a cell belongs to, for the given base kind.
 fn cross_index(cell: u8, base: UnitKind) -> u8 {
-    if base == UnitKind::Row { col_of(cell) } else { row_of(cell) }
+    if base == UnitKind::Row {
+        col_of(cell)
+    } else {
+        row_of(cell)
+    }
 }
 
 fn line(kind: UnitKind, index: u8) -> Unit {
@@ -42,7 +45,9 @@ fn line(kind: UnitKind, index: u8) -> Unit {
 }
 
 pub fn find(grid: &Grid, size: usize, kind: FishKind, out: &mut Collector) -> ControlFlow<()> {
-    let Some(technique) = technique_for(size, kind) else { return ControlFlow::Continue(()) };
+    let Some(technique) = technique_for(size, kind) else {
+        return ControlFlow::Continue(());
+    };
     for digit in 1..=9u8 {
         for (base_kind, cover_kind) in [(UnitKind::Row, UnitKind::Col), (UnitKind::Col, UnitKind::Row)] {
             let max_per_line = if kind == FishKind::Basic { size } else { size + 3 };
@@ -53,9 +58,9 @@ pub fn find(grid: &Grid, size: usize, kind: FishKind, out: &mut Collector) -> Co
                 })
                 .collect();
             for_each_combination(&lines, size, &mut |bases| {
-                let base_cells = bases
-                    .iter()
-                    .fold(CellSet::EMPTY, |acc, &i| acc | grid.positions_in(digit, line(base_kind, i)));
+                let base_cells = bases.iter().fold(CellSet::EMPTY, |acc, &i| {
+                    acc | grid.positions_in(digit, line(base_kind, i))
+                });
                 let covers: Vec<u8> = {
                     let mut mask = 0u16;
                     for c in base_cells.iter() {
@@ -67,15 +72,27 @@ pub fn find(grid: &Grid, size: usize, kind: FishKind, out: &mut Collector) -> Co
                     if covers.len() != size {
                         return ControlFlow::Continue(());
                     }
-                    let step = build(grid, technique, digit, base_kind, cover_kind, bases, &covers, base_cells, CellSet::EMPTY, None);
+                    let step = build(
+                        grid,
+                        technique,
+                        digit,
+                        base_kind,
+                        cover_kind,
+                        bases,
+                        &covers,
+                        base_cells,
+                        CellSet::EMPTY,
+                        None,
+                    );
                     return out.add(step);
                 }
                 if covers.len() <= size {
                     return ControlFlow::Continue(());
                 }
                 for_each_combination(&covers, size, &mut |cover| {
-                    let cover_cells =
-                        cover.iter().fold(CellSet::EMPTY, |acc, &i| acc | line(cover_kind, i).cells());
+                    let cover_cells = cover
+                        .iter()
+                        .fold(CellSet::EMPTY, |acc, &i| acc | line(cover_kind, i).cells());
                     let fins = base_cells - cover_cells;
                     let fin_box = box_of(fins.first().unwrap_or_default());
                     if fins.is_empty() || !fins.iter().all(|c| box_of(c) == fin_box) {
@@ -94,7 +111,18 @@ pub fn find(grid: &Grid, size: usize, kind: FishKind, out: &mut Collector) -> Co
                     if sashimi != (kind == FishKind::Sashimi) {
                         return ControlFlow::Continue(());
                     }
-                    let step = build(grid, technique, digit, base_kind, cover_kind, bases, cover, base_cells, fins, Some(fin_box));
+                    let step = build(
+                        grid,
+                        technique,
+                        digit,
+                        base_kind,
+                        cover_kind,
+                        bases,
+                        cover,
+                        base_cells,
+                        fins,
+                        Some(fin_box),
+                    );
                     out.add(step)
                 })
             })?;
@@ -126,12 +154,7 @@ fn build(
     targets &= grid.positions(digit);
 
     let fmt_units = |units: &[Unit]| units.iter().map(|u| u.to_string()).collect::<String>();
-    let mut description = format!(
-        "{} {} {}",
-        digit,
-        fmt_units(&base_units),
-        fmt_units(&cover_units)
-    );
+    let mut description = format!("{} {} {}", digit, fmt_units(&base_units), fmt_units(&cover_units));
     if !fins.is_empty() {
         let fin_list: Vec<u8> = fins.iter().collect();
         description.push_str(&format!(" ({})", crate::step::compress_cells(&fin_list)));

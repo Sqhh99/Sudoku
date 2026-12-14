@@ -200,6 +200,24 @@ impl Theme {
         }
     }
 
+    /// A difficulty's colour, darkened in light mode so that it stays
+    /// readable as text on a tint of itself.
+    pub fn difficulty_text(&self, difficulty: Difficulty) -> Hsla {
+        let color = self.difficulty(difficulty);
+        match self.appearance {
+            Appearance::Light => Hsla {
+                l: color.l * 0.72,
+                ..color
+            },
+            Appearance::Dark => color,
+        }
+    }
+
+    /// Finished, all good.
+    pub fn success(&self) -> Hsla {
+        c(0x22c55e)
+    }
+
     /// The current theme.
     pub fn get(cx: &App) -> &Theme {
         cx.global::<Theme>()

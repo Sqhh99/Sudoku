@@ -33,6 +33,7 @@ macro_rules! icons {
 icons! {
     Brain => "brain",
     Check => "check",
+    ChevronLeft => "chevron-left",
     ChevronRight => "chevron-right",
     CircleCheck => "circle-check",
     ClipboardPaste => "clipboard-paste",
@@ -43,6 +44,7 @@ icons! {
     Funnel => "funnel",
     Gauge => "gauge",
     Highlighter => "highlighter",
+    History => "history",
     Info => "info",
     Lightbulb => "lightbulb",
     ListChecks => "list-checks",
@@ -61,6 +63,7 @@ icons! {
     SearchCheck => "search-check",
     Sparkles => "sparkles",
     SquarePen => "square-pen",
+    Timer => "timer",
     Sun => "sun",
     TriangleAlert => "triangle-alert",
     Trophy => "trophy",
@@ -78,6 +81,10 @@ impl AssetSource for Assets {
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        Ok(ICON_PATHS.iter().filter(|p| p.starts_with(path)).map(|p| (*p).into()).collect())
+        Ok(ICON_PATHS
+            .iter()
+            .filter(|p| p.starts_with(path))
+            .map(|p| (*p).into())
+            .collect())
     }
 }

@@ -176,10 +176,8 @@ mod tests {
 
     #[test]
     fn solves_classic() {
-        let g = Grid::parse(
-            "53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79",
-        )
-        .unwrap();
+        let g =
+            Grid::parse("53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79").unwrap();
         let sol = count_solutions(g.values());
         assert!(sol.is_unique());
         let s = sol.solution().unwrap();
@@ -198,10 +196,8 @@ mod tests {
 
     #[test]
     fn hardest_known_puzzle() {
-        let g = Grid::parse(
-            "8..........36......7..9.2...5...7.......457.....1...3...1....68..85...1..9....4..",
-        )
-        .unwrap();
+        let g =
+            Grid::parse("8..........36......7..9.2...5...7.......457.....1...3...1....68..85...1..9....4..").unwrap();
         assert!(count_solutions(g.values()).is_unique());
     }
 }

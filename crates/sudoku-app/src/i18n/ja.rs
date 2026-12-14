@@ -27,13 +27,20 @@ pub const STRINGS: Strings = Strings {
     generating_detail: "論理ソルバーで難易度を判定しています",
     paused: "一時停止中",
     resume: "続ける",
-    resume_previous: "前のゲームを再開",
+    new_or_import: "新しいゲーム / 問題を取り込む",
+    import_section: "取り込む",
+    history: "プレイ履歴",
+    history_empty: "プレイしたゲームがここに表示されます。",
+    status_in_progress: "プレイ中",
+    status_solved: "クリア",
+    progress: "進捗",
+    today: "今日",
+    yesterday: "昨日",
+    days_ago: "{}日前",
+    back: "戻る",
 
     mode_notes: "メモ",
-    erase_tip: "消去 (⌫)",
     hint: "ヒント",
-    hint_tip: "次の論理的な一手を表示 (H)",
-    digit_tip: "{} — クリックで入力、⇧{} でメモ",
 
     toast_no_solution: "この問題には解がありません",
     toast_multiple: "注意: この問題には複数の解があります",
@@ -156,17 +163,18 @@ pub const STRINGS: Strings = Strings {
     highlight_conflicts: "重複を強調表示",
     highlight_conflicts_desc: "行・列・ブロック内で重複している数字を赤で表示します。",
     erase: "消去",
-    notes_tip: "メモモード (N): 数字で候補メモを切り替えます。ドラッグまたは ⌘ クリックで複数のマスを選択できます。",
     menu_settings: "設定…",
     color: "色",
-    color_tip: "色モード (O): 色を選んで選択中のマスを塗る、またはメモをクリックして塗ります",
     pairs: "ペア",
-    pairs_tip: "メモがちょうど二つのマスを強調表示 (B)",
     clear_colors: "色をすべて消す",
     set_all_singles: "シングルをすべて配置",
     solve_to_next: "次の手筋まで解く",
     toast_singles_placed: "シングルを {} 個配置しました",
     toast_no_singles: "配置できるシングルはありません",
+    minimal_mode: "ミニマルモード",
+    minimal_mode_desc: "盤面だけを表示します。マスを左クリックで数字、右クリックでメモを入力します（選択中のすべてのマス）。",
+    animations: "アニメーション",
+    animations_desc: "選択、数字、ダイアログ、サイドパネルの動きを表示します。",
 
     shortcuts: [
         "数字を入力（メモモードでは候補メモ）",
@@ -187,6 +195,7 @@ pub const STRINGS: Strings = Strings {
         "ライト / ダーク切り替え",
         "言語を切り替え",
         "サイドパネルの表示 / 非表示",
+        "ミニマルモードの切り替え",
         "設定",
         "元に戻す / やり直す",
         "新しいゲーム",
@@ -305,7 +314,9 @@ fn technique_summary(t: Technique) -> &'static str {
             "ブロックと行（列）の交差部分にネイキッドサブセットがあり、両方のハウスから候補を除去できます。"
         }
         LockedCandidatesPointing => "ブロック内である数字が一つの線に限られるため、その線の残りから除去できます。",
-        LockedCandidatesClaiming => "行（列）内である数字が一つのブロックに限られるため、そのブロックの残りから除去できます。",
+        LockedCandidatesClaiming => {
+            "行（列）内である数字が一つのブロックに限られるため、そのブロックの残りから除去できます。"
+        }
         NakedPair | NakedTriple | NakedQuadruple => {
             "ハウス内の N マスがちょうど N 種類の候補を共有しています。それらの数字は他のマスから除去できます。"
         }
@@ -329,18 +340,24 @@ fn technique_summary(t: Technique) -> &'static str {
         XyzWing => "三候補のピボットを持つ XY-ウィングです。三つすべてを見るマスから除去できます。",
         UniqueRectangle1 | UniqueRectangle2 | UniqueRectangle4 | UniqueRectangle5 | UniqueRectangle6
         | HiddenRectangle => "四つのマスが、解が二つになる「死の形」を作ってはいけません。",
-        UniqueRectangle3 => "長方形の二つのマスの余分な候補が一つの仮想マスとなり、同じハウスの他のマスとネイキッドサブセットを作ります。",
+        UniqueRectangle3 => {
+            "長方形の二つのマスの余分な候補が一つの仮想マスとなり、同じハウスの他のマスとネイキッドサブセットを作ります。"
+        }
         AvoidableRectangle1 | AvoidableRectangle2 => {
             "ヒントではない解決済みのマスが死の形を完成させてはいけません。そうでなければ数字を入れ替えられてしまいます。"
         }
-        SueDeCoq => "ブロックと行（列）の交差部分のマスが、行側とブロック側のマスと数字を分け合い、両方のハウスで数字を固定します。",
+        SueDeCoq => {
+            "ブロックと行（列）の交差部分のマスが、行側とブロック側のマスと数字を分け合い、両方のハウスで数字を固定します。"
+        }
         SimpleColors => {
             "数字の共役ペアを二色で塗り分けます。矛盾した色、または両方の色を見るマスの候補を除去できます。"
         }
         MultiColors => "二つの色のクラスターが弱リンクでつながり、候補を除外します。",
         XChain => "一つの数字の強リンクと弱リンクを交互につないだチェーンです。どちらかの端が真です。",
         XyChain => "二候補マスをたどるチェーンです。両端の候補のどちらかが真です。",
-        NiceLoop => "交互推論チェーン（AIC）です。少なくとも一方の端が真です（ループならすべてのリンクが固定されます）。",
+        NiceLoop => {
+            "交互推論チェーン（AIC）です。少なくとも一方の端が真です（ループならすべてのリンクが固定されます）。"
+        }
         AlsXz => "制限共通数字でつながった二つの ALS が、共通の数字を固定します。",
         AlsXyWing => "二つの制限共通数字でつながった三つの ALS です。",
         AlsXyChain => "ALS をつないだチェーンです。最初か最後の ALS が固定されるため、共通の数字が固定されます。",

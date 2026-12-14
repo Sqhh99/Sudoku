@@ -14,29 +14,41 @@ use sudoku_solver::{Solver, Step, Technique};
 fn check_step(step: &Step, solution: &[u8; 81], grid: &Grid) {
     for p in &step.placements {
         assert_eq!(
-            solution[p.cell as usize], p.digit,
+            solution[p.cell as usize],
+            p.digit,
             "wrong placement by {step}\n{}",
             grid.to_pencilmark_string()
         );
     }
     for e in &step.eliminations {
         assert_ne!(
-            solution[e.cell as usize], e.digit,
+            solution[e.cell as usize],
+            e.digit,
             "eliminated the solution by {step}\n{}",
             grid.to_pencilmark_string()
         );
-        assert!(grid.has_candidate(e.cell, e.digit), "eliminates a missing candidate: {step}");
+        assert!(
+            grid.has_candidate(e.cell, e.digit),
+            "eliminates a missing candidate: {step}"
+        );
     }
 }
 
 #[test]
 fn every_step_agrees_with_the_solution() {
-    let count: u64 = std::env::var("VALIDITY_PUZZLES").ok().and_then(|v| v.parse().ok()).unwrap_or(40);
+    let count: u64 = std::env::var("VALIDITY_PUZZLES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(40);
     let solver = Solver::default();
     let mut usage: BTreeMap<Technique, usize> = BTreeMap::new();
     for seed in 0..count {
         let mut rng = StdRng::seed_from_u64(seed);
-        let symmetry = if seed % 2 == 0 { Symmetry::Rotational } else { Symmetry::None };
+        let symmetry = if seed % 2 == 0 {
+            Symmetry::Rotational
+        } else {
+            Symmetry::None
+        };
         let (puzzle, solution) = minimal_puzzle(symmetry, &mut rng);
         let mut grid = Grid::from_values(&puzzle);
         while grid.unsolved_count() > 0 {
@@ -68,7 +80,9 @@ fn famous_puzzles_are_solved_and_rated() {
     ];
     for text in cases {
         let grid = Grid::parse(text).unwrap();
-        let solution = *sudoku_core::brute_force::count_solutions(grid.values()).solution().unwrap();
+        let solution = *sudoku_core::brute_force::count_solutions(grid.values())
+            .solution()
+            .unwrap();
         let result = solver.solve(&grid);
         assert!(result.solved, "not solved: {text}");
         let mut g = grid.clone();
@@ -76,6 +90,11 @@ fn famous_puzzles_are_solved_and_rated() {
             check_step(step, &solution, &g);
             step.apply(&mut g);
         }
-        eprintln!("{text}: {} ({} steps, score {})", result.difficulty, result.steps.len(), result.score);
+        eprintln!(
+            "{text}: {} ({} steps, score {})",
+            result.difficulty,
+            result.steps.len(),
+            result.score
+        );
     }
 }

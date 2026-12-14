@@ -241,9 +241,7 @@ impl CellSet {
 
 impl fmt::Debug for CellSet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_set()
-            .entries(self.iter().map(crate::units::cell_name))
-            .finish()
+        f.debug_set().entries(self.iter().map(crate::units::cell_name)).finish()
     }
 }
 
