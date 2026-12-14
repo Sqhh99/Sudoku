@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Soft Apple HIG drop shadow for macOS squircle -->
+    <filter id="squircleShadow" x="-15%" y="-12%" width="130%" height="134%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#161A26" flood-opacity="0.19"/>
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#161A26" flood-opacity="0.10"/>
+    </filter>
+
+    <!-- Warm porcelain ceramic surface gradient -->
+    <linearGradient id="porcelainBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="52%" stop-color="#F9FAFD"/>
+      <stop offset="100%" stop-color="#E9EDF6"/>
+    </linearGradient>
+
+    <!-- Subtle ceramic top/bottom inner bevel -->
+    <linearGradient id="innerRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#C4CCE0" stop-opacity="0.50"/>
+    </linearGradient>
+
+    <!-- Vivid Indigo accent tile gradient (anchored on theme.rs #5B5BD6) -->
+    <linearGradient id="indigoTile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6666E5"/>
+      <stop offset="100%" stop-color="#5050CB"/>
+    </linearGradient>
+
+    <filter id="tileShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#5B5BD6" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- Main macOS squircle (824x824 inset inside 1024x1024 canvas) -->
+  <g filter="url(#squircleShadow)">
+    <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="url(#porcelainBg)"/>
+    <rect x="101" y="101" width="822" height="822" rx="184" ry="184" fill="none" stroke="#D3D9E7" stroke-width="2"/>
+    <rect x="105" y="105" width="814" height="814" rx="180" ry="180" fill="none" stroke="url(#innerRim)" stroke-width="5"/>
+  </g>
+
+  <!-- 3x3 Sudoku Grid (612x612 centered: 206..818, 204px per cell) -->
+  <g stroke="#2B3040" fill="none">
+    <!-- Inner dividers -->
+    <line x1="410" y1="206" x2="410" y2="818" stroke-width="10"/>
+    <line x1="614" y1="206" x2="614" y2="818" stroke-width="10"/>
+    <line x1="206" y1="410" x2="818" y2="410" stroke-width="10"/>
+    <line x1="206" y1="614" x2="818" y2="614" stroke-width="10"/>
+    <!-- Outer rounded frame -->
+    <rect x="206" y="206" width="612" height="612" rx="30" ry="30" stroke-width="12"/>
+  </g>
+
+  <!-- Top-right vivid indigo highlight tile (cell r1c3: inner bounds 619..812, 212..405; symmetric 13px gap) -->
+  <g filter="url(#tileShadow)">
+    <rect x="632" y="225" width="167" height="167" rx="28" ry="28" fill="url(#indigoTile)"/>
+  </g>
+
+  <!-- Numerals (Swiss geometric sans-serif, optically centered in each 204px cell) -->
+  <g font-family="Helvetica Neue, -apple-system, SF Pro Display, Inter, Segoe UI, Arial, sans-serif" text-anchor="middle">
+    <!-- r1c1 (center 308, 308): 4 -->
+    <text x="307" y="355" font-size="134" font-weight="500" fill="#161A26">4</text>
+    <!-- r1c3 (center 715.5, 308.5): 9 (white on indigo tile) -->
+    <text x="715.5" y="353" font-size="126" font-weight="600" fill="#FFFFFF">9</text>
+    <!-- r2c2 (center 512, 512): 8 -->
+    <text x="512" y="559" font-size="134" font-weight="500" fill="#161A26">8</text>
+    <!-- r3c2 (center 512, 716): 2 -->
+    <text x="512" y="763" font-size="134" font-weight="500" fill="#161A26">2</text>
+  </g>
+
+  <!-- r3c1: 3x3 pencil-mark candidate micro-dots (center 308, 716; 48px spacing) -->
+  <g fill="#9AA1B2">
+    <circle cx="260" cy="668" r="9.5"/>
+    <circle cx="308" cy="668" r="9.5"/>
+    <circle cx="356" cy="668" r="9.5"/>
+    <circle cx="260" cy="716" r="9.5"/>
+    <circle cx="308" cy="716" r="9.5"/>
+    <circle cx="356" cy="716" r="9.5"/>
+    <circle cx="260" cy="764" r="9.5"/>
+    <circle cx="308" cy="764" r="9.5"/>
+    <circle cx="356" cy="764" r="9.5"/>
+  </g>
+</svg>
