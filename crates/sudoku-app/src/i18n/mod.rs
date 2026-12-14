@@ -257,6 +257,10 @@ pub struct Strings {
     pub solved_big: &'static str,
     pub hints: &'static str,
     pub close: &'static str,
+    /// Tooltips of the Windows caption buttons; Close uses [`Self::close`].
+    pub minimize_tip: &'static str,
+    pub maximize_tip: &'static str,
+    pub restore_tip: &'static str,
     pub language: &'static str,
 
     // Menus

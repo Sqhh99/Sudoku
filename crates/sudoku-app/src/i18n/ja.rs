@@ -142,6 +142,9 @@ pub const STRINGS: Strings = Strings {
     solved_big: "クリア！",
     hints: "ヒント",
     close: "閉じる",
+    minimize_tip: "最小化",
+    maximize_tip: "最大化",
+    restore_tip: "元のサイズに戻す",
     language: "言語",
 
     menu_game: "ゲーム",

@@ -207,6 +207,10 @@ pub struct SudokuApp {
     pub(crate) settings: Settings,
     /// Disabled by the snapshot tool so scripted runs leave preferences alone.
     pub(crate) persist_settings: bool,
+    /// Draw Windows window chrome: app buttons on the left of the title bar
+    /// and our own caption buttons on the right. Set on Windows; the snapshot
+    /// tool can turn it on elsewhere to look at the layout.
+    pub(crate) windows_chrome: bool,
     pub(crate) toast: Option<Toast>,
     toast_counter: u64,
     /// The digit placed last, for its landing animation.
@@ -316,6 +320,7 @@ impl SudokuApp {
             pending: None,
             settings,
             persist_settings: persist,
+            windows_chrome: cfg!(target_os = "windows"),
             toast: None,
             toast_counter: 0,
             placed: None,
@@ -1583,6 +1588,8 @@ impl Render for SudokuApp {
             .child(self.render_body(window, cx))
             .children(self.render_overlay(window, cx))
             .children(self.render_toast(cx))
+            // Last, so the caption buttons stay usable above any dialog.
+            .children(self.windows_chrome.then(|| self.render_caption_buttons(window, cx)))
     }
 }
 

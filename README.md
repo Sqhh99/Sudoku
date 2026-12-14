@@ -68,6 +68,9 @@ installed you can build with `--no-default-features` to precompile them.
   switch with the language button or `L`.
 * Collapsible side panel (`⌘B`): the board grows, the keypad moves beside it
   when that leaves more room, and hints appear as a compact bar above the board.
+* On Windows the title bar draws its own minimize, maximize / restore and close
+  buttons, with undo, redo and settings on the left and the side-panel toggle on
+  the right; dragging, double-click to maximize and Snap work as usual.
 * A settings dialog (gear icon, `⌘,`) with a section rail: Appearance (system /
   light / dark, minimalist mode, animations), Gameplay (candidates, conflicts),
   Shortcuts (grouped keyboard commands) and General (language, reset to defaults).

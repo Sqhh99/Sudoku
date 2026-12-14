@@ -6,16 +6,20 @@ use crate::i18n::{Strings, fill, tr};
 use crate::theme::Theme;
 use crate::ui::app::{PreviewSource, SudokuApp};
 use crate::ui::board::{Board, CellPress, Geometry, Reveal};
-use crate::ui::components::{Button, ButtonStyle, difficulty_label, icon, status_label};
+use crate::ui::components::{Button, ButtonStyle, Tooltip, difficulty_label, icon, status_label};
 use crate::ui::motion;
 use gpui::{
     Animation, AnimationExt, AnyElement, Context, FontWeight, IntoElement, MouseButton, ParentElement, SpringAnimation,
-    Styled, Window, div, prelude::*, px, relative,
+    Styled, Window, WindowControlArea, div, prelude::*, px, relative, rgb,
 };
 use std::rc::Rc;
 use sudoku_core::CellSet;
 
 const TITLE_BAR_HEIGHT: f32 = 56.;
+/// Width of one Windows caption button, as in Windows 11.
+const CAPTION_BUTTON_WIDTH: f32 = 46.;
+/// Windows 11's close-button red.
+const CAPTION_CLOSE_RED: u32 = 0xc42b1c;
 const PANEL_WIDTH: f32 = 348.;
 /// Keypad height (below the board) at scale 1.
 const KEYPAD_HEIGHT: f32 = 132.;
@@ -37,10 +41,16 @@ impl SudokuApp {
     pub(crate) fn render_title_bar(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::get(cx).clone();
         let t = tr(cx);
+        // Empty stretches of the title bar move the window. macOS needs the
+        // mouse handler; Windows ignores it and uses the `Drag` hit-test area
+        // instead, which also gives double-click to maximize, Snap and the
+        // system menu. A drag area never contains buttons: it would take
+        // their clicks.
         let drag_region = || {
             div()
                 .flex_1()
                 .h_full()
+                .window_control_area(WindowControlArea::Drag)
                 .on_mouse_down(MouseButton::Left, |e, window, _| {
                     if e.click_count >= 2 {
                         window.titlebar_double_click();
@@ -97,61 +107,115 @@ impl SudokuApp {
             ));
 
         let panel_open = self.settings.panel_open;
-        let actions = div()
-            .flex_1()
-            .h_full()
-            .flex()
-            .items_center()
-            .gap_1()
-            .child(drag_region())
-            .child(
-                Button::new("undo")
-                    .icon(Icon::Undo)
-                    .tooltip(t.undo_tip)
-                    .disabled(!self.game.can_undo())
-                    .on_click(cx.listener(|this, _, _, cx| this.undo(cx))),
-            )
-            .child(
-                Button::new("redo")
-                    .icon(Icon::Redo)
-                    .tooltip(t.redo_tip)
-                    .disabled(!self.game.can_redo())
-                    .on_click(cx.listener(|this, _, _, cx| this.redo(cx))),
-            )
-            .when(!self.settings.minimal_mode, |d| {
-                d.child(
-                    Button::new("toggle-panel")
-                        .icon(if panel_open {
-                            Icon::PanelRightClose
-                        } else {
-                            Icon::PanelRightOpen
-                        })
-                        .tooltip(if panel_open { t.hide_panel_tip } else { t.show_panel_tip })
-                        .active(!panel_open)
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
-                )
-            })
-            .child(
-                Button::new("settings")
-                    .icon(Icon::Settings)
-                    .tooltip(t.settings_tip)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.overlay = Some(crate::ui::app::Overlay::Settings);
-                        cx.notify();
-                    })),
-            );
+        let group = || div().flex_none().flex().items_center().gap_1();
+        let undo = Button::new("undo")
+            .icon(Icon::Undo)
+            .tooltip(t.undo_tip)
+            .disabled(!self.game.can_undo())
+            .on_click(cx.listener(|this, _, _, cx| this.undo(cx)));
+        let redo = Button::new("redo")
+            .icon(Icon::Redo)
+            .tooltip(t.redo_tip)
+            .disabled(!self.game.can_redo())
+            .on_click(cx.listener(|this, _, _, cx| this.redo(cx)));
+        // Minimalist mode has no side panel to toggle.
+        let panel_toggle = (!self.settings.minimal_mode).then(|| {
+            Button::new("toggle-panel")
+                .icon(if panel_open {
+                    Icon::PanelRightClose
+                } else {
+                    Icon::PanelRightOpen
+                })
+                .tooltip(if panel_open { t.hide_panel_tip } else { t.show_panel_tip })
+                .active(!panel_open)
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx)))
+        });
+        let settings = Button::new("settings")
+            .icon(Icon::Settings)
+            .tooltip(t.settings_tip)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.overlay = Some(crate::ui::app::Overlay::Settings);
+                cx.notify();
+            }));
 
         // Equal-width sides keep the centre cluster centred in the window.
+        let side = || div().flex_1().min_w_0().h_full().flex().items_center();
+        let bar = div().h(px(TITLE_BAR_HEIGHT)).flex_none().flex().items_center();
+        if self.windows_chrome {
+            // Windows: undo, redo and settings on the left; the side-panel
+            // toggle on the right, on the panel's side, just before the
+            // caption buttons (drawn by `render_caption_buttons`).
+            bar.pl_3()
+                .child(
+                    side()
+                        .child(group().child(undo).child(redo).child(settings))
+                        .child(drag_region()),
+                )
+                .child(centre)
+                .child(
+                    side()
+                        .child(drag_region())
+                        .children(panel_toggle.map(|toggle| group().pr_2().child(toggle)))
+                        .child(div().w(px(CAPTION_BUTTON_WIDTH * 3.)).flex_none()),
+                )
+        } else {
+            // macOS: room for the traffic lights on the left, app buttons on
+            // the right.
+            bar.pl(px(84.)).pr_4().child(drag_region()).child(centre).child(
+                side()
+                    .child(drag_region())
+                    .child(group().child(undo).child(redo).children(panel_toggle).child(settings)),
+            )
+        }
+    }
+
+    /// The Windows minimize, maximize / restore and close buttons, flush with
+    /// the top-right corner. They are drawn as the window's last layer, above
+    /// any dialog, like native caption buttons. Each one only marks its
+    /// hit-test area: the platform performs the action, so a click handler
+    /// here would run it twice.
+    pub(crate) fn render_caption_buttons(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = Theme::get(cx);
+        let t = tr(cx);
+        let active = window.is_window_active();
+        let (max_icon, max_tip) = if window.is_maximized() {
+            (Icon::CopyMirrored, t.restore_tip)
+        } else {
+            (Icon::Square, t.maximize_tip)
+        };
         div()
+            .id("caption-buttons")
+            .absolute()
+            .top_0()
+            .right_0()
             .h(px(TITLE_BAR_HEIGHT))
-            .flex_none()
             .flex()
-            .items_center()
-            .pl(px(84.))
-            .pr_4()
-            .child(drag_region())
-            .child(centre)
-            .child(actions)
+            .occlude()
+            .child(caption_button(
+                "caption-min",
+                WindowControlArea::Min,
+                Icon::Minus,
+                t.minimize_tip,
+                active,
+                theme,
+            ))
+            .child(caption_button(
+                "caption-max",
+                WindowControlArea::Max,
+                max_icon,
+                max_tip,
+                active,
+                theme,
+            ))
+            .child(caption_button(
+                "caption-close",
+                WindowControlArea::Close,
+                Icon::X,
+                t.close,
+                active,
+                theme,
+            ))
+            .into_any_element()
     }
 
     pub(crate) fn render_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -790,4 +854,40 @@ impl SudokuApp {
             .child(tools)
             .child(digits)
     }
+}
+
+/// One Windows caption button: a glyph that turns brighter on hover, and
+/// white on red for close. Glyphs dim while the window is in the background.
+fn caption_button(
+    id: &'static str,
+    area: WindowControlArea,
+    glyph: Icon,
+    tip: &'static str,
+    active_window: bool,
+    theme: &Theme,
+) -> impl IntoElement {
+    let close = area == WindowControlArea::Close;
+    let (hover, pressed) = if close {
+        let red: gpui::Hsla = rgb(CAPTION_CLOSE_RED).into();
+        (red, red.opacity(0.9))
+    } else {
+        (theme.text.opacity(0.07), theme.text.opacity(0.04))
+    };
+    let color = if active_window { theme.text } else { theme.text_faint };
+    div()
+        .id(id)
+        .group(id)
+        .w(px(CAPTION_BUTTON_WIDTH))
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .window_control_area(area)
+        .hover(move |s| s.bg(hover))
+        .active(move |s| s.bg(pressed))
+        .tooltip(Tooltip::view(tip))
+        .child(
+            icon(glyph, px(if close { 16. } else { 14. }), color)
+                .when(close, |svg| svg.group_hover(id, |s| s.text_color(gpui::white()))),
+        )
 }

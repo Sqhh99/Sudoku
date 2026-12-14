@@ -26,6 +26,7 @@ repository-specific rules in [AGENTS.md](../AGENTS.md). See
 ## Active task lists
 - [2026-12-12-hodoku-migration.md](tasks/2026-12-12-hodoku-migration.md) — HoDoKu → Rust/GPUI feature parity & desktop polish tracker.
 - [2026-12-14-test-coverage.md](tasks/2026-12-14-test-coverage.md) — High-ROI test coverage & solver technique regression suite.
+- [2026-12-14-windows-titlebar.md](tasks/2026-12-14-windows-titlebar.md) — Windows-only symmetric custom title bar (Layout 1) & native window controls.
 
 ## Completed task lists
 - [2026-12-14-settings-split-layout.md](tasks/2026-12-14-settings-split-layout.md) — Settings modal left-right split-pane layout redesign (`Appearance`, `Gameplay`, `Shortcuts`, `General`).

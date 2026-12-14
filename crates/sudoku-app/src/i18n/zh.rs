@@ -143,6 +143,9 @@ pub const STRINGS: Strings = Strings {
     solved_big: "完成！",
     hints: "提示",
     close: "关闭",
+    minimize_tip: "最小化",
+    maximize_tip: "最大化",
+    restore_tip: "向下还原",
     language: "语言",
 
     menu_game: "游戏",
