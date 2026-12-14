@@ -687,6 +687,84 @@ mod tests {
         assert!(Game::from_save("garbage").is_none());
     }
 
+    /// Everything a player sees survives a save: placed values, eliminated
+    /// candidates, notes, cell and candidate colours, timer and counters.
+    #[test]
+    fn save_restores_full_player_state() {
+        let mut g = game();
+        g.set_value(2, 4);
+        g.toggle_notes(CellSet::from_iter([3u8, 5]), 2);
+        g.paint_cells(CellSet::from_iter([10u8, 11]), 6);
+        g.paint_candidate(3, 2, 1);
+        assert!(g.apply_steps(&[{
+            let mut s = Step::new(sudoku_solver::Technique::LockedCandidatesPointing);
+            s.eliminate(3, 6);
+            s
+        }]));
+        g.clock = Clock::with_elapsed(Duration::from_secs(3725));
+        g.mistakes = 3;
+        g.hints_used = 4;
+        g.score = Some(321);
+        let restored = Game::from_save(&g.to_save()).expect("parses");
+        assert_eq!(restored.grid().values(), g.grid().values());
+        assert_eq!(restored.grid().givens(), g.grid().givens());
+        assert!(!restored.grid().has_candidate(3, 6), "eliminations are kept");
+        for c in 0..81u8 {
+            assert_eq!(
+                restored.grid().candidates(c),
+                g.grid().candidates(c),
+                "r{}c{}",
+                c / 9 + 1,
+                c % 9 + 1
+            );
+        }
+        assert_eq!(restored.notes(), g.notes());
+        assert_eq!(restored.colors(), g.colors());
+        assert_eq!(restored.clock.elapsed().as_secs(), 3725);
+        assert_eq!(restored.clock.format(), g.clock.format());
+        assert!(!restored.clock.is_running(), "a restored game starts paused");
+        assert_eq!(
+            (restored.mistakes, restored.hints_used, restored.score),
+            (3, 4, Some(321))
+        );
+        assert_eq!(restored.to_save(), g.to_save());
+    }
+
+    /// Undo history is not saved: a restored game cannot undo past its
+    /// restored state, and new moves undo back to exactly that state.
+    #[test]
+    fn restored_game_is_undo_safe() {
+        let mut g = game();
+        g.set_value(2, 4);
+        g.toggle_notes(CellSet::single(3), 2);
+        let mut restored = Game::from_save(&g.to_save()).expect("parses");
+        assert!(!restored.can_undo());
+        assert!(!restored.undo());
+        let before = restored.to_save();
+        assert!(restored.set_value(6, 9));
+        assert!(restored.undo());
+        assert_eq!(restored.to_save(), before);
+        assert!(!restored.can_undo());
+    }
+
+    /// Saves from before ids and play times load with a fresh id.
+    #[test]
+    fn legacy_save_without_id_loads() {
+        let g = game();
+        let legacy: String = g
+            .to_save()
+            .lines()
+            .filter(|l| !l.starts_with("id=") && !l.starts_with("played="))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        let restored = Game::from_save(&legacy).expect("parses");
+        assert_ne!(restored.id, g.id);
+        assert_eq!(restored.grid().values(), g.grid().values());
+        // Unknown keys from newer versions are ignored.
+        let newer = format!("{}future_key=1\n", g.to_save());
+        assert_eq!(Game::from_save(&newer).expect("parses").to_save(), g.to_save());
+    }
+
     #[test]
     fn ids_are_unique_and_progress_ignores_givens() {
         let (a, b) = (game(), game());

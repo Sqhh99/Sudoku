@@ -165,14 +165,98 @@ mod tests {
         }
     }
 
+    /// Invariants every generated puzzle must meet.
+    fn check_generated(g: &Generated, level: Difficulty, symmetry: Symmetry) {
+        // Unique, and the reported solution is that solution.
+        assert_eq!(
+            brute_force::count_solutions(g.puzzle.values()),
+            brute_force::Solutions::Unique(g.solution)
+        );
+        // Givens are valid, consistent with the solution, and marked as givens.
+        assert!(g.puzzle.first_conflict().is_none());
+        for c in 0..81u8 {
+            let v = g.puzzle.value(c);
+            assert_eq!(v != 0, g.puzzle.is_given(c));
+            assert!(v == 0 || v == g.solution[c as usize]);
+        }
+        assert!(Grid::from_values(&g.solution).is_solved());
+        if symmetry == Symmetry::Rotational {
+            for c in 0..81u8 {
+                assert_eq!(g.puzzle.value(c) == 0, g.puzzle.value(80 - c) == 0);
+            }
+        }
+        // The rating is solved, at the requested level, and reproducible.
+        assert!(g.rating.solved);
+        assert_eq!(g.rating.difficulty, level);
+        assert!(g.rating.score <= level.max_score());
+        assert_eq!(g.rating.grid.values(), &g.solution);
+        let again = Solver::default().solve(&g.puzzle);
+        assert_eq!((again.difficulty, again.score), (g.rating.difficulty, g.rating.score));
+    }
+
     #[test]
     fn generates_requested_levels() {
         let mut rng = StdRng::seed_from_u64(3);
         let cancel = AtomicBool::new(false);
         for level in [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard] {
-            let g = generate(&GeneratorOptions::new(level), &mut rng, &cancel).expect("puzzle");
-            assert_eq!(g.rating.difficulty, level);
-            assert!(brute_force::count_solutions(g.puzzle.values()).is_unique());
+            let options = GeneratorOptions::new(level);
+            let g = generate(&options, &mut rng, &cancel).expect("puzzle");
+            check_generated(&g, level, options.symmetry);
+        }
+    }
+
+    #[test]
+    fn generates_without_symmetry() {
+        let mut rng = StdRng::seed_from_u64(5);
+        let options = GeneratorOptions {
+            symmetry: Symmetry::None,
+            ..GeneratorOptions::new(Difficulty::Easy)
+        };
+        let g = generate(&options, &mut rng, &AtomicBool::new(false)).expect("puzzle");
+        check_generated(&g, Difficulty::Easy, Symmetry::None);
+    }
+
+    #[test]
+    fn same_seed_same_puzzle() {
+        let make = |seed| {
+            let mut rng = StdRng::seed_from_u64(seed);
+            generate(
+                &GeneratorOptions::new(Difficulty::Easy),
+                &mut rng,
+                &AtomicBool::new(false),
+            )
+            .expect("puzzle")
+            .puzzle
+            .to_puzzle_string()
+        };
+        assert_eq!(make(9), make(9));
+        assert_ne!(make(9), make(10));
+    }
+
+    #[test]
+    fn cancel_and_attempt_limit_stop_generation() {
+        let mut rng = StdRng::seed_from_u64(1);
+        let cancelled = AtomicBool::new(true);
+        assert!(generate(&GeneratorOptions::new(Difficulty::Easy), &mut rng, &cancelled).is_none());
+        let none = GeneratorOptions {
+            max_attempts: 0,
+            ..GeneratorOptions::new(Difficulty::Easy)
+        };
+        assert!(generate(&none, &mut rng, &AtomicBool::new(false)).is_none());
+    }
+
+    /// No clue of a minimal puzzle can be removed without losing uniqueness.
+    #[test]
+    fn minimal_puzzles_are_minimal() {
+        let mut rng = StdRng::seed_from_u64(21);
+        let (puzzle, _) = minimal_puzzle(Symmetry::None, &mut rng);
+        for c in (0..81).filter(|&c| puzzle[c] != 0) {
+            let mut fewer = puzzle;
+            fewer[c] = 0;
+            assert!(
+                !brute_force::count_solutions(&fewer).is_unique(),
+                "clue at {c} is redundant"
+            );
         }
     }
 }

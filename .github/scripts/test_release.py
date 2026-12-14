@@ -18,6 +18,34 @@ release = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(release)
 
 
+def make_repo(root: pathlib.Path, version: str, tags: list[str]) -> None:
+    """Creates a git repository with one commit of a workspace Cargo.toml."""
+    root.mkdir()
+    (root / "Cargo.toml").write_text(f'[workspace.package]\nversion = "{version}"\n', encoding="utf-8")
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "test",
+        "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "test",
+        "GIT_COMMITTER_EMAIL": "test@example.invalid",
+    }
+
+    def git(*args: str) -> None:
+        subprocess.run(
+            ["git", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
+            cwd=root,
+            env=env,
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "-q")
+    git("add", "Cargo.toml")
+    git("commit", "-q", "-m", "init")
+    for tag in tags:
+        git("tag", tag)
+
+
 class ReleaseHelperTests(unittest.TestCase):
     def test_find_previous_stable_tag_ignores_preview_and_future_tags(self) -> None:
         tags = [
@@ -91,8 +119,12 @@ class ReleaseHelperTests(unittest.TestCase):
         self.assertNotIn("Full changelog", notes)
 
     def test_preflight_cli_stable_and_preview_validation(self) -> None:
-        repo_root = SCRIPT_PATH.parents[2]
         with tempfile.TemporaryDirectory() as tmp:
+            # A throwaway repository with its own version and tag, so the test
+            # does not depend on this repository's version or on whether the
+            # checkout fetched tags (CI checkouts usually do not).
+            repo_root = pathlib.Path(tmp) / "repo"
+            make_repo(repo_root, version="0.1.0", tags=["v0.1.0"])
             out_file = pathlib.Path(tmp) / "github_output.txt"
             env_base = {
                 **os.environ,
