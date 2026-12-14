@@ -2,24 +2,64 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags:
+      - 'v*.*.*'
+      - '!v*-*'
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'Tag to release (e.g. v0.1.0); created from the selected ref if missing'
+      channel:
+        description: 'Release channel (preview = draft test build from any branch; stable = public release from main)'
         required: true
+        default: preview
+        type: choice
+        options:
+          - preview
+          - stable
+      tag:
+        description: 'Stable tag (e.g. v0.2.0; optional for stable — defaults to Cargo.toml version; ignored for preview)'
+        required: false
+        type: string
+
+concurrency:
+  group: release-${{ (github.event_name == 'workflow_dispatch' && inputs.channel == 'preview') && format('preview-{0}', github.ref_name) || 'stable' }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 env:
   CARGO_TERM_COLOR: always
-  TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
+  preflight:
+    name: Preflight
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.meta.outputs.channel }}
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      bundle_version: ${{ steps.meta.outputs.bundle_version }}
+      release_name: ${{ steps.meta.outputs.release_name }}
+      is_draft: ${{ steps.meta.outputs.is_draft }}
+      previous_tag: ${{ steps.meta.outputs.previous_tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - id: meta
+        name: Resolve and validate release metadata
+        env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: python3 .github/scripts/release.py preflight
+
   windows:
     name: Windows x86_64
+    needs: [preflight]
     runs-on: windows-latest
+    env:
+      TAG: ${{ needs.preflight.outputs.tag }}
     steps:
       - uses: actions/checkout@v5
 
@@ -51,7 +91,12 @@ jobs:
 
   macos:
     name: macOS universal
+    needs: [preflight]
     runs-on: macos-latest
+    env:
+      TAG: ${{ needs.preflight.outputs.tag }}
+      VERSION: ${{ needs.preflight.outputs.version }}
+      BUNDLE_VERSION: ${{ needs.preflight.outputs.bundle_version }}
     steps:
       - uses: actions/checkout@v5
 
@@ -69,7 +114,6 @@ jobs:
 
       - name: Bundle Sudoku.app
         run: |
-          VERSION="${TAG#v}"
           APP=dist/Sudoku.app
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           cp assets/app-icon.icns "$APP/Contents/Resources/AppIcon.icns"
@@ -88,7 +132,7 @@ jobs:
             <key>CFBundleIconFile</key><string>AppIcon</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleShortVersionString</key><string>${VERSION}</string>
-            <key>CFBundleVersion</key><string>${VERSION}</string>
+            <key>CFBundleVersion</key><string>${BUNDLE_VERSION}</string>
             <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
             <key>LSMinimumSystemVersion</key><string>10.15</string>
             <key>LSApplicationCategoryType</key><string>public.app-category.puzzle-games</string>
@@ -123,8 +167,13 @@ jobs:
 
   release:
     name: Publish release
-    needs: [windows, macos]
+    needs: [preflight, windows, macos]
     runs-on: ubuntu-latest
+    env:
+      CHANNEL: ${{ needs.preflight.outputs.channel }}
+      TAG: ${{ needs.preflight.outputs.tag }}
+      RELEASE_NAME: ${{ needs.preflight.outputs.release_name }}
+      PREVIOUS_TAG: ${{ needs.preflight.outputs.previous_tag }}
     steps:
       - uses: actions/checkout@v5
 
@@ -139,29 +188,55 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Create GitHub release
+      - name: Generate folded full changelog (stable)
+        if: needs.preflight.outputs.channel == 'stable'
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cat > notes.md <<'EOF'
-          ## Downloads
+          ARGS=(-f "tag_name=${TAG}" -f "target_commitish=${GITHUB_SHA}")
+          if [ -n "${PREVIOUS_TAG}" ]; then
+            ARGS+=(-f "previous_tag_name=${PREVIOUS_TAG}")
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" "${ARGS[@]}" --jq '.body' > full-changelog.md.tmp
+          mv full-changelog.md.tmp full-changelog.md
 
-          | Platform | File |
-          | --- | --- |
-          | Windows 10/11 (x86_64) | `Sudoku-*-windows-x86_64.zip` — unzip and run `Sudoku.exe` |
-          | macOS 10.15+ (Apple Silicon & Intel) | `Sudoku-*-macos-universal.dmg` — drag `Sudoku.app` into Applications |
+      - name: Assemble release notes
+        run: |
+          python3 .github/scripts/release.py assemble-notes \
+            --channel "${CHANNEL}" \
+            --tag "${TAG}" \
+            --sha "${GITHUB_SHA}" \
+            --ref-name "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --run-id "${GITHUB_RUN_ID}" \
+            --server-url "${GITHUB_SERVER_URL}" \
+            --changelog-file full-changelog.md \
+            --output notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
 
-          > The builds are not code-signed/notarized. On macOS, right-click `Sudoku.app` → **Open** the first time
-          > (or run `xattr -dr com.apple.quarantine /Applications/Sudoku.app`). On Windows, choose
-          > **More info → Run anyway** if SmartScreen warns.
-
-          EOF
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber
-          else
-            gh release create "$TAG" dist/* \
-              --title "Sudoku $TAG" \
+      - name: Create or update GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${CHANNEL}" = "preview" ]; then
+            # Preview releases are always created as Drafts and never published.
+            gh release create "${TAG}" dist/* \
+              --draft \
+              --prerelease \
+              --title "${RELEASE_NAME}" \
               --notes-file notes.md \
-              --generate-notes \
-              --target "$GITHUB_SHA"
+              --target "${GITHUB_SHA}"
+          elif gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/* --clobber
+            gh release edit "${TAG}" \
+              --title "${RELEASE_NAME}" \
+              --notes-file notes.md \
+              --latest
+          else
+            gh release create "${TAG}" dist/* \
+              --title "${RELEASE_NAME}" \
+              --notes-file notes.md \
+              --target "${GITHUB_SHA}" \
+              --latest
           fi
