@@ -110,3 +110,26 @@ Started from the task list's "Current focus": `T1-01` (harness), then `T1-02`
   Avoidable Rectangle 1/2 (they have the "givens" negative), and Forcing Chain (positive only).
 - Fixtures pin current finder output; an intended change to a finder means re-mining
   its fixtures.
+
+## Follow-up: release-scripts CI failure (PR #11)
+
+### Request
+> https://github.com/Sqhh99/Sudoku/pull/11 — it looks like there’s an error in this PR that needs to be fixed.
+
+### Cause
+The new `Release scripts` job failed in `test_preflight_cli_stable_and_preview_validation`:
+`'tag=v0.1.1-preview.' not found in '...tag=v0.1.0-preview.20261214.42...'`. The test ran
+`release.py preflight` in the real repository, so it depended on the `v0.1.0` tag and on
+`Cargo.toml` being at 0.1.0. `actions/checkout` fetches no tags by default, so in CI the
+preview was not bumped past `v0.1.0`. Locally the tag exists, which is why it passed here.
+The test would also have broken at the next version bump.
+
+### Fix
+| File | Change & Rationale |
+| --- | --- |
+| `.github/scripts/test_release.py` | `make_repo` builds a throwaway git repository with its own `Cargo.toml` (0.1.0) and `v0.1.0` tag; the preflight test runs there. No change to `release.py` or the workflow. |
+
+### Verification
+- [x] `python3 -m unittest discover -s .github/scripts -v` — pass (6 tests).
+- [x] In a `--no-tags --depth 1` clone (what CI sees): the old test fails with the CI error,
+  the new one passes.
