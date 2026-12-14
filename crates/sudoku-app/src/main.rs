@@ -1,5 +1,8 @@
 //! Desktop Sudoku player, trainer and analyzer.
 
+// Release builds on Windows are GUI apps: don't open a console window.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod actions;
 mod assets;
 mod game;
