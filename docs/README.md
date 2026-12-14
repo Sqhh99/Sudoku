@@ -1,13 +1,17 @@
 # Project Documentation
 
-Permanent project records follow the lifecycle and templates defined in
-[agents/skills/project-records/SKILL.md](../agents/skills/project-records/SKILL.md), with
-repository-specific verification rules in [AGENTS.md](../AGENTS.md).
+Permanent engineering records follow
+[agents/skills/project-records/SKILL.md](../agents/skills/project-records/SKILL.md), and
+living multi-phase task lists follow
+[agents/skills/project-task/SKILL.md](../agents/skills/project-task/SKILL.md), with
+repository-specific verification rules in [AGENTS.md](../AGENTS.md). See
+[agents/README.md](../agents/README.md) for how the skills work together.
 
 ## Directory layout
 
 | Directory | Record type | Filename convention | Purpose |
 | --- | --- | --- | --- |
+| `docs/tasks/` | Living task list | `YYYY-MM-DD-<topic>.md` | Multi-session / multi-PR progress tracker with stable IDs, handoff notes, and cancellation reasons |
 | `docs/plans/` | Implementation plan | `YYYY-MM-DD-<topic>.md` | Design, scope, and verification plan before non-trivial work |
 | `docs/work-logs/` | Work log | `YYYY-MM-DD-<topic>.md` | Request → plan → files changed → verification trail |
 | `docs/code-reviews/` | Code review archive | `YYYY-MM-DD-<topic>.md` | Findings, reachability, resolution status, and "verified correct" notes |
@@ -16,5 +20,5 @@ repository-specific verification rules in [AGENTS.md](../AGENTS.md).
 | `docs/investigations/` | Bug / soundness investigation | `YYYY-MM-DD-<topic>.md` | Minimal reproductions, diagnostic trails, and root causes |
 | `docs/benchmarks/` | Benchmark / verification report | `YYYY-MM-DD-<topic>.md` | Before/after performance metrics and large-scale soundness runs |
 
-## Standalone reference documents
-- [hodoku-migration-roadmap.md](hodoku-migration-roadmap.md) — Current HoDoKu feature parity status and phased migration roadmap.
+## Active task lists
+- [2026-12-12-hodoku-migration.md](tasks/2026-12-12-hodoku-migration.md) — HoDoKu → Rust/GPUI feature parity & desktop polish tracker.

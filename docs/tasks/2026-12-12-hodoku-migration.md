@@ -1,0 +1,175 @@
+---
+date: 2026-12-12
+updated: 2026-12-14
+type: task-list
+status: active
+scope: [sudoku-core, sudoku-solver, sudoku-generator, sudoku-app]
+related:
+  - ../pull-requests/2026-12-14-ui-polish.md
+  - ../pull-requests/2026-12-14-app-icon.md
+  - ../pull-requests/2026-12-14-macos-runtime-icon.md
+  - ../adr/0001-game-history-storage.md
+---
+
+# Task List: HoDoKu → Rust/GPUI Migration
+
+- **Created:** 2026-12-12 · **Last updated:** 2026-12-14 (synced with `main` at `aae30a8`)
+- **Goal:** Track remaining feature parity with the original Java [HoDoKu](../../HoDoKu)
+  solver, trainer, and desktop app, alongside Rust/GPUI desktop polish.
+- **Current baseline (`main`):** 51 solving techniques implemented in `sudoku-solver`
+  (`crates/sudoku-solver/src/technique.rs`), 5-level background puzzle generator, GPUI
+  desktop app with independent notes, multi-cell selection, manual coloring, pairs
+  filter, Set All Singles / Solve to Next Technique, progressive hints, Steps/Path/Stats
+  panels, minimalist mode, animations, 40-game history, EN/JA/ZH i18n, and macOS/Windows
+  app icons.
+
+## Progress summary
+
+| Phase | Total | Done | In Progress | Todo | Blocked | Deferred | Cancelled |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Phase 1 — Solver Rating Parity | 8 | 4 | 0 | 4 | 0 | 0 | 0 |
+| Phase 2 — Trainer & Power-User Aids | 7 | 3 | 0 | 4 | 0 | 0 | 0 |
+| Phase 3 — Solver & Generator Config | 6 | 1 | 0 | 5 | 0 | 0 | 0 |
+| Phase 4 — Expert Techniques & Diagnostics | 8 | 0 | 0 | 8 | 0 | 0 | 0 |
+| Phase 5 — Ecosystem, Export & CLI | 5 | 0 | 0 | 5 | 0 | 0 | 0 |
+| Modernization — Desktop UX & Packaging | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
+| **Total** | **37** | **11** | **0** | **26** | **0** | **0** | **0** |
+
+## Next up / Handoff notes
+- **Recommended next picks (Rating Parity):** `P1-05` (Franken & Finned Franken Fish) or
+  `P1-06` (Grouped Nice Loop / Grouped AIC), which are the highest-impact remaining
+  HoDoKu default-enabled solver techniques.
+- **Recommended next picks (User Value):** `P2-05` (Learning / Practising training modes)
+  or `P3-02` (Solver Profile Editor UI exposing `SolverConfig`).
+- **Resume context:** Migrated from `docs/hodoku-migration-roadmap.md` into the
+  `project-task` hybrid format and verified all completed items against `origin/main`
+  (`PR #3`, `PR #4`, `PR #5`, `PR #6`).
+
+---
+
+## Phase 1 — Solver Rating Parity (HoDoKu Default-Enabled)
+
+Techniques enabled by default in HoDoKu (`Options.java: DEFAULT_STEPS`); implementing
+these aligns puzzle ratings and solution paths closely with HoDoKu.
+
+- [x] **P1-01** Unique Rectangle Type 3 & Type 6 — `done` (2026-12-13, PR #3 / `85db5cb`)
+  - Implemented in `crates/sudoku-solver/src/techniques/uniqueness.rs` (Hard, score 100, HoDoKu indices 3700 / 4000) with EN/JA/ZH translations.
+- [x] **P1-02** Avoidable Rectangle Type 1 & Type 2 — `done` (2026-12-13, PR #3 / `85db5cb`)
+  - Implemented in `crates/sudoku-solver/src/techniques/uniqueness.rs` using `Grid::is_given` (Hard, score 100, HoDoKu indices 4020 / 4030).
+- [x] **P1-03** Sue de Coq — `done` (2026-12-13, PR #3 / `85db5cb`)
+  - Implemented in `crates/sudoku-solver/src/techniques/misc.rs` under new `Miscellaneous` category (Unfair, score 250, HoDoKu index 5300).
+- [x] **P1-04** ALS-XY-Chain — `done` (2026-12-13, PR #3 / `85db5cb`)
+  - Implemented in `crates/sudoku-solver/src/techniques/als.rs` with bounded 4–6 ALS search (Unfair, score 340, HoDoKu index 5900).
+- [ ] **P1-05** Franken & Finned Franken Fish (X-Wing / Swordfish, opt. Jellyfish) — `todo` · `P0`
+  - **HoDoKu ref:** `solver/FishSolver.java` — Franken X-Wing (Unfair, 300, #6100), Franken Swordfish (Unfair, 350, #6200), Finned Franken X-Wing (Unfair, 390, #6700), Finned Franken Swordfish (Unfair, 410, #6800).
+  - **Scope:** Generalize `crates/sudoku-solver/src/techniques/fish.rs` to allow boxes in base/cover sets and support endo-fins & cannibalistic eliminations in `step.rs`.
+  - **Acceptance:** Passes `VALIDITY_PUZZLES=200` (ideally 500) soundness run + unit tests + EN/JA/ZH strings.
+- [ ] **P1-06** Grouped Nice Loop / Grouped AIC — `todo` · `P0`
+  - **HoDoKu ref:** `solver/TablingSolver.java`, `solver/GroupNode.java` (Unfair, 300, #5650).
+  - **Scope:** Add grouped-node representation in `step.rs` & arrow/box-segment rendering in `crates/sudoku-app/src/ui/board.rs`; extend `techniques/chains.rs` (or add a tabling module).
+  - **Acceptance:** Soundness test passes, board renders grouped links clearly, EN/JA/ZH strings added.
+- [ ] **P1-07** Split Forcing Chain vs. Forcing Net — `todo` · `P1`
+  - **HoDoKu ref:** `solver/TablingSolver.java` — `FORCING_CHAIN` (Extreme, 500, #8500) vs. `FORCING_NET` (Extreme, 700, #8600), separating Contradiction and Verity with full implication-table reporting.
+  - **Scope:** Refactor `crates/sudoku-solver/src/techniques/forcing.rs` (currently combines singles + 4 net techniques under a single `ForcingChain` variant at score 500) and support branching chain display in `step.rs` / UI.
+  - **Acceptance:** Distinct `ForcingChain` / `ForcingNet` ratings, soundness test passes, EN/JA/ZH strings added.
+- [ ] **P1-08** Single-Digit Pattern Sub-Variants (Dual 2-String Kite & Dual Empty Rectangle) — `todo` · `P2`
+  - **HoDoKu ref:** `solver/SingleDigitPatternSolver.java` (`DUAL_TWO_STRING_KITE`, `DUAL_EMPTY_RECTANGLE`).
+  - **Acceptance:** Reported cleanly in `techniques/single_digit.rs`, soundness test passes, EN/JA/ZH strings added.
+
+---
+
+## Phase 2 — Trainer & Power-User Solving Aids
+
+- [x] **P2-01** Manual Coloring (Cells & Candidates) — `done` (2026-12-13, PR #3 / `85db5cb`)
+  - 6 swatches (3 complementary pairs) via Color tool (`O`), integrated with undo and autosave.
+- [x] **P2-02** Pairs / Bivalue (`XY`) Filter — `done` (2026-12-13, PR #3 / `85db5cb`)
+  - Pairs filter (`B`) highlights every cell with exactly two notes.
+- [ ] **P2-03** Inverted (Red/Green) Candidate Filter — `todo` · `P2`
+  - **HoDoKu ref:** `MainFrame.redGreenToggleButton` — toggle highlighting cells where a filtered digit is *excluded* vs. *possible*.
+- [x] **P2-04** Set All Singles & Solve to Next Technique — `done` (2026-12-13, PR #3 / `85db5cb`)
+  - Implemented as `S` (Set All Singles) and `⇧S` (Solve to Next Technique), counted as hints and guarded by wrong-entry checks.
+- [ ] **P2-05** Learning & Practising Training Modes — `todo` · `P0`
+  - **HoDoKu ref:** `GameMode.LEARNING` / `GameMode.PRACTISING`, `ConfigTrainigPanel.java`, `BackgroundGeneratorThread.java`.
+  - **Scope:** Select one or more target techniques, generate puzzles guaranteed to require them, and either start from givens (Practising) or auto-advance to the first target-technique step (Learning).
+  - **Acceptance:** Background generation cancellable, UI integrated into game menu/settings, EN/JA/ZH strings added.
+- [ ] **P2-06** Live Remaining Difficulty / Progress Meter — `todo` · `P1`
+  - **HoDoKu ref:** `ProgressChecker.java`, `MainFrame.progressLabel` — background recalculation showing remaining difficulty level & score percentage from current board state *(distinct from filled-cell % already shown in the pause menu)*.
+- [ ] **P2-07** Named Savepoints — `todo` · `P2`
+  - **HoDoKu ref:** `RestoreSavePointDialog.java`, `GuiState.java` — manual bookmarking (`Create` / `Restore Savepoint`) within a session to test hypotheses without losing progress.
+
+---
+
+## Phase 3 — Solver, Generator & Appearance Configurability
+
+- [x] **P3-01** Puzzle History Browser — `done` (2026-12-14, PR #4 / `2669ae2`)
+  - Up to 40 past games stored individually ([ADR-0001](../adr/0001-game-history-storage.md), [PR #4](../pull-requests/2026-12-14-ui-polish.md)) with board thumbnails, status, difficulty, progress, time, relative date, and resume support.
+- [ ] **P3-02** Solver Profile Editor UI — `todo` · `P1`
+  - **HoDoKu ref:** `ConfigSolverPanel.java`, `ConfigLevelFontPanel.java`.
+  - **Scope:** Expose `SolverConfig` in Settings: toggle techniques on/off, toggle Uniqueness rules, reorder search priority, customize per-technique scores & difficulty score ceilings, persist to `settings.txt` (backward compatible).
+- [ ] **P3-03** Per-Technique Search Parameters — `todo` · `P2` · `depends: P3-02`
+  - **HoDoKu ref:** `ConfigStepPanel.java`, `ConfigFindAllStepsPanel.java` — max fish size/fins/endo-fins, max chain length, ALS overlap rules, separate "Find All Steps" filters.
+- [ ] **P3-04** Custom Generator Patterns & Extra Symmetries — `todo` · `P2`
+  - **HoDoKu ref:** `GeneratorPattern.java`, `GeneratorPatternPanel.java`, `ConfigGeneratorPanel.java`.
+  - **Scope:** Extend `Symmetry` in `crates/sudoku-generator/src/lib.rs` (beyond `None` / `Rotational`: horizontal, vertical, diagonal, 4-way, 8-way) and add a 9×9 clue-layout pattern editor.
+- [ ] **P3-05** Configuration File Import / Export (`.hcfg`) — `todo` · `P2` · `depends: P3-02`
+  - **HoDoKu ref:** `Options.java` (`*.hcfg`) — export/import full solver & UI presets.
+- [ ] **P3-06** Theme Palette & Font Customization — `todo` · `P2`
+  - **HoDoKu ref:** `ConfigColorPanel.java`, `MyFontChooser.java` — user-configurable overrides for `theme.rs` colors and board fonts.
+
+---
+
+## Phase 4 — Expert / Extreme Techniques & Diagnostics
+
+Disabled by default in HoDoKu (or optional diagnostic/display modes), useful for extreme
+puzzles and power users.
+
+- [ ] **P4-01** Large Basic / Finned / Sashimi Fish (Size 5–7) — `todo` · `P2`
+  - **HoDoKu ref:** `solver/FishSolver.java` — Squirmbag (5), Whale (6), Leviathan (7) (Unfair, score 470, off by default).
+- [ ] **P4-02** Death Blossom — `todo` · `P1`
+  - **HoDoKu ref:** `solver/AlsSolver.java` (Unfair, score 360, `allStepsEnabled` by default). Builds on `techniques/als.rs` and needs multi-ALS role visualization in `step.rs` / `board.rs`.
+- [ ] **P4-03** Mutant & Finned Mutant Fish — `todo` · `P2` · `depends: P1-05`
+  - **HoDoKu ref:** `solver/FishSolver.java` (Extreme, score 450–470, off by default) — arbitrary mixes of rows, columns, and boxes in base and cover sets; requires careful search pruning.
+- [ ] **P4-04** Kraken Fish (Type 1 & Type 2) — `todo` · `P2` · `depends: P1-05, P1-07`
+  - **HoDoKu ref:** `solver/FishSolver.java` + `solver/TablingSolver.java` (Extreme, score 500, off by default).
+- [ ] **P4-05** Templates (`TEMPLATE_SET` & `TEMPLATE_DEL`) — `todo` · `P2`
+  - **HoDoKu ref:** `solver/TemplateSolver.java`, `templates.dat` (Extreme, score 10000, off by default) — 46,656 valid single-digit placement bitmasks.
+- [ ] **P4-06** Backdoor Search — `todo` · `P1`
+  - **HoDoKu ref:** `BackdoorSearchDialog.java` — find minimal 1–3 cell/candidate backdoors that collapse the puzzle to singles-only.
+- [ ] **P4-07** Active Cell Zoom Panel — `todo` · `P2`
+  - **HoDoKu ref:** `CellZoomPanel.java` — enlarged view of the focused cell with direct candidate, value, and color buttons.
+- [ ] **P4-08** ColorKu Display Mode — `todo` · `P2`
+  - **HoDoKu ref:** `ColorKuImage.java`, `ConfigColorkuPanel.java` — replace digits 1–9 with 9 distinct colored circles.
+
+---
+
+## Phase 5 — Ecosystem, Export & Batch Tooling
+
+- [ ] **P5-01** Extended Clipboard Export Modes — `todo` · `P1`
+  - **HoDoKu ref:** `ClipboardMode.java` — Copy Givens, Placed Values, PM Grid (ASCII), PM Grid + Active Step, HoDoKu Library Format, and SimpleSudoku format.
+- [ ] **P5-02** Rich Puzzle File Import / Export (`.hsol`, `.ss`) — `todo` · `P2`
+  - **HoDoKu ref:** `MainFrame.java`, `SudokuUtil.java` — open/save HoDoKu `.hsol` files and SimpleSudoku `.ss` files.
+- [ ] **P5-03** Export Board as PNG — `todo` · `P2`
+  - **HoDoKu ref:** `WriteAsPNGDialog.java` — render the board (with optional active step overlay) to PNG at configurable resolution.
+- [ ] **P5-04** Printing & Booklet Printing (PDF) — `todo` · `P2`
+  - **HoDoKu ref:** `PrintSolutionDialog.java`, `ExtendedPrintDialog.java` — cross-platform vector PDF export for single puzzles, solution paths, and multi-puzzle booklets.
+- [ ] **P5-05** Batch CLI & Research Tools (`sudoku-cli`) — `todo` · `P1`
+  - **HoDoKu ref:** `Main.java` (`BatchSolveThread`, `SearchForTypeThread`, `sortPuzzleFile`), `RegressionTester.java`.
+  - **Scope:** Expand `crates/sudoku-generator/examples/sudoku_cli.rs` (or add a dedicated `sudoku-cli` crate) for batch solving/timing/stats, continuous technique hunting, collection filtering, and regression runs.
+
+---
+
+## Modernization — Desktop UX & Packaging (Beyond HoDoKu Baseline)
+
+- [x] **M-01** Minimalist Mode with Digit & Note Pop-up — `done` (2026-12-14, PR #4 / `bb85cd3`)
+  - Board-only mode (`M` / Settings) with left-click digit pop-up and right-click multi-cell note entry.
+- [x] **M-02** Interface Animations & Reduce-Motion Option — `done` (2026-12-14, PR #4 / `95fe636`)
+  - Gliding selection, bounce/shake digit feedback, unit/board completion ripples, animated panel/dialogs/toasts, and *Settings › Animations* toggle.
+- [x] **M-03** Cross-Platform App Icon (macOS `.icns` + Runtime Dock Icon, Windows `.ico`) — `done` (2026-12-14, PR #5 / `2354495`, PR #6 / `aae30a8`)
+  - Swiss Minimalist Porcelain vector master (`assets/app-icon.svg`), packaged macOS `.icns` & Windows `.ico` ([PR #5](../pull-requests/2026-12-14-app-icon.md)), plus AppKit `NSDockTile` runtime icon for unbundled macOS `cargo run` ([PR #6](../pull-requests/2026-12-14-macos-runtime-icon.md)).
+
+---
+
+## Design Notes (Intentional UX Differences from HoDoKu)
+- **Modern Settings & Overlays:** Map HoDoKu's nested Swing `ConfigDialog` tabs cleanly onto the GPUI modal Settings (`ui/overlays.rs`) and collapsible side panel (`ui/panel.rs`) rather than 1:1 Swing clones.
+- **Player Notes vs. Logical Grid:** Keeping player notes separate from the solver's logical candidates (with optional *Show all candidates*) improves on HoDoKu's single-layer candidate editing UX.
+- **Cross-Platform Printing:** Generating clean vector PDFs is preferred over Java AWT `Printable` dialogs for macOS/Windows booklet printing.
