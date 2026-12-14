@@ -280,8 +280,25 @@ pub struct Strings {
     // Settings and new controls
     pub settings_tip: &'static str,
     pub settings_title: &'static str,
-    pub tab_general: &'static str,
-    pub tab_keyboard: &'static str,
+    /// Heading above the sections in the settings navigation rail.
+    pub settings_nav_group: &'static str,
+    /// Next to the settings shortcut at the foot of the navigation rail.
+    pub settings_open_hint: &'static str,
+    pub section_shortcuts: &'static str,
+    pub section_general: &'static str,
+    pub appearance_subtitle: &'static str,
+    pub gameplay_subtitle: &'static str,
+    pub shortcuts_subtitle: &'static str,
+    pub general_subtitle: &'static str,
+    pub theme: &'static str,
+    pub display: &'static str,
+    pub board_aids: &'static str,
+    /// Headings of [`crate::actions::SHORTCUT_GROUPS`], in the same order.
+    pub shortcut_groups: [&'static str; 3],
+    pub reset_defaults: &'static str,
+    pub reset_defaults_desc: &'static str,
+    pub reset: &'static str,
+    pub toast_settings_reset: &'static str,
     pub appearance: &'static str,
     pub appearance_system: &'static str,
     pub appearance_light: &'static str,

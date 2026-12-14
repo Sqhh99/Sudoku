@@ -1,6 +1,6 @@
 //! The game menu, modal dialogs (settings, solved) and toasts.
 
-use crate::actions::SHORTCUT_KEYS;
+use crate::actions::{SHORTCUT_GROUPS, SHORTCUT_KEYS};
 use crate::assets::Icon;
 use crate::game::Game;
 use crate::game::Validity;
@@ -20,7 +20,7 @@ use std::time::Duration;
 use sudoku_solver::Difficulty;
 
 impl SudokuApp {
-    pub(crate) fn render_overlay(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn render_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let overlay = self.overlay?;
         let theme = Theme::get(cx).clone();
         let t = tr(cx);
@@ -28,18 +28,27 @@ impl SudokuApp {
             Overlay::Settings => self.render_settings(&theme, t, cx).into_any_element(),
             Overlay::Solved => self.render_solved(&theme, t, cx).into_any_element(),
         };
-        let width = if overlay == Overlay::Settings { 500. } else { 460. };
         let close = cx.listener(|this, _, _, cx| {
             this.overlay = None;
             cx.notify();
         });
         let dialog = card(&theme)
             .id("dialog")
-            .w(px(width))
-            .p_5()
             .shadow_2xl()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(content);
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        let dialog = match overlay {
+            // Fixed size, kept inside the window.
+            Overlay::Settings => {
+                let viewport = window.viewport_size();
+                let (width, height) = SETTINGS_SIZE;
+                dialog
+                    .w(px((f32::from(viewport.width) - 48.).min(width)))
+                    .h(px((f32::from(viewport.height) - 80.).min(height)))
+                    .overflow_hidden()
+            }
+            Overlay::Solved => dialog.w(px(460.)).p_5(),
+        }
+        .child(content);
         Some(
             div()
                 .id("overlay")
@@ -448,61 +457,137 @@ fn metric(theme: &Theme, label: &str, value: &str) -> impl IntoElement {
         .child(div().text_xs().text_color(theme.text_muted).child(label.to_string()))
 }
 
+/// The settings dialog at its largest; it shrinks with small windows.
+const SETTINGS_SIZE: (f32, f32) = (700., 540.);
+/// Width of the settings navigation rail.
+const SETTINGS_NAV_WIDTH: f32 = 184.;
+
 impl SudokuApp {
+    /// The settings dialog: a navigation rail on the left and the selected
+    /// section on the right, under a fixed header. The dialog has a fixed
+    /// size, so switching sections never makes it jump; long sections
+    /// scroll inside it.
     fn render_settings(&mut self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> impl IntoElement {
         let page = self.settings_page;
-        let page_button = |id: &'static str, p: SettingsPage, label: &'static str, cx: &mut Context<Self>| {
-            Button::new(id)
-                .label(label)
-                .active(page == p)
-                .grow(true)
-                .on_click(cx.listener(move |this, _, _, cx| {
+        let mut sections = div().flex().flex_col().gap_0p5();
+        for p in SettingsPage::ALL {
+            let (ic, label, _) = settings_page_text(p, t);
+            sections = sections.child(settings_nav_item(p, ic, label, p == page, theme).on_click(cx.listener(
+                move |this, _, _, cx| {
                     this.settings_page = p;
                     cx.notify();
-                }))
-        };
-        let header = div()
+                },
+            )));
+        }
+        let nav = div()
+            .w(px(SETTINGS_NAV_WIDTH))
+            .flex_none()
+            .h_full()
             .flex()
-            .items_center()
-            .gap_2()
-            .child(icon(Icon::Settings, px(18.), theme.accent))
+            .flex_col()
+            .p_3()
+            // Follow the dialog's corners: its clip is rectangular.
+            .rounded_l_xl()
+            .bg(theme.surface_raised)
+            .border_r_1()
+            .border_color(theme.border)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_1()
+                    .pt_1()
+                    .pb_5()
+                    .child(
+                        div()
+                            .size(px(28.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_lg()
+                            .bg(theme.accent_soft)
+                            .child(icon(Icon::Settings, px(16.), theme.accent)),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_base()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(t.settings_title),
+                    ),
+            )
+            .child(div().px_2().pb_1p5().child(caption(t.settings_nav_group, theme)))
+            .child(sections)
+            .child(div().flex_1())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .text_xs()
+                    .text_color(theme.text_faint)
+                    .child(div().flex_1().min_w_0().truncate().child(t.settings_open_hint))
+                    .child(kbd("⌘,", theme)),
+            );
+
+        let (_, title, subtitle) = settings_page_text(page, t);
+        let header = div()
+            .flex_none()
+            .flex()
+            .items_start()
+            .gap_3()
+            .px_6()
+            .pt_5()
+            .pb_4()
+            .border_b_1()
+            .border_color(theme.border)
             .child(
                 div()
                     .flex_1()
-                    .text_lg()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(t.settings_title),
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(title))
+                    .child(div().text_xs().text_color(theme.text_muted).child(subtitle)),
             )
             .child(
                 Button::new("close-settings")
                     .icon(Icon::X)
+                    .tooltip(t.close)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.overlay = None;
                         cx.notify();
                     })),
             );
-        let pages = segmented(theme)
-            .child(page_button("page-general", SettingsPage::General, t.tab_general, cx))
-            .child(page_button("page-keys", SettingsPage::Keyboard, t.tab_keyboard, cx));
         let body = match page {
+            SettingsPage::Appearance => self.render_appearance_settings(theme, t, cx).into_any_element(),
+            SettingsPage::Gameplay => self.render_gameplay_settings(theme, t, cx).into_any_element(),
+            SettingsPage::Shortcuts => render_shortcuts(theme, t).into_any_element(),
             SettingsPage::General => self.render_general_settings(theme, t, cx).into_any_element(),
-            SettingsPage::Keyboard => render_shortcuts(theme, t).into_any_element(),
         };
-        div().flex().flex_col().gap_4().child(header).child(pages).child(
-            // The shortcut list is long; keep the dialog inside the window.
+        let content = div().flex_1().min_w_0().h_full().flex().flex_col().child(header).child(
             div()
-                .id("settings-body")
-                .max_h(px(560.))
+                .id(("settings-body", page as u32))
+                .flex_1()
+                .min_h_0()
                 .overflow_y_scroll()
+                .px_6()
+                .py_5()
                 .child(motion::fade_in(
                     div().child(body),
                     ("settings-page", page as u32),
                     motion::FAST,
                 )),
-        )
+        );
+        div().size_full().flex().flex_row().child(nav).child(content)
     }
 
-    fn render_general_settings(
+    fn render_appearance_settings(
         &mut self,
         theme: &Theme,
         t: &'static Strings,
@@ -518,6 +603,80 @@ impl SudokuApp {
                     .grow(true)
                     .on_click(cx.listener(move |this, _, window, cx| this.set_appearance(value, window, cx)))
             };
+        let themes = segmented(theme)
+            .child(appearance_button(
+                "app-system",
+                None,
+                Icon::Monitor,
+                t.appearance_system,
+                cx,
+            ))
+            .child(appearance_button(
+                "app-light",
+                Some(Appearance::Light),
+                Icon::Sun,
+                t.appearance_light,
+                cx,
+            ))
+            .child(appearance_button(
+                "app-dark",
+                Some(Appearance::Dark),
+                Icon::Moon,
+                t.appearance_dark,
+                cx,
+            ));
+        let display = grouped_card(theme)
+            .child(toggle_row(
+                t.minimal_mode,
+                t.minimal_mode_desc,
+                Switch::new("minimal", self.settings.minimal_mode)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_minimal_mode(cx))),
+                theme,
+            ))
+            .child(hairline(theme))
+            .child(toggle_row(
+                t.animations,
+                t.animations_desc,
+                Switch::new("animations", self.settings.animations)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_animations(cx))),
+                theme,
+            ));
+        settings_sections()
+            .child(settings_group(t.theme, themes, theme))
+            .child(settings_group(t.display, display, theme))
+    }
+
+    fn render_gameplay_settings(
+        &mut self,
+        theme: &Theme,
+        t: &'static Strings,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let aids = grouped_card(theme)
+            .child(toggle_row(
+                t.auto_candidates,
+                t.auto_candidates_desc,
+                Switch::new("auto-cands", self.settings.auto_candidates)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_auto_candidates(cx))),
+                theme,
+            ))
+            .child(hairline(theme))
+            .child(toggle_row(
+                t.highlight_conflicts,
+                t.highlight_conflicts_desc,
+                Switch::new("conflicts", self.settings.highlight_conflicts)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_highlight_conflicts(cx))),
+                theme,
+            ));
+        settings_sections().child(settings_group(t.board_aids, aids, theme))
+    }
+
+    fn render_general_settings(
+        &mut self,
+        theme: &Theme,
+        t: &'static Strings,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let mut languages = segmented(theme);
         for lang in Language::ALL {
             languages = languages.child(
@@ -528,100 +687,147 @@ impl SudokuApp {
                     .on_click(cx.listener(move |this, _, window, cx| this.set_language(lang, window, cx))),
             );
         }
-        let toggle_row = |title: &'static str, desc: &'static str, switch: Switch| {
-            div()
-                .flex()
-                .items_center()
-                .gap_4()
-                .child(
-                    // `min_w_0` lets long descriptions wrap instead of
-                    // pushing the switch out of the dialog.
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap_0p5()
-                        .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
-                        .child(div().text_xs().text_color(theme.text_muted).child(desc)),
-                )
-                .child(div().flex_none().child(switch))
-        };
-        div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(caption(t.appearance, theme))
-            .child(
-                segmented(theme)
-                    .child(appearance_button(
-                        "app-system",
-                        None,
-                        Icon::Monitor,
-                        t.appearance_system,
-                        cx,
-                    ))
-                    .child(appearance_button(
-                        "app-light",
-                        Some(Appearance::Light),
-                        Icon::Sun,
-                        t.appearance_light,
-                        cx,
-                    ))
-                    .child(appearance_button(
-                        "app-dark",
-                        Some(Appearance::Dark),
-                        Icon::Moon,
-                        t.appearance_dark,
-                        cx,
-                    )),
-            )
-            .child(div().h(px(4.)))
-            .child(caption(t.language, theme))
-            .child(languages)
-            .child(div().h(px(4.)))
-            .child(caption(t.gameplay, theme))
-            .child(toggle_row(
-                t.auto_candidates,
-                t.auto_candidates_desc,
-                Switch::new("auto-cands", self.settings.auto_candidates)
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_auto_candidates(cx))),
-            ))
-            .child(toggle_row(
-                t.highlight_conflicts,
-                t.highlight_conflicts_desc,
-                Switch::new("conflicts", self.settings.highlight_conflicts)
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_highlight_conflicts(cx))),
-            ))
-            .child(toggle_row(
-                t.minimal_mode,
-                t.minimal_mode_desc,
-                Switch::new("minimal", self.settings.minimal_mode)
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_minimal_mode(cx))),
-            ))
-            .child(toggle_row(
-                t.animations,
-                t.animations_desc,
-                Switch::new("animations", self.settings.animations)
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_animations(cx))),
-            ))
+        let reset = grouped_card(theme).child(
+            settings_row(t.reset_defaults, t.reset_defaults_desc, theme).child(
+                div().flex_none().child(
+                    Button::new("reset-settings")
+                        .icon(Icon::RotateCcw)
+                        .label(t.reset)
+                        .style(ButtonStyle::Subtle)
+                        .on_click(cx.listener(|this, _, window, cx| this.reset_settings(window, cx))),
+                ),
+            ),
+        );
+        settings_sections()
+            .child(settings_group(t.language, languages, theme))
+            .child(reset)
     }
 }
 
-fn render_shortcuts(theme: &Theme, t: &Strings) -> impl IntoElement {
-    let mut list = div().flex().flex_col().gap_2();
-    for (keys, what) in SHORTCUT_KEYS.iter().zip(t.shortcuts) {
-        list = list.child(
-            div()
-                .flex()
-                .items_center()
-                .gap_3()
-                .text_sm()
-                .child(div().flex_1().text_color(theme.text_muted).child(what))
-                .child(kbd(*keys, theme)),
-        );
+/// Icon, navigation label and page title, and subtitle of a settings section.
+fn settings_page_text(page: SettingsPage, t: &'static Strings) -> (Icon, &'static str, &'static str) {
+    match page {
+        SettingsPage::Appearance => (Icon::Palette, t.appearance, t.appearance_subtitle),
+        SettingsPage::Gameplay => (Icon::Grid, t.gameplay, t.gameplay_subtitle),
+        SettingsPage::Shortcuts => (Icon::Keyboard, t.section_shortcuts, t.shortcuts_subtitle),
+        SettingsPage::General => (Icon::SlidersHorizontal, t.section_general, t.general_subtitle),
     }
-    list
+}
+
+/// One entry of the settings navigation rail.
+fn settings_nav_item(
+    page: SettingsPage,
+    ic: Icon,
+    label: &'static str,
+    active: bool,
+    theme: &Theme,
+) -> gpui::Stateful<gpui::Div> {
+    let hover = theme.surface_hover;
+    let item = div()
+        .id(("settings-nav", page as u32))
+        .h(px(34.))
+        .px_2()
+        .flex()
+        .items_center()
+        .gap_2p5()
+        .rounded_lg()
+        .text_sm()
+        .cursor_pointer();
+    let (icon_color, text_color) = if active {
+        (theme.accent, theme.text)
+    } else {
+        (theme.text_faint, theme.text_muted)
+    };
+    let item = if active {
+        item.bg(theme.accent_soft).font_weight(FontWeight::SEMIBOLD)
+    } else {
+        item.font_weight(FontWeight::MEDIUM).hover(move |s| s.bg(hover))
+    };
+    item.child(icon(ic, px(16.), icon_color))
+        .child(div().flex_1().min_w_0().truncate().text_color(text_color).child(label))
+}
+
+/// The column of groups that makes up a settings section.
+fn settings_sections() -> gpui::Div {
+    div().flex().flex_col().gap_6()
+}
+
+/// A caption over a group of settings.
+fn settings_group(title: &'static str, content: impl IntoElement, theme: &Theme) -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(caption(title, theme))
+        .child(content)
+}
+
+/// A bordered card for rows of settings; separate rows with [`hairline`].
+fn grouped_card(theme: &Theme) -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .rounded_xl()
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+}
+
+fn hairline(theme: &Theme) -> impl IntoElement {
+    div().h(px(1.)).bg(theme.border)
+}
+
+/// A row of a [`grouped_card`]: a title over a description; add the control
+/// as the last child.
+fn settings_row(title: &'static str, desc: &'static str, theme: &Theme) -> gpui::Div {
+    div().flex().items_center().gap_4().px_4().py_3().child(
+        // `min_w_0` lets long descriptions wrap instead of pushing the
+        // control out of the dialog.
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
+            .child(div().text_xs().text_color(theme.text_muted).child(desc)),
+    )
+}
+
+fn toggle_row(title: &'static str, desc: &'static str, switch: Switch, theme: &Theme) -> gpui::Div {
+    settings_row(title, desc, theme).child(div().flex_none().child(switch))
+}
+
+/// The keyboard shortcuts in [`SHORTCUT_GROUPS`], one card per group.
+fn render_shortcuts(theme: &Theme, t: &Strings) -> impl IntoElement {
+    let mut sections = settings_sections();
+    for (group, title) in SHORTCUT_GROUPS.iter().zip(t.shortcut_groups) {
+        let mut card = grouped_card(theme);
+        for (i, &index) in group.iter().enumerate() {
+            if i > 0 {
+                card = card.child(hairline(theme));
+            }
+            card = card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .px_4()
+                    .py_2()
+                    .text_sm()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_color(theme.text)
+                            .child(t.shortcuts[index]),
+                    )
+                    .child(div().flex_none().child(kbd(SHORTCUT_KEYS[index], theme))),
+            );
+        }
+        sections = sections.child(settings_group(title, card, theme));
+    }
+    sections
 }
 
 /// Small grey heading inside the game menu.

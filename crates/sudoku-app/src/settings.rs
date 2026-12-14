@@ -90,6 +90,15 @@ impl Settings {
         )
     }
 
+    /// The defaults for every preference. Whether the side panel is open is
+    /// window layout rather than a preference, so it is kept.
+    pub fn reset(&self) -> Self {
+        Self {
+            panel_open: self.panel_open,
+            ..Self::default()
+        }
+    }
+
     /// Writes the settings; failures are ignored (preferences are optional).
     pub fn save(&self) {
         let Some(path) = Self::path() else { return };
@@ -116,6 +125,28 @@ mod tests {
             animations: false,
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
+    }
+
+    #[test]
+    fn reset_restores_preferences_but_keeps_the_panel() {
+        let changed = Settings {
+            language: Language::Japanese,
+            appearance: Some(Appearance::Dark),
+            panel_open: false,
+            auto_candidates: true,
+            highlight_conflicts: false,
+            minimal_mode: true,
+            animations: false,
+        };
+        let reset = changed.reset();
+        assert!(!reset.panel_open);
+        assert_eq!(
+            reset,
+            Settings {
+                panel_open: false,
+                ..Settings::default()
+            }
+        );
     }
 
     #[test]

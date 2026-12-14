@@ -68,8 +68,9 @@ installed you can build with `--no-default-features` to precompile them.
   switch with the language button or `L`.
 * Collapsible side panel (`⌘B`): the board grows, the keypad moves beside it
   when that leaves more room, and hints appear as a compact bar above the board.
-* A settings dialog (gear icon, `⌘,`) holds appearance (system / light /
-  dark), language, gameplay options and the keyboard shortcut list.
+* A settings dialog (gear icon, `⌘,`) with a section rail: Appearance (system /
+  light / dark, minimalist mode, animations), Gameplay (candidates, conflicts),
+  Shortcuts (grouped keyboard commands) and General (language, reset to defaults).
 * Settings and games are remembered between launches
   (`~/Library/Application Support/sudoku/settings.txt` on macOS).
 

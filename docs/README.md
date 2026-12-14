@@ -28,4 +28,5 @@ repository-specific rules in [AGENTS.md](../AGENTS.md). See
 - [2026-12-14-test-coverage.md](tasks/2026-12-14-test-coverage.md) — High-ROI test coverage & solver technique regression suite.
 
 ## Completed task lists
+- [2026-12-14-settings-split-layout.md](tasks/2026-12-14-settings-split-layout.md) — Settings modal left-right split-pane layout redesign (`Appearance`, `Gameplay`, `Shortcuts`, `General`).
 - [2026-12-14-sidebar-redesign.md](tasks/2026-12-14-sidebar-redesign.md) — Sidebar four-tab (`Hint`, `Steps`, `Path`, `Stats`) layout redesign & action pruning.
