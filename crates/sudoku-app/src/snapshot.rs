@@ -7,7 +7,7 @@
 //!
 //! Commands: `wait`, `now` (capture without settling), `select:<cell>`, `digit:<d>`, `note:<d>`, `hint`,
 //! `apply`, `panel:hint|steps|path|stats`, `preview:<i>`, `theme`,
-//! `notes`, `menu`, `continue`, `overlay:settings|solved`, `keyspage`, `pause`, `auto`,
+//! `notes`, `menu`, `menupage:new|history|main`, `continue`, `overlay:settings|solved`, `keyspage`, `pause`, `auto`,
 //! `fill`, `addselect:<cell>`,
 //! `lang:en|ja|zh`, `sidepanel` (toggle), `resize:<w>x<h>`, `color`,
 //! `paint:<1-6>`, `paintnote:<cell>.<digit>`, `pairs`, `singles`, `solvenext`,
@@ -127,6 +127,14 @@ impl SudokuApp {
             "pause" => self.toggle_pause(cx),
             "fill" => self.fill_notes(cx),
             "menu" => self.open_menu(cx),
+            // `menupage:new|history|main`
+            "menupage" => {
+                self.menu_page = match arg {
+                    "new" => crate::ui::app::MenuPage::NewGame,
+                    "history" => crate::ui::app::MenuPage::History,
+                    _ => crate::ui::app::MenuPage::Main,
+                }
+            }
             "continue" => self.close_menu(cx),
             "overlay" => {
                 self.overlay = match arg {

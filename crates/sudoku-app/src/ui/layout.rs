@@ -6,7 +6,7 @@ use crate::i18n::{Strings, fill, tr};
 use crate::theme::Theme;
 use crate::ui::app::{PreviewSource, SudokuApp};
 use crate::ui::board::{Board, CellPress, Geometry, Reveal};
-use crate::ui::components::{Button, ButtonStyle, icon, status_label};
+use crate::ui::components::{Button, ButtonStyle, difficulty_label, icon, status_label};
 use crate::ui::motion;
 use gpui::{
     Animation, AnimationExt, AnyElement, Context, FontWeight, IntoElement, MouseButton, ParentElement,
@@ -53,10 +53,9 @@ impl SudokuApp {
             _ if busy || self.editor.is_some() => None,
             Validity::Multiple => Some(status_label(t.badge_multiple, theme.warning).into_any_element()),
             Validity::Invalid => Some(status_label(t.badge_no_solution, theme.danger).into_any_element()),
-            Validity::Unique => self
-                .game
-                .difficulty
-                .map(|d| status_label((t.difficulty_name)(d), theme.difficulty(d)).into_any_element()),
+            Validity::Unique => {
+                self.game.difficulty.map(|d| difficulty_label(d, (t.difficulty_name)(d), &theme).into_any_element())
+            }
         };
         let progress = self.game.progress();
         let centre = div()

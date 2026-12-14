@@ -4,7 +4,7 @@
 use crate::actions::*;
 use crate::game::{Game, InputMode, Notes, Validity};
 use crate::i18n::{Language, Locale, fill, tr};
-use crate::persistence::{self, Slot};
+use crate::persistence;
 use crate::settings::Settings;
 use crate::theme::{Appearance, Theme};
 use crate::ui::board::{CellPress, Flash, Reveal};
@@ -35,6 +35,14 @@ pub enum Panel {
 pub enum Overlay {
     Settings,
     Solved,
+}
+
+/// Pages of the game menu: the main page, then one level deeper.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuPage {
+    Main,
+    NewGame,
+    History,
 }
 
 /// Pages of the settings dialog.
@@ -119,8 +127,9 @@ pub struct Toast {
 pub struct SudokuApp {
     pub(crate) focus: FocusHandle,
     pub(crate) game: Game,
-    /// The game set aside when a new one was started; can be resumed.
-    pub(crate) previous: Option<Game>,
+    /// Earlier games, most recently played first (not the current one).
+    pub(crate) history: Vec<Game>,
+    pub(crate) menu_page: MenuPage,
     /// Increases on every edit; invalidates cached analysis.
     pub(crate) revision: u64,
     /// Selected cells (several when drag- or ⌘-selecting).
@@ -241,7 +250,8 @@ impl SudokuApp {
         let mut app = Self {
             focus,
             game: Game::new(Grid::empty()),
-            previous: persistence::load(Slot::Previous).filter(|g| g.in_progress()),
+            history: persistence::load_history(persist).into_iter().filter(Game::worth_keeping).collect(),
+            menu_page: MenuPage::Main,
             revision: 0,
             selection: CellSet::EMPTY,
             cursor: None,
@@ -281,7 +291,7 @@ impl SudokuApp {
             _subscriptions: vec![activation, appearance],
         };
         // Pick up where the player left off, or start a fresh game.
-        match persistence::load(Slot::Current).filter(|g| g.validity() == Validity::Unique && !g.is_complete()) {
+        match persistence::load_current().filter(|g| g.validity() == Validity::Unique && !g.is_complete()) {
             Some(saved) => {
                 app.start_game(saved, cx);
                 app.rate_current(cx);
@@ -331,6 +341,7 @@ impl SudokuApp {
         }
         if self.game.is_complete() {
             self.game.clock.stop();
+            self.record_history(self.game.clone());
             // A wave over the whole board, then the summary.
             let origin = self.placed.map(|(c, _)| c).or(self.cursor).unwrap_or(40);
             self.motion_serial += 1;
@@ -404,14 +415,35 @@ impl SudokuApp {
         self.panel_motion = Some(PanelMotion { from, start: Instant::now() });
     }
 
-    /// Writes the current and previous games to disk.
+    /// Writes the current game to disk.
     pub(crate) fn save_games(&self) {
         if !self.persist_settings {
             return;
         }
         let current = (self.game.validity() == Validity::Unique && !self.game.is_complete()).then_some(&self.game);
-        persistence::save(Slot::Current, current);
-        persistence::save(Slot::Previous, self.previous.as_ref());
+        persistence::save_current(current);
+    }
+
+    /// Puts `game` at the top of the history (replacing an older copy of
+    /// it) and drops the oldest games past the limit.
+    fn record_history(&mut self, mut game: Game) {
+        if !game.worth_keeping() {
+            return;
+        }
+        game.clock.stop();
+        game.touch();
+        self.history.retain(|g| g.id != game.id);
+        if self.persist_settings {
+            persistence::save_history_entry(&game);
+        }
+        self.history.insert(0, game);
+        while self.history.len() > persistence::HISTORY_LIMIT {
+            if let Some(old) = self.history.pop()
+                && self.persist_settings
+            {
+                persistence::remove_history_entry(old.id);
+            }
+        }
     }
 
     // ------------------------------------------------------------ game menu
@@ -422,6 +454,7 @@ impl SudokuApp {
             return;
         }
         self.paused = true;
+        self.menu_page = MenuPage::Main;
         self.overlay = None;
         self.hint = None;
         self.game.clock.stop();
@@ -444,12 +477,28 @@ impl SudokuApp {
         self.paused || self.is_busy()
     }
 
-    /// Swaps the current game with the one set aside earlier.
-    pub(crate) fn resume_previous(&mut self, cx: &mut Context<Self>) {
-        let Some(previous) = self.previous.take() else { return };
+    /// Continues a game from the history; the current game takes its place
+    /// there.
+    pub(crate) fn resume_history(&mut self, id: u64, cx: &mut Context<Self>) {
+        let Some(index) = self.history.iter().position(|g| g.id == id && g.in_progress()) else { return };
+        let game = self.history.remove(index);
+        if self.persist_settings {
+            persistence::remove_history_entry(id);
+        }
         self.pending = None;
-        self.start_game(previous, cx);
+        self.start_game(game, cx);
         self.rate_current(cx);
+    }
+
+    /// Opens the game menu at the list of difficulties.
+    pub(crate) fn open_new_game_menu(&mut self, cx: &mut Context<Self>) {
+        self.open_menu(cx);
+        self.menu_page = MenuPage::NewGame;
+    }
+
+    pub(crate) fn set_menu_page(&mut self, page: MenuPage, cx: &mut Context<Self>) {
+        self.menu_page = page;
+        cx.notify();
     }
 
     pub(crate) fn show_toast(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
@@ -533,14 +582,12 @@ impl SudokuApp {
         self.rating = Computed::Ready { revision: 0, value: rating };
     }
 
-    /// Replaces the current game. An unfinished game is set aside as the
-    /// "previous" game so it can be resumed from the menu.
+    /// Replaces the current game. The old one goes into the history if it
+    /// was played, so it can be resumed (or looked back on) from the menu.
     fn start_game(&mut self, game: Game, cx: &mut Context<Self>) {
-        let mut old = std::mem::replace(&mut self.game, game);
-        if old.in_progress() {
-            old.clock.stop();
-            self.previous = Some(old);
-        }
+        let old = std::mem::replace(&mut self.game, game);
+        self.record_history(old);
+        self.game.touch();
         self.revision = 0;
         self.clear_selection();
         self.filter_digit = None;
@@ -1308,6 +1355,8 @@ impl SudokuApp {
             || self.hint.take().is_some()
             || std::mem::take(&mut self.color_mode);
         if closed {
+        } else if self.paused && self.menu_page != MenuPage::Main {
+            self.menu_page = MenuPage::Main;
         } else if self.paused {
             self.close_menu(cx);
         } else {
@@ -1326,7 +1375,7 @@ impl Render for SudokuApp {
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key_down))
-            .on_action(cx.listener(|this, _: &NewGame, _, cx| this.open_menu(cx)))
+            .on_action(cx.listener(|this, _: &NewGame, _, cx| this.open_new_game_menu(cx)))
             .on_action(cx.listener(|this, _: &Undo, _, cx| this.undo(cx)))
             .on_action(cx.listener(|this, _: &Redo, _, cx| this.redo(cx)))
             .on_action(cx.listener(|this, _: &Hint, _, cx| this.hint(cx)))

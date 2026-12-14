@@ -123,7 +123,17 @@ pub struct Strings {
     pub generating_detail: &'static str,
     pub paused: &'static str,
     pub resume: &'static str,
-    pub resume_previous: &'static str,
+    pub new_or_import: &'static str,
+    pub import_section: &'static str,
+    pub history: &'static str,
+    pub history_empty: &'static str,
+    pub status_in_progress: &'static str,
+    pub status_solved: &'static str,
+    pub progress: &'static str,
+    pub today: &'static str,
+    pub yesterday: &'static str,
+    pub days_ago: &'static str,
+    pub back: &'static str,
 
     // Keypad
     pub mode_notes: &'static str,

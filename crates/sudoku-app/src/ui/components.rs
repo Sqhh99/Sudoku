@@ -9,6 +9,7 @@ use gpui::{
     px, svg,
 };
 use std::rc::Rc;
+use sudoku_solver::Difficulty;
 
 pub type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -259,6 +260,49 @@ pub fn status_label(text: impl Into<SharedString>, color: Hsla) -> impl IntoElem
         .text_color(color)
         .child(div().size(px(7.)).rounded_full().bg(color))
         .child(text.into())
+}
+
+/// Five rising bars, filled up to the level: a difficulty at a glance.
+pub fn difficulty_meter(difficulty: Difficulty, theme: &Theme) -> gpui::Div {
+    let level = Difficulty::ALL.iter().position(|d| *d == difficulty).unwrap_or(0);
+    let color = theme.difficulty(difficulty);
+    let mut meter = div().flex_none().flex().items_end().gap(px(1.5)).h(px(12.));
+    for i in 0..Difficulty::ALL.len() {
+        meter = meter.child(
+            div()
+                .w(px(3.))
+                .h(px(4. + 2. * i as f32))
+                .rounded(px(1.))
+                .bg(if i <= level { color } else { theme.border }),
+        );
+    }
+    meter
+}
+
+/// A difficulty's meter and name without a background, for the title bar
+/// and the game menu.
+pub fn difficulty_label(difficulty: Difficulty, name: &'static str, theme: &Theme) -> gpui::Div {
+    div()
+        .flex()
+        .items_center()
+        .gap_1p5()
+        .child(difficulty_meter(difficulty, theme))
+        .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(theme.text_muted).child(name))
+}
+
+/// A difficulty as a small tinted tag, for cards.
+pub fn difficulty_tag(difficulty: Difficulty, name: &'static str, theme: &Theme) -> gpui::Div {
+    let color = theme.difficulty(difficulty);
+    div()
+        .flex_none()
+        .px_1p5()
+        .py(px(1.))
+        .rounded_md()
+        .bg(color.opacity(0.14))
+        .text_color(theme.difficulty_text(difficulty))
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(name)
 }
 
 /// An on/off switch.

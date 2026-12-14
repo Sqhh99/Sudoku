@@ -29,9 +29,12 @@ installed you can build with `--no-default-features` to precompile them.
 * Drag across cells (or ⌘/⇧-click) to select several; digits then toggle a
   pencil mark in all of them at once. Clicking outside the board deselects.
   Any note may be written; notes that a placed digit rules out show in red.
-* Pausing (or "New game") blurs the board and shows the game menu: continue,
-  resume the previous unfinished game, or start a new one. The current and
-  previous games are saved automatically and restored on the next launch.
+* Pausing blurs the board and shows the game menu: the game's time and
+  progress, Continue, and two entries that open a second page: *New game /
+  Import puzzle* (difficulties, paste, enter your own) and *Game history*
+  (past games with a board thumbnail, status, difficulty, progress, time and
+  date; unfinished ones can be continued). The current game and up to 40
+  past games are saved automatically.
 * Minimalist mode (Settings or `M`): only the board is shown. Left-click a
   cell for a pop-up of digits 1–9 and clear; right-click to write notes in
   every selected cell.

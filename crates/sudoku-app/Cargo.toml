@@ -16,6 +16,7 @@ gpui_platform.workspace = true
 rand.workspace = true
 sys-locale.workspace = true
 dirs.workspace = true
+chrono.workspace = true
 sudoku-core.workspace = true
 sudoku-solver.workspace = true
 sudoku-generator.workspace = true
