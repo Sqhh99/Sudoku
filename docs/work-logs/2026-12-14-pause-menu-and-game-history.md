@@ -70,8 +70,22 @@ games could be produced), the 40-game limit and the `previous-game.txt` migratio
 (snapshot runs do not migrate); real mouse interaction with the cards.
 
 ## 5. Open items
-- Decide on rustfmt (add a `rustfmt.toml`, e.g. `max_width = 120`, and format the tree
-  in a separate commit) so `cargo fmt --all --check` can pass.
+- ~~Decide on rustfmt~~ — done, see the follow-up below.
 - History entries cannot be deleted from the UI yet.
 - Earlier commits on this branch (menu redesign, minimalist mode, animations) predate
   the records rules and have no work logs of their own; the PR record summarises them.
+
+## Follow-up (2026-12-14): rustfmt
+
+> add rustfmt.toml with max_width 120 and format
+
+Added `rustfmt.toml` (`max_width = 120`, matching the width the code was written
+to) and ran `cargo fmt --all` over the workspace. Formatting only; no code
+changes. 41 files changed, across all four crates.
+
+- [x] `cargo fmt --all --check` — pass
+- [x] `cargo clippy --workspace --all-targets -- -D warnings` — pass (also with
+  `-p sudoku-app --features snapshot`)
+- [x] `cargo test --workspace` — pass
+- [x] `VALIDITY_PUZZLES=200 cargo test --release -p sudoku-generator --test solver_validity -- --nocapture`
+  — pass (required because `sudoku-core` and `sudoku-solver` files were reformatted)
