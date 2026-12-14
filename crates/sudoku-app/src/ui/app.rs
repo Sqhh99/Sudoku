@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use sudoku_core::{Cell, CellSet, DigitSet, Grid, Unit, col_of, row_of, units_of};
 use sudoku_generator::{Generated, GeneratorOptions, generate};
-use sudoku_solver::{Difficulty, SolveResult, Solver, SolverConfig, Step};
+use sudoku_solver::{Category, Difficulty, SolveResult, Solver, SolverConfig, Step, Technique};
 
 /// Tabs of the side panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +26,29 @@ pub enum Panel {
     Steps,
     Path,
     Stats,
+}
+
+/// Which steps the Steps tab lists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StepFilter {
+    #[default]
+    All,
+    /// Everything but singles.
+    Advanced,
+    Singles,
+}
+
+impl StepFilter {
+    pub const ALL: [StepFilter; 3] = [StepFilter::All, StepFilter::Advanced, StepFilter::Singles];
+
+    pub fn accepts(self, technique: Technique) -> bool {
+        let single = technique.category() == Category::Singles;
+        match self {
+            StepFilter::All => true,
+            StepFilter::Advanced => !single,
+            StepFilter::Singles => single,
+        }
+    }
 }
 
 /// Modal overlays.
@@ -154,6 +177,10 @@ pub struct SudokuApp {
     pub(crate) hint: Option<HintState>,
     pub(crate) hint_task: Option<Task<()>>,
     pub(crate) panel: Panel,
+    /// Steps tab filter (kept for the session only).
+    pub(crate) step_filter: StepFilter,
+    /// Path tab shows only steps harder than singles.
+    pub(crate) path_key_only: bool,
     pub(crate) preview: Option<Preview>,
     pub(crate) overlay: Option<Overlay>,
     pub(crate) paused: bool,
@@ -269,6 +296,8 @@ impl SudokuApp {
             hint: None,
             hint_task: None,
             panel: Panel::Hint,
+            step_filter: StepFilter::All,
+            path_key_only: false,
             preview: None,
             overlay: None,
             paused: false,
@@ -777,6 +806,35 @@ impl SudokuApp {
             self.preview = None;
         }
         self.ensure_analysis(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn set_step_filter(&mut self, filter: StepFilter, cx: &mut Context<Self>) {
+        self.step_filter = filter;
+        // Drop a preview the new filter hides.
+        if self
+            .preview
+            .as_ref()
+            .is_some_and(|p| p.source == PreviewSource::Available && !filter.accepts(p.step.technique))
+        {
+            self.preview = None;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_path_key_only(&mut self, cx: &mut Context<Self>) {
+        self.path_key_only = !self.path_key_only;
+        // Drop a preview of a single the filter now hides.
+        if self.path_key_only
+            && let Some(Preview {
+                source: PreviewSource::Path(_),
+                step,
+                ..
+            }) = &self.preview
+            && step.technique.category() == Category::Singles
+        {
+            self.preview = None;
+        }
         cx.notify();
     }
 
@@ -1501,5 +1559,22 @@ impl Render for SudokuApp {
             .child(self.render_body(window, cx))
             .children(self.render_overlay(window, cx))
             .children(self.render_toast(cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::StepFilter;
+    use sudoku_solver::Technique;
+
+    #[test]
+    fn step_filter_splits_singles_from_the_rest() {
+        let singles = [Technique::FullHouse, Technique::NakedSingle, Technique::HiddenSingle];
+        for &tech in Technique::ALL {
+            let single = singles.contains(&tech);
+            assert!(StepFilter::All.accepts(tech));
+            assert_eq!(StepFilter::Singles.accepts(tech), single, "{tech:?}");
+            assert_eq!(StepFilter::Advanced.accepts(tech), !single, "{tech:?}");
+        }
     }
 }

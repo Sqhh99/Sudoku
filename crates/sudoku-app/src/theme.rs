@@ -203,7 +203,12 @@ impl Theme {
     /// A difficulty's colour, darkened in light mode so that it stays
     /// readable as text on a tint of itself.
     pub fn difficulty_text(&self, difficulty: Difficulty) -> Hsla {
-        let color = self.difficulty(difficulty);
+        self.ink(self.difficulty(difficulty))
+    }
+
+    /// A colour darkened in light mode so that it stays readable as text on
+    /// a tint of itself.
+    pub fn ink(&self, color: Hsla) -> Hsla {
         match self.appearance {
             Appearance::Light => Hsla {
                 l: color.l * 0.72,

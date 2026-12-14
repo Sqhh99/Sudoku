@@ -176,14 +176,15 @@ pub struct Strings {
     pub stuck_title: &'static str,
     pub stuck_text: &'static str,
     pub get_hint: &'static str,
-    pub game_caption: &'static str,
+    pub quick_tools: &'static str,
+    pub shortcut: &'static str,
+    pub hint_stage_area: &'static str,
+    pub hint_stage_full: &'static str,
     pub restart: &'static str,
     pub fill_candidates: &'static str,
     pub copy_puzzle: &'static str,
     pub paste_puzzle: &'static str,
     pub reveal_solution: &'static str,
-    pub enter_puzzle: &'static str,
-    pub next_step: &'static str,
     pub show_pattern: &'static str,
     pub dismiss: &'static str,
     pub apply_tip: &'static str,
@@ -192,13 +193,24 @@ pub struct Strings {
     pub finding_steps: &'static str,
     pub nothing_to_do: &'static str,
     pub no_step_available: &'static str,
+    pub filter_all: &'static str,
+    pub filter_advanced: &'static str,
+    pub filter_singles: &'static str,
+    pub previewing_badge: &'static str,
     /// `{}` = count.
-    pub steps_available: &'static str,
+    pub steps_count: &'static str,
+    pub steps_hint: &'static str,
+    pub no_matching_steps: &'static str,
+    pub try_another_filter: &'static str,
     pub solving_path: &'static str,
     pub nothing_left: &'static str,
     pub grid_complete: &'static str,
-    /// `{}` steps, `{}` score.
-    pub path_summary: &'static str,
+    pub solution_path: &'static str,
+    pub steps_left: &'static str,
+    pub hardest: &'static str,
+    pub key_techniques_only: &'static str,
+    /// `{}` = number of singles hidden by the filter.
+    pub singles_skipped: &'static str,
 
     // Stats tab
     pub no_solution_title: &'static str,
@@ -212,9 +224,11 @@ pub struct Strings {
     pub techniques_needed: &'static str,
     pub rating: &'static str,
     pub this_game: &'static str,
+    /// `{}` filled, `{}` open cells at the start.
+    pub filled_of: &'static str,
+    /// `{}` = count.
+    pub givens_count: &'static str,
     pub time: &'static str,
-    pub givens: &'static str,
-    pub empty_cells: &'static str,
     pub mistakes: &'static str,
     pub hints_used: &'static str,
     pub waiting: &'static str,
@@ -327,7 +341,10 @@ mod tests {
             }
             // Templates keep their placeholders.
             assert_eq!(s.generating.matches("{}").count(), 1, "{lang:?}");
-            assert_eq!(s.path_summary.matches("{}").count(), 2, "{lang:?}");
+            assert_eq!(s.steps_count.matches("{}").count(), 1, "{lang:?}");
+            assert_eq!(s.singles_skipped.matches("{}").count(), 1, "{lang:?}");
+            assert_eq!(s.filled_of.matches("{}").count(), 2, "{lang:?}");
+            assert_eq!(s.givens_count.matches("{}").count(), 1, "{lang:?}");
             assert_eq!(s.toast_digit_twice.matches("{}").count(), 2, "{lang:?}");
             assert_eq!(s.toast_wrong_entry.matches("{}").count(), 1, "{lang:?}");
         }
