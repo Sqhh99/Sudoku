@@ -2,12 +2,16 @@
 
 Project-specific rules and verification commands for this repository.
 
-## Project records
+## Project records & task tracking
 
-Permanent records live under `docs/` and follow the full-lifecycle format in
+Permanent engineering records live under `docs/` and follow
 [agents/skills/project-records/SKILL.md](agents/skills/project-records/SKILL.md).
+Living multi-phase task lists live under `docs/tasks/` and follow
+[agents/skills/project-task/SKILL.md](agents/skills/project-task/SKILL.md).
+See [agents/README.md](agents/README.md) for an overview of all repository skills.
 
 ### Triggers
+- **Task list** (`docs/tasks/`): when planning or tracking a multi-session, multi-PR initiative (e.g., `docs/tasks/2026-12-12-hodoku-migration.md`). Update task statuses, handoff notes, and progress counts in place whenever a work log or PR advances, completes, or cancels tracked items.
 - **Plan** (`docs/plans/`): before cross-crate changes, new solver subsystems (e.g., generalized fish, grouped chains, training mode), or persisted-format changes.
 - **Work log** (`docs/work-logs/`): after any request with substantive file changes. Exempt: pure typos, single-line formatting fixes, or trivial doc wording tweaks. Append follow-up iterations on the same task/branch to the existing log.
 - **Code review** (`docs/code-reviews/`): after any code review.
@@ -42,7 +46,7 @@ Include these items in every PR record's `## Checklist` (leave unticked if not a
 - [ ] Solver/core changes pass `VALIDITY_PUZZLES=200 cargo test --release -p sudoku-generator --test solver_validity`
 - [ ] UI changes are verified visually (interactive run or `--features snapshot` before/after screenshots)
 - [ ] Changes to `settings.txt` or saved game / history formats preserve backward compatibility (or document the migration explicitly)
-- [ ] `docs/hodoku-migration-roadmap.md` and `README.md` are updated if a HoDoKu feature or technique was added
+- [ ] Matching task list in `docs/tasks/` (e.g., `docs/tasks/2026-12-12-hodoku-migration.md`) and `README.md` are updated if a tracked HoDoKu feature or technique was added
 - [ ] AI disclosure: No / Yes (state which parts were AI-generated and how they were verified)
 
 ## Repository notes

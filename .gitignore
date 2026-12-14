@@ -24,3 +24,6 @@ rustc-ice-*.txt
 #.idea/
 
 .DS_Store
+
+# Local reference checkout of the original Java HoDoKu repository
+/HoDoKu/

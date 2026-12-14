@@ -141,4 +141,4 @@ write settings or saved games.
 
 Franken/mutant/kraken fish, Death Blossom, grouped nice loops, separate
 Forcing Net rating, templates, the booklet printer, ColorKu mode and training
-mode. See `docs/hodoku-migration-roadmap.md` for the full list.
+mode. See `docs/tasks/2026-12-12-hodoku-migration.md` for the full list.
