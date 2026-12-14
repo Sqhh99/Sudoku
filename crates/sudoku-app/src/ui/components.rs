@@ -186,7 +186,8 @@ impl RenderOnce for Button {
             el = el.child(icon(i, px(if self.vertical { 18. } else { 16. }), fg));
         }
         if let Some(label) = self.label {
-            el = el.child(label);
+            // Long translations shorten with an ellipsis instead of spilling out.
+            el = el.child(div().min_w_0().truncate().child(label));
         }
         if self.disabled {
             el = el.opacity(0.4);

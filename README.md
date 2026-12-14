@@ -53,10 +53,14 @@ installed you can build with `--no-default-features` to precompile them.
   hint points out a wrong digit if there is one.
 * Progressive hints: first the area to look at, then the full pattern with
   coloured candidates, chain arrows and eliminations, then apply.
-* **Steps** tab: every step currently available, grouped by technique, with
-  board previews.
-* **Path** tab: the full logical solution from the current position.
-* **Stats** tab: difficulty, score and the techniques the puzzle requires.
+* **Hint** tab: the progressive hint card, plus quick tools (set all singles,
+  fill candidates, copy puzzle, restart).
+* **Steps** tab: every step currently available, grouped by technique and
+  filterable (all / advanced / singles), with board previews.
+* **Path** tab: the logical solution from the current position as a timeline,
+  with a difficulty breakdown and a "key techniques only" filter.
+* **Stats** tab: difficulty, score, the techniques the puzzle requires and the
+  current game's progress, time, mistakes and hints.
 * Paste / copy puzzles (`⌘V` / `⌘C`, any common one-line or block format) and
   enter your own puzzles.
 * English, Japanese (日本語) and Simplified Chinese (简体中文), including

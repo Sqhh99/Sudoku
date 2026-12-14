@@ -40,7 +40,6 @@ icons! {
     Copy => "copy",
     Eraser => "eraser",
     Eye => "eye",
-    FastForward => "fast-forward",
     Funnel => "funnel",
     Gauge => "gauge",
     Highlighter => "highlighter",
@@ -68,7 +67,6 @@ icons! {
     TriangleAlert => "triangle-alert",
     Trophy => "trophy",
     Undo => "undo-2",
-    WandSparkles => "wand-sparkles",
     X => "x",
 }
 

@@ -180,10 +180,6 @@ impl Game {
         self.validity
     }
 
-    pub fn solution(&self) -> Option<&[u8; 81]> {
-        self.solution.as_ref()
-    }
-
     pub fn is_complete(&self) -> bool {
         self.grid.is_solved()
     }

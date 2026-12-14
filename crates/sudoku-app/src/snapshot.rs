@@ -6,7 +6,8 @@
 //! `out_dir/shot-N.png`. The app quits when the script ends.
 //!
 //! Commands: `wait`, `now` (capture without settling), `select:<cell>`, `digit:<d>`, `note:<d>`, `hint`,
-//! `apply`, `panel:hint|steps|path|stats`, `preview:<i>`, `theme`,
+//! `apply`, `panel:hint|steps|path|stats`, `preview:<i>`, `previewstep:<i>`,
+//! `stepfilter:all|advanced|singles`, `pathkey` (toggle), `theme`,
 //! `notes`, `menu`, `menupage:new|history|main`, `continue`, `overlay:settings|solved`, `keyspage`, `pause`, `auto`,
 //! `fill`, `addselect:<cell>`,
 //! `lang:en|ja|zh`, `sidepanel` (toggle), `resize:<w>x<h>`, `color`,
@@ -89,6 +90,29 @@ impl SudokuApp {
                 self.set_panel(panel, cx);
             }
             "preview" => self.preview_path_step(arg.parse().unwrap_or(0), cx),
+            // `previewstep:<i>` previews the i-th step the Steps tab lists.
+            "previewstep" => {
+                let filter = self.step_filter;
+                let step = self.all_steps.value(self.revision).and_then(|steps| {
+                    steps
+                        .iter()
+                        .filter(|s| filter.accepts(s.technique))
+                        .nth(arg.parse().unwrap_or(0))
+                        .cloned()
+                });
+                if let Some(step) = step {
+                    self.preview_step(step, cx);
+                }
+            }
+            "stepfilter" => {
+                let filter = match arg {
+                    "advanced" => crate::ui::app::StepFilter::Advanced,
+                    "singles" => crate::ui::app::StepFilter::Singles,
+                    _ => crate::ui::app::StepFilter::All,
+                };
+                self.set_step_filter(filter, cx);
+            }
+            "pathkey" => self.toggle_path_key_only(cx),
             "theme" => self.toggle_theme(window, cx),
             "keyspage" => self.settings_page = crate::ui::app::SettingsPage::Keyboard,
             "auto" => self.toggle_auto_candidates(cx),
