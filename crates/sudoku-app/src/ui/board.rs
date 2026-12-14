@@ -6,7 +6,7 @@ use crate::theme::Theme;
 use crate::ui::motion;
 use crate::ui::selection_outline::{outline_loops, paint_selection};
 use gpui::{
-    Animation, AnimationExt, App, BoxShadow, Bounds, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
+    Animation, AnimationExt, App, Bounds, BoxShadow, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
     PathBuilder, Pixels, Point, RenderOnce, SpringAnimation, Styled, Window, canvas, div, point, prelude::*, px,
 };
 use std::f32::consts::PI;
@@ -221,7 +221,9 @@ impl Board {
     }
 
     fn mark(&self, cell: Cell, digit: u8) -> Mark {
-        let Some(step) = self.full_step() else { return Mark::None };
+        let Some(step) = self.full_step() else {
+            return Mark::None;
+        };
         let c = Candidate::new(cell, digit);
         if step.eliminations.contains(&c) {
             Mark::Elimination
@@ -326,7 +328,11 @@ impl Board {
             ));
         }
         if let Some(tint) = self.unit_tint(cell, theme) {
-            el = el.child(round_corner(div().absolute().inset_0().bg(tint), corner, g.inner_radius()));
+            el = el.child(round_corner(
+                div().absolute().inset_0().bg(tint),
+                corner,
+                g.inner_radius(),
+            ));
         }
         if self.hidden {
             // A soft blob instead of the digit makes the board look blurred.
@@ -345,11 +351,13 @@ impl Board {
 
         if let Some(flash) = self.flash.filter(|f| f.cells.contains(cell)) {
             let color = theme.accent;
-            el = el.child(round_corner(div().absolute().inset_0(), corner, g.inner_radius()).with_animation(
-                ("flash", flash.serial as u32),
-                Animation::new(Duration::from_secs_f32(flash.total())),
-                move |d, t| d.bg(color.opacity(0.3 * flash.level(cell, t))),
-            ));
+            el = el.child(
+                round_corner(div().absolute().inset_0(), corner, g.inner_radius()).with_animation(
+                    ("flash", flash.serial as u32),
+                    Animation::new(Duration::from_secs_f32(flash.total())),
+                    move |d, t| d.bg(color.opacity(0.3 * flash.level(cell, t))),
+                ),
+            );
         }
 
         // In a clash only the player's own digits turn red; a given they
@@ -380,7 +388,11 @@ impl Board {
                 .items_center()
                 .justify_center()
                 .text_size(px(size))
-                .font_weight(if given { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+                .font_weight(if given {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
                 .text_color(color)
                 .child(value.to_string());
             let just_placed = self.placed.filter(|(c, _)| *c == cell).map(|(_, serial)| serial as u32);
@@ -389,14 +401,23 @@ impl Board {
                 // small bounce.
                 Some(serial) if conflict && !given => {
                     let amplitude = g.cell * 0.07;
-                    el.child(digit.with_animation(("shake", serial), Animation::new(Duration::from_millis(420)), move |d, t| {
-                        let dx = (t * PI * 6.0).sin() * (1.0 - t) * amplitude;
-                        d.left(px(dx)).right(px(-dx))
-                    }))
+                    el.child(digit.with_animation(
+                        ("shake", serial),
+                        Animation::new(Duration::from_millis(420)),
+                        move |d, t| {
+                            let dx = (t * PI * 6.0).sin() * (1.0 - t) * amplitude;
+                            d.left(px(dx)).right(px(-dx))
+                        },
+                    ))
                 }
-                Some(serial) => el.child(digit.with_animation(("pop", serial), Animation::new(Duration::from_millis(280)), move |d, t| {
-                    d.text_size(px(size * (0.55 + 0.45 * motion::ease_out_back(t)))).opacity((t * 3.0).min(1.0))
-                })),
+                Some(serial) => el.child(digit.with_animation(
+                    ("pop", serial),
+                    Animation::new(Duration::from_millis(280)),
+                    move |d, t| {
+                        d.text_size(px(size * (0.55 + 0.45 * motion::ease_out_back(t))))
+                            .opacity((t * 3.0).min(1.0))
+                    },
+                )),
                 None => el.child(digit),
             };
         } else {
@@ -450,14 +471,22 @@ impl Board {
                 }
                 inner = inner.child(digit.to_string());
             }
-            let mut slot_el =
-                div().id(("cand", cell as u32 * 10 + digit as u32)).flex_1().h_full().flex().items_center().justify_center().child(inner);
+            let mut slot_el = div()
+                .id(("cand", cell as u32 * 10 + digit as u32))
+                .flex_1()
+                .h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(inner);
             if self.color_mode && present {
                 let on_candidate = self.on_candidate.clone();
-                slot_el = slot_el.cursor_pointer().on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    cx.stop_propagation();
-                    on_candidate(&Candidate::new(cell, digit), window, cx);
-                });
+                slot_el = slot_el
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        cx.stop_propagation();
+                        on_candidate(&Candidate::new(cell, digit), window, cx);
+                    });
             }
             let row = &mut rows[((digit - 1) / 3) as usize];
             *row = std::mem::replace(row, div()).child(slot_el);
@@ -499,7 +528,12 @@ impl RenderOnce for Board {
         for cell in 0..81u8 {
             board = board.child(self.render_cell(cell, &theme));
         }
-        if !self.hidden && let Some(anchor) = self.cursor.filter(|c| self.selection.contains(*c)).or(self.selection.iter().next()) {
+        if !self.hidden
+            && let Some(anchor) = self
+                .cursor
+                .filter(|c| self.selection.contains(*c))
+                .or(self.selection.iter().next())
+        {
             let loops = outline_loops(self.selection);
             let (fill, stroke) = (theme.accent.opacity(0.13), theme.accent);
             let outline = canvas(
@@ -515,16 +549,24 @@ impl RenderOnce for Board {
             let single = self.selection.len() == 1;
             let (col, row) = (col_of(anchor) as f32, row_of(anchor) as f32);
             let shift = move |animated: f32, target: f32| {
-                px(if single { g.offset_at(animated) - g.offset_at(target) } else { 0. })
+                px(if single {
+                    g.offset_at(animated) - g.offset_at(target)
+                } else {
+                    0.
+                })
             };
             board = board.child(
                 outline
-                    .with_spring("selection-x", SpringAnimation::new(motion::SNAPPY).to(col), move |c, v: f32| {
-                        c.left(shift(v, col))
-                    })
-                    .with_spring("selection-y", SpringAnimation::new(motion::SNAPPY).to(row), move |c, v: f32| {
-                        c.map_element(|c| c.top(shift(v, row)))
-                    }),
+                    .with_spring(
+                        "selection-x",
+                        SpringAnimation::new(motion::SNAPPY).to(col),
+                        move |c, v: f32| c.left(shift(v, col)),
+                    )
+                    .with_spring(
+                        "selection-y",
+                        SpringAnimation::new(motion::SNAPPY).to(row),
+                        move |c, v: f32| c.map_element(|c| c.top(shift(v, row))),
+                    ),
             );
         }
         if !links.is_empty() {
@@ -561,7 +603,11 @@ fn paint_links(bounds: Bounds<Pixels>, g: Geometry, links: &[Link], color: Hsla,
         // Bend towards the board centre so arcs never leave the board.
         let centre = g.size() / 2.0;
         let (cx0, cy0) = ((x1 + x2) / 2.0, (y1 + y2) / 2.0);
-        let sign = if (-uy) * (centre - cx0) + ux * (centre - cy0) >= 0.0 { 1.0 } else { -1.0 };
+        let sign = if (-uy) * (centre - cx0) + ux * (centre - cy0) >= 0.0 {
+            1.0
+        } else {
+            -1.0
+        };
         let (mx, my) = (cx0 - uy * bend * sign, cy0 + ux * bend * sign);
         let start = (x1 + ux * radius, y1 + uy * radius);
         // Direction into the end point follows the curve's tangent.

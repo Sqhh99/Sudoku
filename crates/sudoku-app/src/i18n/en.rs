@@ -225,7 +225,9 @@ fn technique_summary(t: Technique) -> &'static str {
         FullHouse => "A unit has a single empty cell left; it takes the missing digit.",
         NakedSingle => "Only one candidate remains in a cell.",
         HiddenSingle => "A digit fits in only one cell of a row, column or box.",
-        LockedPair | LockedTriple => "A naked subset sits in the intersection of a box and a line, clearing both units.",
+        LockedPair | LockedTriple => {
+            "A naked subset sits in the intersection of a box and a line, clearing both units."
+        }
         LockedCandidatesPointing => "Within a box a digit is confined to one line, so the rest of that line loses it.",
         LockedCandidatesClaiming => "Within a line a digit is confined to one box, so the rest of that box loses it.",
         NakedPair | NakedTriple | NakedQuadruple => {
@@ -269,7 +271,9 @@ fn technique_summary(t: Technique) -> &'static str {
         NiceLoop => "An alternating inference chain: at least one end is true (or a loop locks every link).",
         AlsXz => "Two almost locked sets linked by a restricted common digit lock their shared digit.",
         AlsXyWing => "Three almost locked sets chained by two restricted commons.",
-        AlsXyChain => "A chain of almost locked sets: the first or the last one is locked, so they lock a shared digit.",
+        AlsXyChain => {
+            "A chain of almost locked sets: the first or the last one is locked, so they lock a shared digit."
+        }
         ForcingChain => "Following the consequences of an assumption leads to a contradiction or a forced value.",
         BruteForce => "No logical technique applies; the solution value is placed directly.",
     }

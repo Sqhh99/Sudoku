@@ -5,8 +5,8 @@ use crate::theme::Theme;
 use crate::ui::motion;
 use gpui::{
     AnimationExt, AnyView, App, ClickEvent, Context, ElementId, FontWeight, Hsla, Interpolate, IntoElement,
-    ParentElement, Pixels, Render, RenderOnce, SharedString, SpringAnimation, Styled, Svg, Window, div, prelude::*,
-    px, svg,
+    ParentElement, Pixels, Render, RenderOnce, SharedString, SpringAnimation, Styled, Svg, Window, div, prelude::*, px,
+    svg,
 };
 use std::rc::Rc;
 use sudoku_solver::Difficulty;
@@ -246,7 +246,11 @@ pub fn caption(text: impl Into<SharedString>, theme: &Theme) -> impl IntoElement
 
 /// A rounded surface with a border.
 pub fn card(theme: &Theme) -> gpui::Div {
-    div().rounded_xl().bg(theme.surface).border_1().border_color(theme.border)
+    div()
+        .rounded_xl()
+        .bg(theme.surface)
+        .border_1()
+        .border_color(theme.border)
 }
 
 /// A coloured dot and text without a background, for quiet status labels.
@@ -287,7 +291,13 @@ pub fn difficulty_label(difficulty: Difficulty, name: &'static str, theme: &Them
         .items_center()
         .gap_1p5()
         .child(difficulty_meter(difficulty, theme))
-        .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(theme.text_muted).child(name))
+        .child(
+            div()
+                .text_sm()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.text_muted)
+                .child(name),
+        )
 }
 
 /// A difficulty as a small tinted tag, for cards.
@@ -315,7 +325,11 @@ pub struct Switch {
 
 impl Switch {
     pub fn new(id: impl Into<ElementId>, on: bool) -> Self {
-        Self { id: id.into(), on, on_click: None }
+        Self {
+            id: id.into(),
+            on,
+            on_click: None,
+        }
     }
 
     pub fn on_click(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
@@ -346,7 +360,13 @@ impl RenderOnce for Switch {
             SpringAnimation::new(motion::SNAPPY).to(if self.on { 1.0 } else { 0.0 }),
             move |track, v: f32| {
                 track.bg(Hsla::interpolate(off, on, v.clamp(0.0, 1.0))).child(
-                    div().relative().left(px(16. * v)).size(px(18.)).rounded_full().bg(gpui::white()).shadow_sm(),
+                    div()
+                        .relative()
+                        .left(px(16. * v))
+                        .size(px(18.))
+                        .rounded_full()
+                        .bg(gpui::white())
+                        .shadow_sm(),
                 )
             },
         )
@@ -355,5 +375,12 @@ impl RenderOnce for Switch {
 
 /// A row of mutually exclusive options.
 pub fn segmented(theme: &Theme) -> gpui::Div {
-    div().flex().p_0p5().gap_0p5().rounded_lg().bg(theme.surface_raised).border_1().border_color(theme.border)
+    div()
+        .flex()
+        .p_0p5()
+        .gap_0p5()
+        .rounded_lg()
+        .bg(theme.surface_raised)
+        .border_1()
+        .border_color(theme.border)
 }

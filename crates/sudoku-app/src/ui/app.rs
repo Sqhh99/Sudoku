@@ -9,9 +9,7 @@ use crate::settings::Settings;
 use crate::theme::{Appearance, Theme};
 use crate::ui::board::{CellPress, Flash, Reveal};
 use crate::ui::motion;
-use gpui::{
-    App, ClipboardItem, Context, FocusHandle, Focusable, KeyDownEvent, Task, Window, prelude::*,
-};
+use gpui::{App, ClipboardItem, Context, FocusHandle, Focusable, KeyDownEvent, Task, Window, prelude::*};
 use rand::SeedableRng;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -250,7 +248,10 @@ impl SudokuApp {
         let mut app = Self {
             focus,
             game: Game::new(Grid::empty()),
-            history: persistence::load_history(persist).into_iter().filter(Game::worth_keeping).collect(),
+            history: persistence::load_history(persist)
+                .into_iter()
+                .filter(Game::worth_keeping)
+                .collect(),
             menu_page: MenuPage::Main,
             revision: 0,
             selection: CellSet::EMPTY,
@@ -345,15 +346,27 @@ impl SudokuApp {
             // A wave over the whole board, then the summary.
             let origin = self.placed.map(|(c, _)| c).or(self.cursor).unwrap_or(40);
             self.motion_serial += 1;
-            let flash = Flash { origin, cells: CellSet::ALL, serial: self.motion_serial };
+            let flash = Flash {
+                origin,
+                cells: CellSet::ALL,
+                serial: self.motion_serial,
+            };
             self.flash = Some(flash);
             self.clear_selection();
-            let delay = if cx.reduce_motion() { Duration::ZERO } else { Duration::from_secs_f32(flash.total() * 0.8) };
+            let delay = if cx.reduce_motion() {
+                Duration::ZERO
+            } else {
+                Duration::from_secs_f32(flash.total() * 0.8)
+            };
             let revision = self.revision;
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(delay).await;
                 let _ = this.update(cx, |this, cx| {
-                    if this.revision == revision && this.game.is_complete() && this.overlay.is_none() && !this.menu_visible() {
+                    if this.revision == revision
+                        && this.game.is_complete()
+                        && this.overlay.is_none()
+                        && !this.menu_visible()
+                    {
                         this.overlay = Some(Overlay::Solved);
                         cx.notify();
                     }
@@ -382,14 +395,24 @@ impl SudokuApp {
             .filter(|u| u.iter().all(|c| grid.value(c) != 0) && !u.intersects(conflicts))
             .fold(CellSet::EMPTY, CellSet::union);
         self.placed = Some((cell, serial));
-        self.flash = (!completed.is_empty()).then_some(Flash { origin: cell, cells: completed, serial });
+        self.flash = (!completed.is_empty()).then_some(Flash {
+            origin: cell,
+            cells: completed,
+            serial,
+        });
         self.fresh_motion = true;
     }
 
     /// How far open the side panel is (`0..=1`), mid-slide or at rest.
     fn panel_position(&self) -> (f32, bool) {
-        let target = if self.settings.panel_open && !self.settings.minimal_mode { 1.0 } else { 0.0 };
-        let Some(m) = self.panel_motion else { return (target, true) };
+        let target = if self.settings.panel_open && !self.settings.minimal_mode {
+            1.0
+        } else {
+            0.0
+        };
+        let Some(m) = self.panel_motion else {
+            return (target, true);
+        };
         let t = m.start.elapsed().as_secs_f32() / motion::PANEL.as_secs_f32();
         if t >= 1.0 {
             return (target, true);
@@ -403,7 +426,11 @@ impl SudokuApp {
         let (position, done) = self.panel_position();
         if done || cx.reduce_motion() {
             self.panel_motion = None;
-            return if self.settings.panel_open && !self.settings.minimal_mode { 1.0 } else { 0.0 };
+            return if self.settings.panel_open && !self.settings.minimal_mode {
+                1.0
+            } else {
+                0.0
+            };
         }
         window.request_animation_frame();
         position
@@ -412,7 +439,10 @@ impl SudokuApp {
     /// Call before changing whether the side panel shows.
     fn start_panel_motion(&mut self) {
         let (from, _) = self.panel_position();
-        self.panel_motion = Some(PanelMotion { from, start: Instant::now() });
+        self.panel_motion = Some(PanelMotion {
+            from,
+            start: Instant::now(),
+        });
     }
 
     /// Writes the current game to disk.
@@ -480,7 +510,9 @@ impl SudokuApp {
     /// Continues a game from the history; the current game takes its place
     /// there.
     pub(crate) fn resume_history(&mut self, id: u64, cx: &mut Context<Self>) {
-        let Some(index) = self.history.iter().position(|g| g.id == id && g.in_progress()) else { return };
+        let Some(index) = self.history.iter().position(|g| g.id == id && g.in_progress()) else {
+            return;
+        };
         let game = self.history.remove(index);
         if self.persist_settings {
             persistence::remove_history_entry(id);
@@ -579,7 +611,10 @@ impl SudokuApp {
         game.score = Some(generated.rating.score);
         let rating = generated.rating;
         self.start_game(game, cx);
-        self.rating = Computed::Ready { revision: 0, value: rating };
+        self.rating = Computed::Ready {
+            revision: 0,
+            value: rating,
+        };
     }
 
     /// Replaces the current game. The old one goes into the history if it
@@ -620,7 +655,10 @@ impl SudokuApp {
                     this.game.difficulty = Some(result.difficulty);
                     this.game.score = Some(result.score);
                 }
-                this.rating = Computed::Ready { revision: 0, value: result };
+                this.rating = Computed::Ready {
+                    revision: 0,
+                    value: result,
+                };
                 cx.notify();
             });
         });
@@ -743,7 +781,9 @@ impl SudokuApp {
     }
 
     pub(crate) fn preview_path_step(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(entries) = self.path.value(self.revision) else { return };
+        let Some(entries) = self.path.value(self.revision) else {
+            return;
+        };
         let Some(entry) = entries.get(index) else { return };
         self.preview = Some(Preview {
             grid: entry.before.clone(),
@@ -802,7 +842,10 @@ impl SudokuApp {
                 match step {
                     Some(step) => {
                         this.game.hints_used += 1;
-                        this.hint = Some(HintState { step, reveal: Reveal::Area });
+                        this.hint = Some(HintState {
+                            step,
+                            reveal: Reveal::Area,
+                        });
                     }
                     None => this.show_toast(tr(cx).toast_no_step, cx),
                 }
@@ -817,7 +860,9 @@ impl SudokuApp {
     /// revealed, and it costs a hint like any other. Returns whether a wrong
     /// entry was found.
     fn reveal_wrong_entry(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(&cell) = self.game.wrong_cells().first() else { return false };
+        let Some(&cell) = self.game.wrong_cells().first() else {
+            return false;
+        };
         self.game.hints_used += 1;
         self.select_single(cell);
         self.filter_digit = None;
@@ -987,7 +1032,11 @@ impl SudokuApp {
             return;
         }
         let Some(cursor) = self.cursor.filter(|_| !self.selection.is_empty()) else {
-            self.filter_digit = if self.filter_digit == Some(digit) { None } else { Some(digit) };
+            self.filter_digit = if self.filter_digit == Some(digit) {
+                None
+            } else {
+                Some(digit)
+            };
             cx.notify();
             return;
         };
@@ -1144,7 +1193,10 @@ impl SudokuApp {
             return;
         }
         let targets = if popup.notes {
-            self.selection.iter().filter(|&c| self.game.grid().value(c) == 0).collect()
+            self.selection
+                .iter()
+                .filter(|&c| self.game.grid().value(c) == 0)
+                .collect()
         } else {
             CellSet::single(popup.cell)
         };
@@ -1245,7 +1297,12 @@ impl SudokuApp {
     }
 
     /// `None` follows the system appearance.
-    pub(crate) fn set_appearance(&mut self, appearance: Option<Appearance>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn set_appearance(
+        &mut self,
+        appearance: Option<Appearance>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let effective = appearance.unwrap_or(Appearance::from_window(window.appearance()));
         cx.set_global(Theme::new(effective));
         self.update_settings(|s| s.appearance = appearance);
@@ -1337,7 +1394,10 @@ impl SudokuApp {
     }
 
     pub(crate) fn paste_puzzle(&mut self, cx: &mut Context<Self>) {
-        let text = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
+        let text = cx
+            .read_from_clipboard()
+            .and_then(|item| item.text())
+            .unwrap_or_default();
         match Grid::parse(&text) {
             Ok(grid) => {
                 self.editor = None;

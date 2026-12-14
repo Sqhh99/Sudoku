@@ -81,11 +81,8 @@ pub fn forcing_chain(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
     for cell in 0..81u8 {
         for digit in grid.candidates(cell).iter() {
             if let Outcome::Contradiction = propagate(grid, cell, digit) {
-                let mut step = Step::new(Technique::ForcingChain).with_description(format!(
-                    "{}={} ⇒ ⊥",
-                    cell_name(cell),
-                    digit
-                ));
+                let mut step =
+                    Step::new(Technique::ForcingChain).with_description(format!("{}={} ⇒ ⊥", cell_name(cell), digit));
                 step.highlight(cell, digit, Role::Secondary);
                 step.eliminate(cell, digit);
                 out.add(step)?;
@@ -102,7 +99,11 @@ pub fn forcing_chain(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
             .iter()
             .map(|d| (Candidate::new(cell, d), propagate(grid, cell, d)))
             .collect();
-        let label = format!("({}){}", crate::step::digits_text(cands).replace('/', ""), cell_name(cell));
+        let label = format!(
+            "({}){}",
+            crate::step::digits_text(cands).replace('/', ""),
+            cell_name(cell)
+        );
         report_verity(grid, &label, &branches, out)?;
     }
     // Unit forcing chains.
@@ -116,7 +117,10 @@ pub fn forcing_chain(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
                 .iter()
                 .map(|c| (Candidate::new(c, digit), propagate(grid, c, digit)))
                 .collect();
-            let label = format!("({digit}){} [{unit}]", crate::step::compress_cells(&places.iter().collect::<Vec<_>>()));
+            let label = format!(
+                "({digit}){} [{unit}]",
+                crate::step::compress_cells(&places.iter().collect::<Vec<_>>())
+            );
             report_verity(grid, &label, &branches, out)?;
         }
     }
@@ -125,12 +129,7 @@ pub fn forcing_chain(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
 
 /// If every non-contradictory branch places the same value somewhere, that
 /// value is certain.
-fn report_verity(
-    grid: &Grid,
-    label: &str,
-    branches: &[(Candidate, Outcome)],
-    out: &mut Collector,
-) -> ControlFlow<()> {
+fn report_verity(grid: &Grid, label: &str, branches: &[(Candidate, Outcome)], out: &mut Collector) -> ControlFlow<()> {
     let results: Vec<&Grid> = branches
         .iter()
         .filter_map(|(_, o)| match o {
@@ -150,11 +149,9 @@ fn report_verity(
             if branches.iter().any(|(c, _)| c.cell == cell) {
                 continue; // the branch cell itself is not a conclusion
             }
-            let mut step = Step::new(Technique::ForcingChain).place(cell, v).with_description(format!(
-                "{label} ⇒ {}={}",
-                cell_name(cell),
-                v
-            ));
+            let mut step = Step::new(Technique::ForcingChain)
+                .place(cell, v)
+                .with_description(format!("{label} ⇒ {}={}", cell_name(cell), v));
             for (c, _) in branches {
                 step.highlight(c.cell, c.digit, Role::Secondary);
             }
@@ -173,7 +170,9 @@ pub fn brute_force(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
     let cell = (0..81u8)
         .filter(|&c| grid.value(c) == 0)
         .min_by_key(|&c| (grid.candidates(c).len(), (c as i32 - 40).abs()));
-    let Some(cell) = cell else { return ControlFlow::Continue(()) };
+    let Some(cell) = cell else {
+        return ControlFlow::Continue(());
+    };
     let digit = solution[cell as usize];
     let mut step = Step::new(Technique::BruteForce)
         .place(cell, digit)

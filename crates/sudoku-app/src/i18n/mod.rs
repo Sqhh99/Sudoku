@@ -73,7 +73,10 @@ impl Global for Locale {}
 
 /// The active string table.
 pub fn tr(cx: &App) -> &'static Strings {
-    cx.try_global::<Locale>().map(|l| l.0).unwrap_or(Language::English).strings()
+    cx.try_global::<Locale>()
+        .map(|l| l.0)
+        .unwrap_or(Language::English)
+        .strings()
 }
 
 /// Replaces each `{}` in `template` with the next argument.
@@ -259,7 +262,6 @@ pub struct Strings {
     pub menu_toggle_theme: &'static str,
     pub menu_toggle_panel: &'static str,
     pub menu_next_language: &'static str,
-
 
     // Settings and new controls
     pub settings_tip: &'static str,

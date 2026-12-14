@@ -38,9 +38,11 @@ pub fn enter<E>(el: E, id: impl Into<ElementId>, distance: f32, duration: Durati
 where
     E: IntoElement + Styled + 'static,
 {
-    el.with_animation(id, Animation::new(duration).with_easing(ease_out_quint()), move |el, t| {
-        el.opacity(t).relative().top(px(distance * (1.0 - t)))
-    })
+    el.with_animation(
+        id,
+        Animation::new(duration).with_easing(ease_out_quint()),
+        move |el, t| el.opacity(t).relative().top(px(distance * (1.0 - t))),
+    )
 }
 
 /// Fades an element in. Plays once each time the element appears.
@@ -48,7 +50,9 @@ pub fn fade_in<E>(el: E, id: impl Into<ElementId>, duration: Duration) -> impl I
 where
     E: IntoElement + Styled + 'static,
 {
-    el.with_animation(id, Animation::new(duration).with_easing(ease_out), |el, t| el.opacity(t))
+    el.with_animation(id, Animation::new(duration).with_easing(ease_out), |el, t| {
+        el.opacity(t)
+    })
 }
 
 #[cfg(test)]

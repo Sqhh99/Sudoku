@@ -22,7 +22,10 @@ impl Candidate {
     }
 
     pub const fn from_index(index: usize) -> Self {
-        Self { cell: (index / 9) as u8, digit: (index % 9) as u8 + 1 }
+        Self {
+            cell: (index / 9) as u8,
+            digit: (index % 9) as u8 + 1,
+        }
     }
 }
 
@@ -398,8 +401,7 @@ impl fmt::Debug for Grid {
 mod tests {
     use super::*;
 
-    const PUZZLE: &str =
-        "53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79";
+    const PUZZLE: &str = "53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79";
 
     #[test]
     fn parse_and_roundtrip() {

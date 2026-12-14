@@ -5,10 +5,10 @@ use crate::assets::Icon;
 use crate::game::Validity;
 use crate::i18n::{Strings, fill, tr};
 use crate::theme::Theme;
-use crate::ui::motion;
 use crate::ui::app::{Computed, Panel, PreviewSource, SudokuApp};
 use crate::ui::board::Reveal;
 use crate::ui::components::{Button, ButtonStyle, badge, caption, card, icon, kbd};
+use crate::ui::motion;
 use gpui::{AnyElement, Context, FontWeight, Hsla, IntoElement, ParentElement, Styled, Window, div, prelude::*, px};
 use sudoku_solver::{Category, Difficulty, Role, Step, Technique};
 
@@ -57,7 +57,12 @@ impl SudokuApp {
                     .min_h_0()
                     .overflow_y_scroll()
                     .p_4()
-                    .child(motion::enter(div().child(content), ("panel-tab", self.panel as u32), 6., motion::FAST)),
+                    .child(motion::enter(
+                        div().child(content),
+                        ("panel-tab", self.panel as u32),
+                        6.,
+                        motion::FAST,
+                    )),
             )
     }
 
@@ -73,18 +78,24 @@ impl SudokuApp {
         } else if self.game.is_complete() {
             col = col.child(empty_state(theme, Icon::Trophy, t.solved_title, t.solved_text));
         } else {
-            col = col.child(empty_state(theme, Icon::Lightbulb, t.stuck_title, t.stuck_text)).child(
-                Button::new("get-hint")
-                    .icon(Icon::Lightbulb)
-                    .label(t.get_hint)
-                    .style(ButtonStyle::Primary)
-                    .full_width()
-                    .on_click(cx.listener(|this, _, _, cx| this.hint(cx))),
-            );
+            col = col
+                .child(empty_state(theme, Icon::Lightbulb, t.stuck_title, t.stuck_text))
+                .child(
+                    Button::new("get-hint")
+                        .icon(Icon::Lightbulb)
+                        .label(t.get_hint)
+                        .style(ButtonStyle::Primary)
+                        .full_width()
+                        .on_click(cx.listener(|this, _, _, cx| this.hint(cx))),
+                );
         }
 
         let action = |id: &'static str, ic: Icon, label: &'static str| {
-            Button::new(id).icon(ic).label(label).style(ButtonStyle::Subtle).full_width()
+            Button::new(id)
+                .icon(ic)
+                .label(label)
+                .style(ButtonStyle::Subtle)
+                .full_width()
         };
         col.child(div().h(px(1.)).bg(theme.border))
             .child(caption(t.game_caption, theme))
@@ -143,15 +154,28 @@ impl SudokuApp {
             .flex_col()
             .gap_3()
             .child(caption(t.next_step, theme))
-            .child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child((t.technique)(tech)))
+            .child(
+                div()
+                    .text_xl()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child((t.technique)(tech)),
+            )
             .child(
                 div()
                     .flex()
                     .gap_2()
-                    .child(badge((t.difficulty_name)(tech.difficulty()), theme.difficulty(tech.difficulty())))
+                    .child(badge(
+                        (t.difficulty_name)(tech.difficulty()),
+                        theme.difficulty(tech.difficulty()),
+                    ))
                     .child(badge((t.category)(tech.category()), theme.text_muted)),
             )
-            .child(div().text_sm().text_color(theme.text_muted).child((t.technique_summary)(tech)));
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(theme.text_muted)
+                    .child((t.technique_summary)(tech)),
+            );
 
         match reveal {
             Reveal::Area => {
@@ -165,26 +189,32 @@ impl SudokuApp {
                 );
             }
             Reveal::Full => {
-                body = body.child(step_detail(step, theme)).child(legend(step, theme, t)).child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(Button::new("dismiss-hint").label(t.dismiss).style(ButtonStyle::Subtle).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.hint = None;
-                                cx.notify();
-                            }),
-                        ))
-                        .child(div().flex_1())
-                        .child(
-                            Button::new("apply-hint")
-                                .icon(Icon::Check)
-                                .label(t.apply)
-                                .style(ButtonStyle::Primary)
-                                .tooltip(t.apply_tip)
-                                .on_click(cx.listener(|this, _, _, cx| this.apply_hint(cx))),
-                        ),
-                );
+                body = body
+                    .child(step_detail(step, theme))
+                    .child(legend(step, theme, t))
+                    .child(
+                        div()
+                            .flex()
+                            .gap_2()
+                            .child(
+                                Button::new("dismiss-hint")
+                                    .label(t.dismiss)
+                                    .style(ButtonStyle::Subtle)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.hint = None;
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(div().flex_1())
+                            .child(
+                                Button::new("apply-hint")
+                                    .icon(Icon::Check)
+                                    .label(t.apply)
+                                    .style(ButtonStyle::Primary)
+                                    .tooltip(t.apply_tip)
+                                    .on_click(cx.listener(|this, _, _, cx| this.apply_hint(cx))),
+                            ),
+                    );
             }
         }
         body
@@ -196,10 +226,19 @@ impl SudokuApp {
             return col.child(loading_or_idle(theme, t, &self.all_steps, t.finding_steps));
         };
         if steps.is_empty() {
-            return col.child(empty_state(theme, Icon::CircleCheck, t.nothing_to_do, t.no_step_available));
+            return col.child(empty_state(
+                theme,
+                Icon::CircleCheck,
+                t.nothing_to_do,
+                t.no_step_available,
+            ));
         }
         col = col.child(
-            div().pb_2().text_sm().text_color(theme.text_muted).child(fill(t.steps_available, &[&steps.len()])),
+            div()
+                .pb_2()
+                .text_sm()
+                .text_color(theme.text_muted)
+                .child(fill(t.steps_available, &[&steps.len()])),
         );
         let selected = self
             .preview
@@ -217,8 +256,18 @@ impl SudokuApp {
                         .items_center()
                         .gap_2()
                         .pt_2()
-                        .child(div().size(px(8.)).rounded_full().bg(theme.difficulty(step.technique.difficulty())))
-                        .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child((t.technique)(step.technique)))
+                        .child(
+                            div()
+                                .size(px(8.))
+                                .rounded_full()
+                                .bg(theme.difficulty(step.technique.difficulty())),
+                        )
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child((t.technique)(step.technique)),
+                        )
                         .child(div().text_xs().text_color(theme.text_faint).child(count.to_string())),
                 );
             }
@@ -227,8 +276,19 @@ impl SudokuApp {
             col = col.child(
                 list_item(("step", i), theme, is_selected)
                     .on_click(cx.listener(move |this, _, _, cx| this.preview_step(step_clone.clone(), cx)))
-                    .child(div().text_xs().text_color(theme.text_muted).child(step.description.clone()))
-                    .child(div().text_xs().font_family("Menlo").text_color(theme.text).child(step.effect())),
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.text_muted)
+                            .child(step.description.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_family("Menlo")
+                            .text_color(theme.text)
+                            .child(step.effect()),
+                    ),
             );
         }
         col
@@ -243,7 +303,11 @@ impl SudokuApp {
             return col.child(empty_state(theme, Icon::CircleCheck, t.nothing_left, t.grid_complete));
         }
         let score: u32 = entries.iter().map(|e| e.step.technique.score()).sum();
-        let hardest = entries.iter().map(|e| e.step.technique.difficulty()).max().unwrap_or(Difficulty::Easy);
+        let hardest = entries
+            .iter()
+            .map(|e| e.step.technique.difficulty())
+            .max()
+            .unwrap_or(Difficulty::Easy);
         col = col.child(
             div()
                 .flex()
@@ -251,7 +315,10 @@ impl SudokuApp {
                 .gap_2()
                 .pb_2()
                 .child(
-                    div().text_sm().text_color(theme.text_muted).child(fill(t.path_summary, &[&entries.len(), &score])),
+                    div()
+                        .text_sm()
+                        .text_color(theme.text_muted)
+                        .child(fill(t.path_summary, &[&entries.len(), &score])),
                 )
                 .child(div().flex_1())
                 .child(badge((t.difficulty_name)(hardest), theme.difficulty(hardest))),
@@ -275,7 +342,12 @@ impl SudokuApp {
                                     .text_color(theme.text_faint)
                                     .child(format!("{}", i + 1)),
                             )
-                            .child(div().size(px(7.)).rounded_full().bg(theme.difficulty(tech.difficulty())))
+                            .child(
+                                div()
+                                    .size(px(7.))
+                                    .rounded_full()
+                                    .bg(theme.difficulty(tech.difficulty())),
+                            )
                             .child(
                                 div()
                                     .flex_1()
@@ -329,7 +401,11 @@ impl SudokuApp {
                             )
                             .child(
                                 div().h(px(5.)).rounded_full().bg(theme.surface_hover).child(
-                                    div().h_full().rounded_full().bg(color).w(gpui::relative(n as f32 / max as f32)),
+                                    div()
+                                        .h_full()
+                                        .rounded_full()
+                                        .bg(color)
+                                        .w(gpui::relative(n as f32 / max as f32)),
                                 ),
                             ),
                     );
@@ -367,7 +443,11 @@ impl SudokuApp {
             .child(caption(t.this_game, theme))
             .child(stat_row(theme, t.time, &self.game.clock.format()))
             .child(stat_row(theme, t.givens, &givens.to_string()))
-            .child(stat_row(theme, t.empty_cells, &self.game.grid().unsolved_count().to_string()))
+            .child(stat_row(
+                theme,
+                t.empty_cells,
+                &self.game.grid().unsolved_count().to_string(),
+            ))
             .child(stat_row(theme, t.mistakes, &self.game.mistakes.to_string()))
             .child(stat_row(theme, t.hints_used, &self.game.hints_used.to_string()))
     }
@@ -385,8 +465,16 @@ fn list_item(id: (&'static str, usize), theme: &Theme, selected: bool) -> gpui::
         .rounded_lg()
         .cursor_pointer()
         .border_1()
-        .border_color(if selected { theme.accent } else { gpui::transparent_black() })
-        .bg(if selected { theme.accent_soft } else { gpui::transparent_black() })
+        .border_color(if selected {
+            theme.accent
+        } else {
+            gpui::transparent_black()
+        })
+        .bg(if selected {
+            theme.accent_soft
+        } else {
+            gpui::transparent_black()
+        })
         .hover(move |s| s.bg(hover))
 }
 
@@ -407,8 +495,19 @@ fn empty_state(theme: &Theme, ic: Icon, title: &str, text: &str) -> impl IntoEle
                 .justify_center()
                 .child(icon(ic, px(22.), theme.accent)),
         )
-        .child(div().text_base().font_weight(FontWeight::SEMIBOLD).child(title.to_string()))
-        .child(div().text_sm().text_center().text_color(theme.text_muted).child(text.to_string()))
+        .child(
+            div()
+                .text_base()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title.to_string()),
+        )
+        .child(
+            div()
+                .text_sm()
+                .text_center()
+                .text_color(theme.text_muted)
+                .child(text.to_string()),
+        )
 }
 
 fn loading_or_idle<T>(theme: &Theme, t: &Strings, computed: &Computed<T>, text: &str) -> impl IntoElement {
@@ -462,7 +561,13 @@ fn step_detail(step: &Step, theme: &Theme) -> impl IntoElement {
                 .items_center()
                 .gap_1p5()
                 .child(icon(Icon::ChevronRight, px(14.), theme.accent))
-                .child(div().text_sm().font_family("Menlo").text_color(theme.accent).child(step.effect())),
+                .child(
+                    div()
+                        .text_sm()
+                        .font_family("Menlo")
+                        .text_color(theme.accent)
+                        .child(step.effect()),
+                ),
         )
 }
 

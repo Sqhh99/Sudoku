@@ -48,13 +48,22 @@ pub struct Unit {
 
 impl Unit {
     pub const fn row(index: u8) -> Self {
-        Self { kind: UnitKind::Row, index }
+        Self {
+            kind: UnitKind::Row,
+            index,
+        }
     }
     pub const fn col(index: u8) -> Self {
-        Self { kind: UnitKind::Col, index }
+        Self {
+            kind: UnitKind::Col,
+            index,
+        }
     }
     pub const fn boxed(index: u8) -> Self {
-        Self { kind: UnitKind::Box, index }
+        Self {
+            kind: UnitKind::Box,
+            index,
+        }
     }
 
     /// Dense id `0..27`: rows 0..9, columns 9..18, boxes 18..27.
@@ -136,7 +145,11 @@ impl fmt::Debug for Unit {
 
 /// The three units containing a cell: row, column, box.
 pub const fn units_of(cell: Cell) -> [Unit; 3] {
-    [Unit::row(row_of(cell)), Unit::col(col_of(cell)), Unit::boxed(box_of(cell))]
+    [
+        Unit::row(row_of(cell)),
+        Unit::col(col_of(cell)),
+        Unit::boxed(box_of(cell)),
+    ]
 }
 
 const fn build_unit_cells() -> [CellSet; 27] {
@@ -185,7 +198,9 @@ pub fn sees(a: Cell, b: Cell) -> bool {
 
 /// Units (other than none) that contain every cell of `cells`.
 pub fn common_units(cells: CellSet) -> Vec<Unit> {
-    Unit::all().filter(|u| !cells.is_empty() && cells.is_subset_of(u.cells())).collect()
+    Unit::all()
+        .filter(|u| !cells.is_empty() && cells.is_subset_of(u.cells()))
+        .collect()
 }
 
 #[cfg(test)]

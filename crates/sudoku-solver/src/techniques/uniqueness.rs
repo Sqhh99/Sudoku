@@ -67,8 +67,12 @@ fn ur_step(grid: &Grid, technique: Technique, rect: &Rectangle, extra: &str) -> 
 pub fn unique_rectangle(grid: &Grid, wanted: Technique, out: &mut Collector) -> ControlFlow<()> {
     for rect in rectangles(grid) {
         let ab = DigitSet::from_iter([rect.a, rect.b]);
-        let extra_cells: Vec<u8> =
-            rect.cells.iter().copied().filter(|&c| grid.candidates(c) != ab).collect();
+        let extra_cells: Vec<u8> = rect
+            .cells
+            .iter()
+            .copied()
+            .filter(|&c| grid.candidates(c) != ab)
+            .collect();
         match (wanted, extra_cells.len()) {
             (Technique::UniqueRectangle1, 1) => {
                 let target = extra_cells[0];
@@ -85,10 +89,12 @@ pub fn unique_rectangle(grid: &Grid, wanted: Technique, out: &mut Collector) -> 
                     continue;
                 }
                 let set: CellSet = extra_cells.iter().copied().collect();
-                let is_side = extra_cells.len() == 2
-                    && common_units(set).iter().any(|u| u.is_line());
-                let technique =
-                    if is_side { Technique::UniqueRectangle2 } else { Technique::UniqueRectangle5 };
+                let is_side = extra_cells.len() == 2 && common_units(set).iter().any(|u| u.is_line());
+                let technique = if is_side {
+                    Technique::UniqueRectangle2
+                } else {
+                    Technique::UniqueRectangle5
+                };
                 if technique != wanted {
                     continue;
                 }
@@ -113,12 +119,7 @@ pub fn unique_rectangle(grid: &Grid, wanted: Technique, out: &mut Collector) -> 
                         if grid.positions_in(strong, unit) != set {
                             continue;
                         }
-                        let mut step = ur_step(
-                            grid,
-                            wanted,
-                            &rect,
-                            &format!(" ({strong} {unit})"),
-                        );
+                        let mut step = ur_step(grid, wanted, &rect, &format!(" ({strong} {unit})"));
                         for &e in &extra_cells {
                             step.eliminate(e, weak);
                         }
@@ -144,7 +145,9 @@ pub fn unique_rectangle(grid: &Grid, wanted: Technique, out: &mut Collector) -> 
 fn ur_type3(grid: &Grid, rect: &Rectangle, roofs: &[u8], out: &mut Collector) -> ControlFlow<()> {
     let ab = DigitSet::from_iter([rect.a, rect.b]);
     let roof_set: CellSet = roofs.iter().copied().collect();
-    let extras = roofs.iter().fold(DigitSet::EMPTY, |acc, &c| acc | grid.candidates(c).difference(ab));
+    let extras = roofs
+        .iter()
+        .fold(DigitSet::EMPTY, |acc, &c| acc | grid.candidates(c).difference(ab));
     for unit in common_units(roof_set) {
         let others: Vec<u8> = (unit.cells() & (grid.empty_cells() - roof_set)).iter().collect();
         for size in 1..=3usize {
@@ -203,8 +206,7 @@ fn ur_type6(grid: &Grid, rect: &Rectangle, extras: &[u8], out: &mut Collector) -
     let rows = [Unit::row(row_of(rect.cells[0])), Unit::row(row_of(rect.cells[3]))];
     let cols = [Unit::col(col_of(rect.cells[0])), Unit::col(col_of(rect.cells[3]))];
     for digit in [rect.a, rect.b] {
-        let confined =
-            |units: &[Unit; 2]| units.iter().all(|&u| grid.positions_in(digit, u).is_subset_of(corners));
+        let confined = |units: &[Unit; 2]| units.iter().all(|&u| grid.positions_in(digit, u).is_subset_of(corners));
         let lines = if confined(&rows) {
             rows
         } else if confined(&cols) {
@@ -249,7 +251,9 @@ pub fn avoidable_rectangle(grid: &Grid, wanted: Technique, out: &mut Collector) 
                             _ => None,
                         }
                     };
-                    let (Some(x), Some(y)) = (pair(0, 3), pair(1, 2)) else { continue };
+                    let (Some(x), Some(y)) = (pair(0, 3), pair(1, 2)) else {
+                        continue;
+                    };
                     if x == 0 || y == 0 || x == y {
                         continue;
                     }
@@ -274,9 +278,10 @@ pub fn avoidable_rectangle(grid: &Grid, wanted: Technique, out: &mut Collector) 
                             .iter()
                             .map(|&i| grid.candidates(cells[i]).difference(DigitSet::single(needed(i))))
                             .collect();
-                        let ok = open.iter().all(|&i| {
-                            grid.candidates(cells[i]).len() == 2 && grid.has_candidate(cells[i], needed(i))
-                        }) && rest[0] == rest[1];
+                        let ok = open
+                            .iter()
+                            .all(|&i| grid.candidates(cells[i]).len() == 2 && grid.has_candidate(cells[i], needed(i)))
+                            && rest[0] == rest[1];
                         if !ok {
                             continue;
                         }
@@ -353,7 +358,9 @@ pub fn bug_plus_one(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
             _ => return ControlFlow::Continue(()),
         }
     }
-    let Some(cell) = odd else { return ControlFlow::Continue(()) };
+    let Some(cell) = odd else {
+        return ControlFlow::Continue(());
+    };
     // The extra digit is the one whose removal leaves a true BUG: every
     // remaining candidate then appears exactly twice in each of its units.
     let is_bug_without = |extra: u8| {
@@ -368,12 +375,12 @@ pub fn bug_plus_one(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
         })
     };
     let digit = grid.candidates(cell).iter().find(|&d| is_bug_without(d));
-    let Some(digit) = digit else { return ControlFlow::Continue(()) };
-    let mut step = Step::new(Technique::BugPlusOne).place(cell, digit).with_description(format!(
-        "{}={}",
-        cell_name(cell),
-        digit
-    ));
+    let Some(digit) = digit else {
+        return ControlFlow::Continue(());
+    };
+    let mut step = Step::new(Technique::BugPlusOne)
+        .place(cell, digit)
+        .with_description(format!("{}={}", cell_name(cell), digit));
     step.highlight(cell, digit, Role::Primary);
     out.add(step)
 }

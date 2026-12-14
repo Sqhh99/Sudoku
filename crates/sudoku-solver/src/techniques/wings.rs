@@ -6,7 +6,9 @@ use std::ops::ControlFlow;
 use sudoku_core::{Candidate, CellSet, Grid, Unit, cell_name, peers, sees};
 
 fn cells_with_count(grid: &Grid, n: u32) -> Vec<u8> {
-    (0..81u8).filter(|&c| grid.value(c) == 0 && grid.candidates(c).len() == n).collect()
+    (0..81u8)
+        .filter(|&c| grid.value(c) == 0 && grid.candidates(c).len() == n)
+        .collect()
 }
 
 /// Pivot `{x,y}` with pincers `{x,z}` and `{y,z}`: one pincer must be `z`.
@@ -116,7 +118,10 @@ pub fn w_wing(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
                 continue;
             }
             for link_digit in pair.iter() {
-                let elim_digit = pair.difference(sudoku_core::DigitSet::single(link_digit)).first().unwrap_or_default();
+                let elim_digit = pair
+                    .difference(sudoku_core::DigitSet::single(link_digit))
+                    .first()
+                    .unwrap_or_default();
                 let targets = CellSet::from_iter([c1, c2]).common_peers() & grid.positions(elim_digit);
                 if targets.is_empty() {
                     continue;
@@ -152,9 +157,21 @@ pub fn w_wing(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
                     step.highlight(e2, link_digit, Role::Secondary);
                     let cand = |c| Candidate::new(c, link_digit);
                     step.links = vec![
-                        Link { from: cand(c1), to: cand(e1), strong: false },
-                        Link { from: cand(e1), to: cand(e2), strong: true },
-                        Link { from: cand(e2), to: cand(c2), strong: false },
+                        Link {
+                            from: cand(c1),
+                            to: cand(e1),
+                            strong: false,
+                        },
+                        Link {
+                            from: cand(e1),
+                            to: cand(e2),
+                            strong: true,
+                        },
+                        Link {
+                            from: cand(e2),
+                            to: cand(c2),
+                            strong: false,
+                        },
                     ];
                     for t in targets.iter() {
                         step.eliminate(t, elim_digit);

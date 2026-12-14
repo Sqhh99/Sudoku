@@ -13,4 +13,6 @@ pub mod units;
 pub use brute_force::Solutions;
 pub use grid::{Candidate, Grid, ParseError};
 pub use sets::{CellSet, DigitSet};
-pub use units::{Cell, Unit, UnitKind, box_of, cell_at, cell_name, col_of, common_units, peers, row_of, sees, units_of};
+pub use units::{
+    Cell, Unit, UnitKind, box_of, cell_at, cell_name, col_of, common_units, peers, row_of, sees, units_of,
+};

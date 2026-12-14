@@ -14,8 +14,8 @@
 //! `minimal`, `click:<cell>`, `rclick:<cell>`, `popdigit:<d>`,
 //! `puzzle:<81 chars>`.
 
-use crate::ui::app::{Overlay, Panel, SudokuApp};
 use crate::i18n::Language;
+use crate::ui::app::{Overlay, Panel, SudokuApp};
 use gpui::{App, AppContext as _, AsyncApp, Context, Window, WindowHandle};
 use std::time::Duration;
 
@@ -102,7 +102,10 @@ impl SudokuApp {
             "paint" => self.pick_color(num(), cx),
             "paintnote" => {
                 // `paintnote:<cell>.<digit>`
-                if let Some((c, d)) = arg.split_once('.').and_then(|(c, d)| Some((c.parse().ok()?, d.parse().ok()?))) {
+                if let Some((c, d)) = arg
+                    .split_once('.')
+                    .and_then(|(c, d)| Some((c.parse().ok()?, d.parse().ok()?)))
+                {
                     self.paint_candidate(c, d, cx);
                 }
             }
@@ -110,7 +113,13 @@ impl SudokuApp {
             "minimal" => self.toggle_minimal_mode(cx),
             // `click:<cell>` and `rclick:<cell>` simulate minimalist-mode clicks.
             "click" => {
-                self.press_cell(&crate::ui::board::CellPress { cell: num(), extend: false }, cx);
+                self.press_cell(
+                    &crate::ui::board::CellPress {
+                        cell: num(),
+                        extend: false,
+                    },
+                    cx,
+                );
                 self.release_cell(num(), cx);
             }
             "rclick" => self.secondary_press_cell(num(), cx),
@@ -119,7 +128,10 @@ impl SudokuApp {
             "solvenext" => self.solve_to_next_technique(cx),
             "resize" => {
                 // `resize:1600x1000`
-                if let Some((w, h)) = arg.split_once('x').and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?))) {
+                if let Some((w, h)) = arg
+                    .split_once('x')
+                    .and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?)))
+                {
                     window.resize(gpui::size(gpui::px(w), gpui::px(h)));
                 }
             }

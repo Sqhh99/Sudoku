@@ -336,7 +336,9 @@ fn technique_summary(t: Technique) -> &'static str {
         UniqueRectangle1 | UniqueRectangle2 | UniqueRectangle4 | UniqueRectangle5 | UniqueRectangle6
         | HiddenRectangle => "四个格子不能形成会导致两个解的致命模式。",
         UniqueRectangle3 => "矩形中两个格子的额外候选数合成一个虚拟格，与同一单元的其他格子组成显性数组。",
-        AvoidableRectangle1 | AvoidableRectangle2 => "已解出（非已知数）的格子不能构成致命模式，否则它们的数字可以互换。",
+        AvoidableRectangle1 | AvoidableRectangle2 => {
+            "已解出（非已知数）的格子不能构成致命模式，否则它们的数字可以互换。"
+        }
         SueDeCoq => "宫与行（列）交叉处的格子与行内、宫内的格子分享数字，从而在两个单元中锁定这些数字。",
         SimpleColors => "将某数字的共轭对染成两色；自相矛盾的颜色，或同时看到两种颜色的格子可被清除。",
         MultiColors => "两个染色簇通过弱链相互作用，从而排除候选数。",

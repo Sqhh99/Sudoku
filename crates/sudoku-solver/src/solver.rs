@@ -13,7 +13,9 @@ pub struct SolverConfig {
 
 impl Default for SolverConfig {
     fn default() -> Self {
-        Self { techniques: Technique::ALL.to_vec() }
+        Self {
+            techniques: Technique::ALL.to_vec(),
+        }
     }
 }
 
@@ -22,7 +24,11 @@ impl SolverConfig {
     /// else: used when a puzzle must be solvable by simpler means.
     pub fn up_to(difficulty: Difficulty) -> Self {
         Self {
-            techniques: Technique::ALL.iter().copied().filter(|t| t.difficulty() <= difficulty).collect(),
+            techniques: Technique::ALL
+                .iter()
+                .copied()
+                .filter(|t| t.difficulty() <= difficulty)
+                .collect(),
         }
     }
 
@@ -61,7 +67,9 @@ impl SolveResult {
 
     /// The step that defines the rating: the hardest technique used.
     pub fn hardest(&self) -> Option<&Step> {
-        self.steps.iter().max_by_key(|s| (s.technique.difficulty(), s.technique.score()))
+        self.steps
+            .iter()
+            .max_by_key(|s| (s.technique.difficulty(), s.technique.score()))
     }
 }
 
@@ -139,7 +147,13 @@ impl Solver {
         if !solved {
             level = Difficulty::Extreme;
         }
-        Some(SolveResult { steps, score, difficulty: level, solved, grid: g })
+        Some(SolveResult {
+            steps,
+            score,
+            difficulty: level,
+            solved,
+            grid: g,
+        })
     }
 }
 

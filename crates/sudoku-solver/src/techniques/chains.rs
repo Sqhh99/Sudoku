@@ -104,20 +104,18 @@ impl Chain {
         self.nodes
             .windows(2)
             .enumerate()
-            .map(|(i, w)| Link { from: w[0], to: w[1], strong: i % 2 == 0 })
+            .map(|(i, w)| Link {
+                from: w[0],
+                to: w[1],
+                strong: i % 2 == 0,
+            })
             .collect()
     }
 }
 
 /// Breadth-first search for chains starting at `start` (assumed false).
 /// Calls `found` for every reachable "true" endpoint.
-fn search(
-    grid: &Grid,
-    graph: &Graph,
-    kind: ChainKind,
-    start: Candidate,
-    found: &mut dyn FnMut(Chain),
-) {
+fn search(grid: &Grid, graph: &Graph, kind: ChainKind, start: Candidate, found: &mut dyn FnMut(Chain)) {
     // State index: candidate * 2 + (1 if the candidate is "on").
     let mut parent = vec![u16::MAX; 729 * 2];
     let mut depth = vec![0u8; 729 * 2];
@@ -130,7 +128,11 @@ fn search(
         if depth[state] as usize >= MAX_CHAIN_LINKS {
             continue;
         }
-        let neighbours = if on { &graph.weak[node.index()] } else { &graph.strong[node.index()] };
+        let neighbours = if on {
+            &graph.weak[node.index()]
+        } else {
+            &graph.strong[node.index()]
+        };
         for &next in neighbours {
             let next_c = Candidate::from_index(next as usize);
             if !link_allowed(kind, grid, node, next_c, !on) {
@@ -217,11 +219,19 @@ fn chain_step(grid: &Grid, technique: Technique, chain: &Chain, is_loop: bool) -
     }
     let mut step = Step::new(technique).with_description(notation);
     for (i, n) in chain.nodes.iter().enumerate() {
-        step.highlight(n.cell, n.digit, if i % 2 == 1 { Role::Primary } else { Role::Secondary });
+        step.highlight(
+            n.cell,
+            n.digit,
+            if i % 2 == 1 { Role::Primary } else { Role::Secondary },
+        );
     }
     step.links = chain.links();
     if is_loop {
-        step.links.push(Link { from: last, to: first, strong: false });
+        step.links.push(Link {
+            from: last,
+            to: first,
+            strong: false,
+        });
     }
     let chain_set: Vec<Candidate> = chain.nodes.clone();
     for e in elims {
@@ -296,7 +306,11 @@ pub fn remote_pair(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
     pairs.sort_by_key(|p| p.bits());
     pairs.dedup();
     for pair in pairs {
-        let cells: Vec<u8> = bivalues.iter().copied().filter(|&c| grid.candidates(c) == pair).collect();
+        let cells: Vec<u8> = bivalues
+            .iter()
+            .copied()
+            .filter(|&c| grid.candidates(c) == pair)
+            .collect();
         if cells.len() < 4 {
             continue;
         }

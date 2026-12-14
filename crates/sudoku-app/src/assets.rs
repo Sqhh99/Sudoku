@@ -81,6 +81,10 @@ impl AssetSource for Assets {
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        Ok(ICON_PATHS.iter().filter(|p| p.starts_with(path)).map(|p| (*p).into()).collect())
+        Ok(ICON_PATHS
+            .iter()
+            .filter(|p| p.starts_with(path))
+            .map(|p| (*p).into())
+            .collect())
     }
 }

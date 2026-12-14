@@ -32,7 +32,10 @@ pub struct Clock {
 impl Clock {
     /// A stopped clock showing `elapsed`.
     pub fn with_elapsed(elapsed: Duration) -> Self {
-        Self { accumulated: elapsed, running_since: None }
+        Self {
+            accumulated: elapsed,
+            running_since: None,
+        }
     }
 
     pub fn start(&mut self) {
@@ -58,7 +61,11 @@ impl Clock {
     pub fn format(&self) -> String {
         let secs = self.elapsed().as_secs();
         let (h, m, s) = (secs / 3600, (secs / 60) % 60, secs % 60);
-        if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m:02}:{s:02}") }
+        if h > 0 {
+            format!("{h}:{m:02}:{s:02}")
+        } else {
+            format!("{m:02}:{s:02}")
+        }
     }
 }
 
@@ -79,7 +86,10 @@ pub struct Colors {
 
 impl Default for Colors {
     fn default() -> Self {
-        Self { cells: [0; 81], candidates: [[0; 9]; 81] }
+        Self {
+            cells: [0; 81],
+            candidates: [[0; 9]; 81],
+        }
     }
 }
 
@@ -187,7 +197,11 @@ impl Game {
     }
 
     fn snapshot(&self) -> Snapshot {
-        Snapshot { grid: self.grid.clone(), notes: self.notes, colors: self.colors.clone() }
+        Snapshot {
+            grid: self.grid.clone(),
+            notes: self.notes,
+            colors: self.colors.clone(),
+        }
     }
 
     fn restore(&mut self, s: Snapshot) -> Snapshot {
@@ -325,7 +339,11 @@ impl Game {
     pub fn fill_notes(&mut self) -> bool {
         self.edit(|g, n| {
             for c in 0..81u8 {
-                n[c as usize] = if g.value(c) == 0 { g.candidates(c) } else { DigitSet::EMPTY };
+                n[c as usize] = if g.value(c) == 0 {
+                    g.candidates(c)
+                } else {
+                    DigitSet::EMPTY
+                };
             }
         })
     }
@@ -428,7 +446,13 @@ impl Game {
         out.push_str(&format!("notes={}\n", list(&|c| digits(self.notes[c as usize]))));
         if !self.colors.is_empty() {
             let colors: String = self.colors.cells.iter().map(|&k| char::from(b'0' + k)).collect();
-            let cand: String = self.colors.candidates.iter().flatten().map(|&k| char::from(b'0' + k)).collect();
+            let cand: String = self
+                .colors
+                .candidates
+                .iter()
+                .flatten()
+                .map(|&k| char::from(b'0' + k))
+                .collect();
             out.push_str(&format!("cell_colors={colors}\ncandidate_colors={cand}\n"));
         }
         out.push_str(&format!("elapsed={}\n", self.clock.elapsed().as_secs()));
@@ -445,12 +469,19 @@ impl Game {
     /// Restores a game written by [`Game::to_save`].
     pub fn from_save(text: &str) -> Option<Game> {
         let field = |key: &str| {
-            text.lines().find_map(|l| l.strip_prefix(key).and_then(|r| r.strip_prefix('=')))
+            text.lines()
+                .find_map(|l| l.strip_prefix(key).and_then(|r| r.strip_prefix('=')))
         };
         let parse_sets = |value: Option<&str>| -> Option<Vec<DigitSet>> {
             let sets: Vec<DigitSet> = value?
                 .split(',')
-                .map(|s| s.chars().filter_map(|ch| ch.to_digit(10)).map(|d| d as u8).filter(|d| (1..=9).contains(d)).collect())
+                .map(|s| {
+                    s.chars()
+                        .filter_map(|ch| ch.to_digit(10))
+                        .map(|d| d as u8)
+                        .filter(|d| (1..=9).contains(d))
+                        .collect()
+                })
                 .collect();
             (sets.len() == 81).then_some(sets)
         };
@@ -478,7 +509,9 @@ impl Game {
             game.notes.copy_from_slice(&notes);
         }
         let palette = |text: &str| -> Vec<u8> {
-            text.chars().map(|ch| ch.to_digit(10).map_or(0, |d| d as u8).min(PALETTE_SIZE)).collect()
+            text.chars()
+                .map(|ch| ch.to_digit(10).map_or(0, |d| d as u8).min(PALETTE_SIZE))
+                .collect()
         };
         if let Some(cells) = field("cell_colors").map(palette).filter(|v| v.len() == 81) {
             game.colors.cells.copy_from_slice(&cells);
@@ -510,14 +543,20 @@ impl Game {
 }
 
 fn now_secs() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// A fresh game id: the creation time in microseconds, bumped if two games
 /// are created within the same microsecond.
 fn new_id() -> u64 {
     static LAST: AtomicU64 = AtomicU64::new(0);
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_micros() as u64).unwrap_or(0);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_micros() as u64)
+        .unwrap_or(0);
     let mut last = LAST.load(Ordering::Relaxed);
     loop {
         let id = now.max(last + 1);
@@ -541,8 +580,7 @@ fn clear_notes_for_placement(notes: &mut Notes, cell: Cell, digit: u8) {
 mod tests {
     use super::*;
 
-    const PUZZLE: &str =
-        "53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79";
+    const PUZZLE: &str = "53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79";
 
     fn game() -> Game {
         Game::new(Grid::parse(PUZZLE).unwrap())

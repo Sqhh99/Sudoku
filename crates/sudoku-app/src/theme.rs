@@ -205,7 +205,10 @@ impl Theme {
     pub fn difficulty_text(&self, difficulty: Difficulty) -> Hsla {
         let color = self.difficulty(difficulty);
         match self.appearance {
-            Appearance::Light => Hsla { l: color.l * 0.72, ..color },
+            Appearance::Light => Hsla {
+                l: color.l * 0.72,
+                ..color
+            },
             Appearance::Dark => color,
         }
     }

@@ -2,6 +2,7 @@
 
 use crate::actions::SHORTCUT_KEYS;
 use crate::assets::Icon;
+use crate::game::Game;
 use crate::game::Validity;
 use crate::i18n::{Language, Strings, fill, tr};
 use crate::theme::{Appearance, Theme};
@@ -11,7 +12,6 @@ use crate::ui::components::{
     segmented,
 };
 use crate::ui::motion;
-use crate::game::Game;
 use gpui::{
     Animation, AnimationExt, AnyElement, Bounds, Context, Corners, FontWeight, IntoElement, MouseButton, ParentElement,
     Styled, Window, canvas, div, ease_out_quint, point, prelude::*, px, relative, size,
@@ -50,10 +50,17 @@ impl SudokuApp {
                 .justify_center()
                 .occlude()
                 .on_mouse_down(MouseButton::Left, close)
-                .child(motion::enter(dialog, ("dialog-enter", overlay as u32), 16., motion::NORMAL))
-                .with_animation(("overlay-fade", overlay as u32), Animation::new(motion::FAST), |d, t| {
-                    d.bg(gpui::black().opacity(0.35 * t))
-                })
+                .child(motion::enter(
+                    dialog,
+                    ("dialog-enter", overlay as u32),
+                    16.,
+                    motion::NORMAL,
+                ))
+                .with_animation(
+                    ("overlay-fade", overlay as u32),
+                    Animation::new(motion::FAST),
+                    |d, t| d.bg(gpui::black().opacity(0.35 * t)),
+                )
                 .into_any_element(),
         )
     }
@@ -103,17 +110,11 @@ impl SudokuApp {
             };
             // Deeper pages come in from the right, the main page from the left.
             let from = if page == MenuPage::Main { -14. } else { 14. };
-            card.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(content)
-                    .with_animation(
-                        ("menu-page", page as u32),
-                        Animation::new(motion::FAST).with_easing(motion::ease_out),
-                        move |d, t| d.opacity(t).relative().left(px(from * (1. - t))),
-                    ),
-            )
+            card.child(div().flex().flex_col().child(content).with_animation(
+                ("menu-page", page as u32),
+                Animation::new(motion::FAST).with_easing(motion::ease_out),
+                move |d, t| d.opacity(t).relative().left(px(from * (1. - t))),
+            ))
         };
 
         let backdrop = theme.background;
@@ -136,14 +137,19 @@ impl SudokuApp {
                     .child(motion::enter(card, "game-menu-enter", 16., motion::NORMAL)),
             )
             .children(side_panel_width.map(|w| div().w(px(w)).flex_none()))
-            .with_animation("game-menu-fade", Animation::new(motion::FAST), move |d, t| d.bg(backdrop.opacity(0.55 * t)))
+            .with_animation("game-menu-fade", Animation::new(motion::FAST), move |d, t| {
+                d.bg(backdrop.opacity(0.55 * t))
+            })
             .into_any_element()
     }
 
     /// Status of the current game, continue, and the two entries.
     fn render_menu_main(&self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> impl IntoElement {
         let playable = self.game.validity() == Validity::Unique && !self.game.is_complete();
-        let mut col = div().flex().flex_col().child(self.render_menu_header(playable, theme, t));
+        let mut col = div()
+            .flex()
+            .flex_col()
+            .child(self.render_menu_header(playable, theme, t));
         if playable {
             col = col.child(
                 div()
@@ -172,8 +178,14 @@ impl SudokuApp {
                 .flex_col()
                 .mt_3()
                 .child(
-                    menu_row("menu-new", theme, icon(Icon::Sparkles, px(15.), theme.accent), t.new_or_import, "")
-                        .on_click(cx.listener(|this, _, _, cx| this.set_menu_page(MenuPage::NewGame, cx))),
+                    menu_row(
+                        "menu-new",
+                        theme,
+                        icon(Icon::Sparkles, px(15.), theme.accent),
+                        t.new_or_import,
+                        "",
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.set_menu_page(MenuPage::NewGame, cx))),
                 )
                 .child(
                     menu_row(
@@ -212,19 +224,37 @@ impl SudokuApp {
             .child(self.render_menu_subheader(t.new_game, t, cx));
         for d in Difficulty::ALL {
             list = list.child(
-                menu_row(("level", d as u32), theme, difficulty_meter(d, theme), (t.difficulty_name)(d), (t.difficulty_blurb)(d))
-                    .on_click(cx.listener(move |this, _, _, cx| this.request_game(d, cx))),
+                menu_row(
+                    ("level", d as u32),
+                    theme,
+                    difficulty_meter(d, theme),
+                    (t.difficulty_name)(d),
+                    (t.difficulty_blurb)(d),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.request_game(d, cx))),
             );
         }
         list.child(div().h(px(1.)).my_2().bg(theme.border))
             .child(section_label(t.import_section, theme))
             .child(
-                menu_row("new-paste", theme, icon(Icon::ClipboardPaste, px(15.), theme.text_muted), t.paste_puzzle, "")
-                    .on_click(cx.listener(|this, _, _, cx| this.paste_puzzle(cx))),
+                menu_row(
+                    "new-paste",
+                    theme,
+                    icon(Icon::ClipboardPaste, px(15.), theme.text_muted),
+                    t.paste_puzzle,
+                    "",
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.paste_puzzle(cx))),
             )
             .child(
-                menu_row("new-own", theme, icon(Icon::SquarePen, px(15.), theme.text_muted), t.enter_your_own, "")
-                    .on_click(cx.listener(|this, _, _, cx| this.start_editor(cx))),
+                menu_row(
+                    "new-own",
+                    theme,
+                    icon(Icon::SquarePen, px(15.), theme.text_muted),
+                    t.enter_your_own,
+                    "",
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.start_editor(cx))),
             )
     }
 
@@ -268,40 +298,40 @@ impl SudokuApp {
                     .child(if playable { t.paused } else { t.app_name }),
             )
             .when(playable, |d| {
-                d.child(div().text_base().font_family("Menlo").text_color(theme.text_muted).child(self.game.clock.format()))
+                d.child(
+                    div()
+                        .text_base()
+                        .font_family("Menlo")
+                        .text_color(theme.text_muted)
+                        .child(self.game.clock.format()),
+                )
             });
         if !playable {
             return div().px_2().pt_1().child(title);
         }
         let progress = self.game.progress();
-        let level = self.game.difficulty.map(|d| difficulty_label(d, (t.difficulty_name)(d), theme));
-        div()
-            .px_2()
-            .pt_1()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(title)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .text_sm()
-                    .text_color(theme.text_muted)
-                    .children(level)
-                    .child(
-                        div().flex_1().h(px(3.)).rounded_full().bg(theme.border).child(
-                            // Fills up as the menu opens.
-                            div().h_full().rounded_full().bg(theme.accent).with_animation(
-                                "menu-progress",
-                                Animation::new(Duration::from_millis(700)).with_easing(ease_out_quint()),
-                                move |d, t| d.w(relative(progress * t)),
-                            ),
-                        ),
-                    )
-                    .child(format!("{}%", (progress * 100.0).round())),
-            )
+        let level = self
+            .game
+            .difficulty
+            .map(|d| difficulty_label(d, (t.difficulty_name)(d), theme));
+        div().px_2().pt_1().flex().flex_col().gap_2().child(title).child(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .text_sm()
+                .text_color(theme.text_muted)
+                .children(level)
+                .child(div().flex_1().h(px(3.)).rounded_full().bg(theme.border).child(
+                    // Fills up as the menu opens.
+                    div().h_full().rounded_full().bg(theme.accent).with_animation(
+                        "menu-progress",
+                        Animation::new(Duration::from_millis(700)).with_easing(ease_out_quint()),
+                        move |d, t| d.w(relative(progress * t)),
+                    ),
+                ))
+                .child(format!("{}%", (progress * 100.0).round())),
+        )
     }
 
     fn render_solved(&mut self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> impl IntoElement {
@@ -409,7 +439,12 @@ fn metric(theme: &Theme, label: &str, value: &str) -> impl IntoElement {
         .flex()
         .flex_col()
         .items_center()
-        .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(value.to_string()))
+        .child(
+            div()
+                .text_lg()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(value.to_string()),
+        )
         .child(div().text_xs().text_color(theme.text_muted).child(label.to_string()))
 }
 
@@ -417,21 +452,35 @@ impl SudokuApp {
     fn render_settings(&mut self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> impl IntoElement {
         let page = self.settings_page;
         let page_button = |id: &'static str, p: SettingsPage, label: &'static str, cx: &mut Context<Self>| {
-            Button::new(id).label(label).active(page == p).grow(true).on_click(cx.listener(move |this, _, _, cx| {
-                this.settings_page = p;
-                cx.notify();
-            }))
+            Button::new(id)
+                .label(label)
+                .active(page == p)
+                .grow(true)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.settings_page = p;
+                    cx.notify();
+                }))
         };
         let header = div()
             .flex()
             .items_center()
             .gap_2()
             .child(icon(Icon::Settings, px(18.), theme.accent))
-            .child(div().flex_1().text_lg().font_weight(FontWeight::SEMIBOLD).child(t.settings_title))
-            .child(Button::new("close-settings").icon(Icon::X).on_click(cx.listener(|this, _, _, cx| {
-                this.overlay = None;
-                cx.notify();
-            })));
+            .child(
+                div()
+                    .flex_1()
+                    .text_lg()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t.settings_title),
+            )
+            .child(
+                Button::new("close-settings")
+                    .icon(Icon::X)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.overlay = None;
+                        cx.notify();
+                    })),
+            );
         let pages = segmented(theme)
             .child(page_button("page-general", SettingsPage::General, t.tab_general, cx))
             .child(page_button("page-keys", SettingsPage::Keyboard, t.tab_keyboard, cx));
@@ -441,24 +490,34 @@ impl SudokuApp {
         };
         div().flex().flex_col().gap_4().child(header).child(pages).child(
             // The shortcut list is long; keep the dialog inside the window.
-            div().id("settings-body").max_h(px(560.)).overflow_y_scroll().child(motion::fade_in(
-                div().child(body),
-                ("settings-page", page as u32),
-                motion::FAST,
-            )),
+            div()
+                .id("settings-body")
+                .max_h(px(560.))
+                .overflow_y_scroll()
+                .child(motion::fade_in(
+                    div().child(body),
+                    ("settings-page", page as u32),
+                    motion::FAST,
+                )),
         )
     }
 
-    fn render_general_settings(&mut self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_general_settings(
+        &mut self,
+        theme: &Theme,
+        t: &'static Strings,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let appearance = self.settings.appearance;
-        let appearance_button = |id: &'static str, value: Option<Appearance>, ic: Icon, label: &'static str, cx: &mut Context<Self>| {
-            Button::new(id)
-                .icon(ic)
-                .label(label)
-                .active(appearance == value)
-                .grow(true)
-                .on_click(cx.listener(move |this, _, window, cx| this.set_appearance(value, window, cx)))
-        };
+        let appearance_button =
+            |id: &'static str, value: Option<Appearance>, ic: Icon, label: &'static str, cx: &mut Context<Self>| {
+                Button::new(id)
+                    .icon(ic)
+                    .label(label)
+                    .active(appearance == value)
+                    .grow(true)
+                    .on_click(cx.listener(move |this, _, window, cx| this.set_appearance(value, window, cx)))
+            };
         let mut languages = segmented(theme);
         for lang in Language::ALL {
             languages = languages.child(
@@ -495,9 +554,27 @@ impl SudokuApp {
             .child(caption(t.appearance, theme))
             .child(
                 segmented(theme)
-                    .child(appearance_button("app-system", None, Icon::Monitor, t.appearance_system, cx))
-                    .child(appearance_button("app-light", Some(Appearance::Light), Icon::Sun, t.appearance_light, cx))
-                    .child(appearance_button("app-dark", Some(Appearance::Dark), Icon::Moon, t.appearance_dark, cx)),
+                    .child(appearance_button(
+                        "app-system",
+                        None,
+                        Icon::Monitor,
+                        t.appearance_system,
+                        cx,
+                    ))
+                    .child(appearance_button(
+                        "app-light",
+                        Some(Appearance::Light),
+                        Icon::Sun,
+                        t.appearance_light,
+                        cx,
+                    ))
+                    .child(appearance_button(
+                        "app-dark",
+                        Some(Appearance::Dark),
+                        Icon::Moon,
+                        t.appearance_dark,
+                        cx,
+                    )),
             )
             .child(div().h(px(4.)))
             .child(caption(t.language, theme))
@@ -549,7 +626,13 @@ fn render_shortcuts(theme: &Theme, t: &Strings) -> impl IntoElement {
 
 /// Small grey heading inside the game menu.
 fn section_label(text: &str, theme: &Theme) -> impl IntoElement {
-    div().px_2().pb_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(theme.text_faint).child(text.to_string())
+    div()
+        .px_2()
+        .pb_1()
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme.text_faint)
+        .child(text.to_string())
 }
 
 /// One row of the game menu: a leading mark, a title, an optional detail
@@ -573,8 +656,24 @@ fn menu_row(
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
         .child(div().w(px(22.)).flex().justify_center().child(lead))
-        .child(div().flex_none().text_sm().font_weight(FontWeight::MEDIUM).text_color(theme.text).child(title.to_string()))
-        .child(div().flex_1().min_w_0().truncate().text_right().text_xs().text_color(theme.text_muted).child(detail.to_string()))
+        .child(
+            div()
+                .flex_none()
+                .text_sm()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.text)
+                .child(title.to_string()),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_right()
+                .text_xs()
+                .text_color(theme.text_muted)
+                .child(detail.to_string()),
+        )
         .child(icon(Icon::ChevronRight, px(14.), theme.text_faint))
 }
 
@@ -590,8 +689,11 @@ fn history_card(
 ) -> gpui::Stateful<gpui::Div> {
     let solved = game.is_complete();
     let progress = game.progress();
-    let (status, status_color) =
-        if solved { (t.status_solved, theme.success()) } else { (t.status_in_progress, theme.accent) };
+    let (status, status_color) = if solved {
+        (t.status_solved, theme.success())
+    } else {
+        (t.status_in_progress, theme.accent)
+    };
     let when = relative_day(game.last_played, today, t);
     let id = game.id;
     let hover = theme.surface_hover;
@@ -622,7 +724,10 @@ fn history_card(
                         .text_color(theme.text_muted)
                         .child(div().size(px(6.)).rounded_full().bg(status_color))
                         .child(div().flex_1().child(status))
-                        .children(game.difficulty.map(|d| difficulty_tag(d, (t.difficulty_name)(d), theme))),
+                        .children(
+                            game.difficulty
+                                .map(|d| difficulty_tag(d, (t.difficulty_name)(d), theme)),
+                        ),
                 )
                 .child(
                     div()
@@ -636,7 +741,13 @@ fn history_card(
                                 .font_weight(FontWeight::BOLD)
                                 .child(format!("{}%", (progress * 100.0).round())),
                         )
-                        .child(div().flex_none().text_xs().text_color(theme.text_muted).child(t.progress))
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child(t.progress),
+                        )
                         .child(
                             div()
                                 .flex_1()
@@ -660,11 +771,13 @@ fn history_card(
         );
     if solved {
         return row.child(
-            div().size(px(32.)).flex_none().flex().items_center().justify_center().child(icon(
-                Icon::CircleCheck,
-                px(18.),
-                status_color,
-            )),
+            div()
+                .size(px(32.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon(Icon::CircleCheck, px(18.), status_color)),
         );
     }
     row.cursor_pointer()
@@ -699,8 +812,14 @@ fn thumbnail(game: &Game, theme: &Theme) -> impl IntoElement {
             for i in 1..9 {
                 let color = if i % 3 == 0 { thick } else { thin };
                 let at = px(i as f32 * step);
-                window.paint_quad(gpui::fill(Bounds::new(point(origin.x + at, origin.y), size(px(1.), px(SIZE))), color));
-                window.paint_quad(gpui::fill(Bounds::new(point(origin.x, origin.y + at), size(px(SIZE), px(1.))), color));
+                window.paint_quad(gpui::fill(
+                    Bounds::new(point(origin.x + at, origin.y), size(px(1.), px(SIZE))),
+                    color,
+                ));
+                window.paint_quad(gpui::fill(
+                    Bounds::new(point(origin.x, origin.y + at), size(px(SIZE), px(1.))),
+                    color,
+                ));
             }
             let dot = step * 0.56;
             for (cell, &v) in values.iter().enumerate() {
@@ -713,7 +832,9 @@ fn thumbnail(game: &Game, theme: &Theme) -> impl IntoElement {
                     origin.y + px(r * step + (step - dot) / 2. + 0.5),
                 );
                 let color = if givens.contains(cell as u8) { given } else { entered };
-                window.paint_quad(gpui::fill(Bounds::new(at, size(px(dot), px(dot))), color).corner_radii(Corners::all(px(dot / 2.))));
+                window.paint_quad(
+                    gpui::fill(Bounds::new(at, size(px(dot), px(dot))), color).corner_radii(Corners::all(px(dot / 2.))),
+                );
             }
         },
     )
@@ -725,7 +846,8 @@ fn thumbnail(game: &Game, theme: &Theme) -> impl IntoElement {
 
 /// "Today", "Yesterday", "3 days ago" or a date.
 fn relative_day(timestamp: u64, today: chrono::NaiveDate, t: &Strings) -> String {
-    let Some(day) = chrono::DateTime::from_timestamp(timestamp as i64, 0).map(|d| d.with_timezone(&chrono::Local).date_naive())
+    let Some(day) =
+        chrono::DateTime::from_timestamp(timestamp as i64, 0).map(|d| d.with_timezone(&chrono::Local).date_naive())
     else {
         return String::new();
     };

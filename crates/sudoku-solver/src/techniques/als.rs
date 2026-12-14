@@ -55,7 +55,12 @@ fn collect_als(grid: &Grid) -> Vec<Als> {
             for d in digits.iter() {
                 positions[d as usize] = set & grid.positions(d);
             }
-            out.push(Als { cells: set, digits, positions, unit });
+            out.push(Als {
+                cells: set,
+                digits,
+                positions,
+                unit,
+            });
         }
     }
     out
@@ -135,12 +140,7 @@ pub fn als_xz(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
             if !step.is_productive() {
                 continue;
             }
-            step.description = format!(
-                "A={}, B={}, X={}",
-                a.describe(),
-                b.describe(),
-                digits_text(rcc)
-            );
+            step.description = format!("A={}, B={}, X={}", a.describe(), b.describe(), digits_text(rcc));
             highlight_als(&mut step, grid, a, Role::ColorA);
             highlight_als(&mut step, grid, b, Role::ColorB);
             out.add(step)?;

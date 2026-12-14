@@ -75,12 +75,7 @@ pub fn simple_colors(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
             // Color wrap: two cells of one colour see each other.
             for (i, set) in cluster.colors.iter().enumerate() {
                 if set.iter().any(|c| peers(c).intersects(*set)) {
-                    let mut step = colored_step(
-                        Technique::SimpleColors,
-                        digit,
-                        &[&cluster],
-                        format!("{digit} (wrap)"),
-                    );
+                    let mut step = colored_step(Technique::SimpleColors, digit, &[&cluster], format!("{digit} (wrap)"));
                     for c in cluster.colors[i].iter() {
                         step.eliminate(c, digit);
                     }
@@ -91,12 +86,7 @@ pub fn simple_colors(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
             let targets = seen_by(cluster.colors[0]) & seen_by(cluster.colors[1]) & grid.positions(digit);
             let targets = targets - cluster.all();
             if !targets.is_empty() {
-                let mut step = colored_step(
-                    Technique::SimpleColors,
-                    digit,
-                    &[&cluster],
-                    format!("{digit} (trap)"),
-                );
+                let mut step = colored_step(Technique::SimpleColors, digit, &[&cluster], format!("{digit} (trap)"));
                 for t in targets.iter() {
                     step.eliminate(t, digit);
                 }
@@ -120,12 +110,7 @@ pub fn multi_colors(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
                     // Type 2: colour a sees both colours of the other cluster,
                     // so colour a is false.
                     if seen_a.intersects(c2.colors[0]) && seen_a.intersects(c2.colors[1]) {
-                        let mut step = colored_step(
-                            Technique::MultiColors,
-                            digit,
-                            &[c1, c2],
-                            format!("{digit} (2)"),
-                        );
+                        let mut step = colored_step(Technique::MultiColors, digit, &[c1, c2], format!("{digit} (2)"));
                         for c in c1.colors[a].iter() {
                             step.eliminate(c, digit);
                         }
@@ -146,12 +131,7 @@ pub fn multi_colors(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
                         if targets.is_empty() {
                             continue;
                         }
-                        let mut step = colored_step(
-                            Technique::MultiColors,
-                            digit,
-                            &[c1, c2],
-                            format!("{digit} (1)"),
-                        );
+                        let mut step = colored_step(Technique::MultiColors, digit, &[c1, c2], format!("{digit} (1)"));
                         for t in targets.iter() {
                             step.eliminate(t, digit);
                         }

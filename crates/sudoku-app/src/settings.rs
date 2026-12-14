@@ -41,14 +41,18 @@ impl Settings {
     }
 
     pub fn load() -> Self {
-        let text = Self::path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+        let text = Self::path()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .unwrap_or_default();
         Self::parse(&text)
     }
 
     fn parse(text: &str) -> Self {
         let mut settings = Self::default();
         for line in text.lines() {
-            let Some((key, value)) = line.split_once('=') else { continue };
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
             match (key.trim(), value.trim()) {
                 ("language", v) => {
                     if let Some(l) = Language::from_code(v) {
