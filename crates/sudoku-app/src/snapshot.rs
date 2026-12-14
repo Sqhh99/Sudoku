@@ -13,7 +13,7 @@
 //! `fill`, `addselect:<cell>`,
 //! `lang:en|ja|zh`, `sidepanel` (toggle), `resize:<w>x<h>`, `color`,
 //! `paint:<1-6>`, `paintnote:<cell>.<digit>`, `pairs`, `singles`, `solvenext`,
-//! `minimal`, `click:<cell>`, `rclick:<cell>`, `popdigit:<d>`,
+//! `minimal`, `chrome:windows|mac`, `click:<cell>`, `rclick:<cell>`, `popdigit:<d>`,
 //! `puzzle:<81 chars>`.
 
 use crate::i18n::Language;
@@ -125,6 +125,7 @@ impl SudokuApp {
                 };
             }
             "resetsettings" => self.reset_settings(window, cx),
+            "chrome" => self.windows_chrome = arg == "windows",
             "auto" => self.toggle_auto_candidates(cx),
             "lang" => {
                 if let Some(lang) = Language::from_code(arg) {
