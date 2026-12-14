@@ -1,10 +1,12 @@
 # Project Documentation
 
 Permanent engineering records follow
-[agents/skills/project-records/SKILL.md](../agents/skills/project-records/SKILL.md), and
+[agents/skills/project-records/SKILL.md](../agents/skills/project-records/SKILL.md),
 living multi-phase task lists follow
-[agents/skills/project-task/SKILL.md](../agents/skills/project-task/SKILL.md), with
-repository-specific verification rules in [AGENTS.md](../AGENTS.md). See
+[agents/skills/project-task/SKILL.md](../agents/skills/project-task/SKILL.md), and
+curated release notes follow
+[agents/skills/project-release/SKILL.md](../agents/skills/project-release/SKILL.md), with
+repository-specific rules in [AGENTS.md](../AGENTS.md). See
 [agents/README.md](../agents/README.md) for how the skills work together.
 
 ## Directory layout
@@ -12,6 +14,7 @@ repository-specific verification rules in [AGENTS.md](../AGENTS.md). See
 | Directory | Record type | Filename convention | Purpose |
 | --- | --- | --- | --- |
 | `docs/tasks/` | Living task list | `YYYY-MM-DD-<topic>.md` | Multi-session / multi-PR progress tracker with stable IDs, handoff notes, and cancellation reasons |
+| `docs/releases/` | Release notes | `vX.Y.Z.md` | Curated user-facing release notes for Stable releases (injected into GitHub Releases by CI) |
 | `docs/plans/` | Implementation plan | `YYYY-MM-DD-<topic>.md` | Design, scope, and verification plan before non-trivial work |
 | `docs/work-logs/` | Work log | `YYYY-MM-DD-<topic>.md` | Request → plan → files changed → verification trail |
 | `docs/code-reviews/` | Code review archive | `YYYY-MM-DD-<topic>.md` | Findings, reachability, resolution status, and "verified correct" notes |
@@ -22,3 +25,4 @@ repository-specific verification rules in [AGENTS.md](../AGENTS.md). See
 
 ## Active task lists
 - [2026-12-12-hodoku-migration.md](tasks/2026-12-12-hodoku-migration.md) — HoDoKu → Rust/GPUI feature parity & desktop polish tracker.
+- [2026-12-14-sidebar-redesign.md](tasks/2026-12-14-sidebar-redesign.md) — Sidebar four-tab (`Hint`, `Steps`, `Path`, `Stats`) layout redesign & action pruning.

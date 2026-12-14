@@ -2,16 +2,19 @@
 
 Project-specific rules and verification commands for this repository.
 
-## Project records & task tracking
+## Project records, tasks & releases
 
 Permanent engineering records live under `docs/` and follow
 [agents/skills/project-records/SKILL.md](agents/skills/project-records/SKILL.md).
 Living multi-phase task lists live under `docs/tasks/` and follow
 [agents/skills/project-task/SKILL.md](agents/skills/project-task/SKILL.md).
+Versioned release preparation and curated release notes live under `docs/releases/` and
+follow [agents/skills/project-release/SKILL.md](agents/skills/project-release/SKILL.md).
 See [agents/README.md](agents/README.md) for an overview of all repository skills.
 
 ### Triggers
 - **Task list** (`docs/tasks/`): when planning or tracking a multi-session, multi-PR initiative (e.g., `docs/tasks/2026-12-12-hodoku-migration.md`). Update task statuses, handoff notes, and progress counts in place whenever a work log or PR advances, completes, or cancels tracked items.
+- **Release notes** (`docs/releases/vX.Y.Z.md`): before cutting a Stable release (`vX.Y.Z`). Draft curated user-facing highlights following `project-release` and get user confirmation before tagging or publishing.
 - **Plan** (`docs/plans/`): before cross-crate changes, new solver subsystems (e.g., generalized fish, grouped chains, training mode), or persisted-format changes.
 - **Work log** (`docs/work-logs/`): after any request with substantive file changes. Exempt: pure typos, single-line formatting fixes, or trivial doc wording tweaks. Append follow-up iterations on the same task/branch to the existing log.
 - **Code review** (`docs/code-reviews/`): after any code review.
@@ -48,6 +51,14 @@ Include these items in every PR record's `## Checklist` (leave unticked if not a
 - [ ] Changes to `settings.txt` or saved game / history formats preserve backward compatibility (or document the migration explicitly)
 - [ ] Matching task list in `docs/tasks/` (e.g., `docs/tasks/2026-12-12-hodoku-migration.md`) and `README.md` are updated if a tracked HoDoKu feature or technique was added
 - [ ] AI disclosure: No / Yes (state which parts were AI-generated and how they were verified)
+
+## Commits & releases
+- **Commit and PR titles:** Prefer Conventional Commits in plain, user-outcome language (e.g., `feat(solver): ...`, `fix(app): ...`, `perf(generator): ...`, `docs: ...`, `ci: ...`) so Stable release highlights and uncovered `fix`/`perf` counts stay accurate.
+- **Release channels (`.github/workflows/release.yml`):**
+  - **Stable (`stable`):** Public `Latest` release from `main` only (push a `vX.Y.Z` tag or dispatch `channel=stable` on `main`). `[workspace.package] version` in `Cargo.toml` **must** match `X.Y.Z` (enforced by CI).
+  - **Preview (`preview`):** Maintainer test build from any branch via `workflow_dispatch` (`channel=preview`). Always published as a **Draft** with a `[!WARNING]` banner; never publish a preview draft or push a test `vX.Y.Z` tag.
+  - Nightly scheduled builds are intentionally disabled for this repository.
+- **Release notes assembly:** Archive curated Stable notes at `docs/releases/vX.Y.Z.md` (header + up to 7 user-facing highlights + remaining `fix`/`perf` count). CI strips YAML frontmatter, inserts the `## Downloads` table (Windows `.zip`, macOS universal `.dmg`, and unsigned-app notice) after the curated notes, and wraps GitHub's generated changelog in `<details><summary>Full changelog</summary>`.
 
 ## Repository notes
 - `HoDoKu/` is a separate reference Git repository; never modify or commit inside `HoDoKu/`.
