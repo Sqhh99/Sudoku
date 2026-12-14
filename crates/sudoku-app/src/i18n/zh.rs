@@ -162,6 +162,8 @@ pub const STRINGS: Strings = Strings {
     solve_to_next: "解到下一个技巧",
     toast_singles_placed: "已填入 {} 个唯一数",
     toast_no_singles: "没有可填的唯一数",
+    minimal_mode: "极简模式",
+    minimal_mode_desc: "只显示盘面。左键点击格子填入数字，右键点击写入笔记（作用于所有选中的格子）。",
 
     shortcuts: [
         "填入数字（笔记模式下为候选数）",
@@ -182,6 +184,7 @@ pub const STRINGS: Strings = Strings {
         "切换浅色 / 深色",
         "切换语言",
         "显示 / 隐藏侧边栏",
+        "切换极简模式",
         "设置",
         "撤销 / 重做",
         "新游戏",

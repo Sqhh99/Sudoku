@@ -49,6 +49,15 @@ pub struct HintState {
     pub reveal: Reveal,
 }
 
+/// The digit pop-up of minimalist mode, anchored to a cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DigitPopup {
+    pub cell: Cell,
+    /// Opened with the right button: digits toggle notes in every selected
+    /// cell. Otherwise they place a value in `cell`.
+    pub notes: bool,
+}
+
 /// Where a previewed step comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PreviewSource {
@@ -111,6 +120,12 @@ pub struct SudokuApp {
     pub(crate) cursor: Option<Cell>,
     /// A drag-selection is in progress.
     dragging: bool,
+    /// The current press has moved onto other cells (so it is a drag).
+    drag_moved: bool,
+    /// The current press added to the selection (⌘/⇧).
+    press_extended: bool,
+    /// Minimalist mode's digit pop-up.
+    pub(crate) popup: Option<DigitPopup>,
     pub(crate) mode: InputMode,
     /// Manual colouring mode: swatches replace the digit keys.
     pub(crate) color_mode: bool,
@@ -212,6 +227,9 @@ impl SudokuApp {
             selection: CellSet::EMPTY,
             cursor: None,
             dragging: false,
+            drag_moved: false,
+            press_extended: false,
+            popup: None,
             mode: InputMode::Value,
             color_mode: false,
             active_color: 1,
@@ -435,6 +453,7 @@ impl SudokuApp {
         self.revision = 0;
         self.clear_selection();
         self.filter_digit = None;
+        self.popup = None;
         self.hint = None;
         self.hint_task = None;
         self.preview = None;
@@ -737,6 +756,10 @@ impl SudokuApp {
     // ------------------------------------------------------------- colouring
 
     pub(crate) fn toggle_color_mode(&mut self, cx: &mut Context<Self>) {
+        // Colouring needs the keypad's swatches, which minimalist mode hides.
+        if self.settings.minimal_mode {
+            return;
+        }
         self.color_mode = !self.color_mode;
         cx.notify();
     }
@@ -858,6 +881,9 @@ impl SudokuApp {
             return;
         }
         let cell = press.cell;
+        self.popup = None;
+        self.drag_moved = false;
+        self.press_extended = press.extend;
         if press.extend {
             if self.selection.contains(cell) {
                 self.selection.remove(cell);
@@ -866,7 +892,7 @@ impl SudokuApp {
             }
             self.cursor = Some(cell);
             self.filter_digit = None;
-        } else if self.selection == CellSet::single(cell) {
+        } else if self.selection == CellSet::single(cell) && !self.settings.minimal_mode {
             self.clear_selection();
             self.filter_digit = None;
         } else {
@@ -886,11 +912,106 @@ impl SudokuApp {
         self.selection.insert(cell);
         self.cursor = Some(cell);
         self.filter_digit = None;
+        self.drag_moved = true;
         cx.notify();
     }
 
     fn end_drag(&mut self) {
         self.dragging = false;
+    }
+
+    /// Left button released over `cell`. In minimalist mode a plain click
+    /// (not a drag or ⌘/⇧-click) opens the digit pop-up for values.
+    pub(crate) fn release_cell(&mut self, cell: Cell, cx: &mut Context<Self>) {
+        let plain_click = self.dragging && !self.drag_moved && !self.press_extended;
+        if self.settings.minimal_mode && plain_click && self.selection == CellSet::single(cell) {
+            self.open_popup(cell, false, cx);
+        }
+    }
+
+    /// Right button pressed on `cell`: in minimalist mode, open the pop-up
+    /// for notes, keeping a multi-selection that contains the cell.
+    pub(crate) fn secondary_press_cell(&mut self, cell: Cell, cx: &mut Context<Self>) {
+        if !self.settings.minimal_mode || self.paused || self.preview.is_some() {
+            return;
+        }
+        if !self.selection.contains(cell) {
+            self.select_single(cell);
+            self.filter_digit = None;
+        }
+        self.open_popup(cell, true, cx);
+    }
+
+    fn open_popup(&mut self, cell: Cell, notes: bool, cx: &mut Context<Self>) {
+        let grid = self.display_grid();
+        let editable = if notes {
+            self.editor.is_none() && self.selection.iter().any(|c| grid.value(c) == 0)
+        } else {
+            !grid.is_given(cell) || self.editor.is_some()
+        };
+        self.popup = editable.then_some(DigitPopup { cell, notes });
+        cx.notify();
+    }
+
+    /// A digit chosen in the pop-up.
+    pub(crate) fn popup_digit(&mut self, digit: u8, cx: &mut Context<Self>) {
+        let Some(popup) = self.popup else { return };
+        if popup.notes {
+            // Stay open so several notes can be toggled in a row.
+            if self.game.toggle_notes(self.selection, digit) {
+                self.edited(cx);
+            }
+            cx.notify();
+            return;
+        }
+        self.popup = None;
+        self.select_single(popup.cell);
+        if let Some(values) = &mut self.editor {
+            let v = &mut values[popup.cell as usize];
+            *v = if *v == digit { 0 } else { digit };
+            cx.notify();
+            return;
+        }
+        let changed = if self.game.grid().value(popup.cell) == digit {
+            self.game.clear_cells(CellSet::single(popup.cell))
+        } else {
+            self.game.set_value(popup.cell, digit)
+        };
+        if changed {
+            self.filter_digit = Some(digit);
+            self.edited(cx);
+        }
+        cx.notify();
+    }
+
+    /// The pop-up's clear button: removes the value (value pop-up) or the
+    /// notes of the selected empty cells (notes pop-up).
+    pub(crate) fn popup_clear(&mut self, cx: &mut Context<Self>) {
+        let Some(popup) = self.popup.take() else { return };
+        if let Some(values) = &mut self.editor {
+            values[popup.cell as usize] = 0;
+            cx.notify();
+            return;
+        }
+        let targets = if popup.notes {
+            self.selection.iter().filter(|&c| self.game.grid().value(c) == 0).collect()
+        } else {
+            CellSet::single(popup.cell)
+        };
+        if self.game.clear_cells(targets) {
+            self.edited(cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_minimal_mode(&mut self, cx: &mut Context<Self>) {
+        let on = !self.settings.minimal_mode;
+        self.update_settings(|s| s.minimal_mode = on);
+        self.popup = None;
+        if on {
+            self.color_mode = false;
+        }
+        cx.notify();
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -1069,7 +1190,8 @@ impl SudokuApp {
 
     fn dismiss(&mut self, cx: &mut Context<Self>) {
         // Close the topmost thing: overlay, preview, hint, pause, selection.
-        let closed = self.overlay.take().is_some()
+        let closed = self.popup.take().is_some()
+            || self.overlay.take().is_some()
             || self.preview.take().is_some()
             || self.hint.take().is_some()
             || std::mem::take(&mut self.color_mode);
@@ -1110,6 +1232,7 @@ impl Render for SudokuApp {
             .on_action(cx.listener(|this, _: &ToggleCandidates, _, cx| this.toggle_auto_candidates(cx)))
             .on_action(cx.listener(|this, _: &ResetCandidates, _, cx| this.fill_notes(cx)))
             .on_action(cx.listener(|this, _: &ToggleColorMode, _, cx| this.toggle_color_mode(cx)))
+            .on_action(cx.listener(|this, _: &ToggleMinimalMode, _, cx| this.toggle_minimal_mode(cx)))
             .on_action(cx.listener(|this, _: &TogglePairsFilter, _, cx| this.toggle_pairs_filter(cx)))
             .on_action(cx.listener(|this, _: &SetAllSingles, _, cx| this.set_all_singles(cx)))
             .on_action(cx.listener(|this, _: &SolveToNextTechnique, _, cx| this.solve_to_next_technique(cx)))
@@ -1122,9 +1245,18 @@ impl Render for SudokuApp {
             .on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    if !this.selection.is_empty() || this.filter_digit.is_some() {
+                    if !this.selection.is_empty() || this.filter_digit.is_some() || this.popup.is_some() {
                         this.clear_selection();
                         this.filter_digit = None;
+                        this.popup = None;
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(|this, _, _, cx| {
+                    if this.popup.take().is_some() {
                         cx.notify();
                     }
                 }),

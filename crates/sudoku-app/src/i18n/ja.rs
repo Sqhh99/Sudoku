@@ -161,6 +161,8 @@ pub const STRINGS: Strings = Strings {
     solve_to_next: "次の手筋まで解く",
     toast_singles_placed: "シングルを {} 個配置しました",
     toast_no_singles: "配置できるシングルはありません",
+    minimal_mode: "ミニマルモード",
+    minimal_mode_desc: "盤面だけを表示します。マスを左クリックで数字、右クリックでメモを入力します（選択中のすべてのマス）。",
 
     shortcuts: [
         "数字を入力（メモモードでは候補メモ）",
@@ -181,6 +183,7 @@ pub const STRINGS: Strings = Strings {
         "ライト / ダーク切り替え",
         "言語を切り替え",
         "サイドパネルの表示 / 非表示",
+        "ミニマルモードの切り替え",
         "設定",
         "元に戻す / やり直す",
         "新しいゲーム",

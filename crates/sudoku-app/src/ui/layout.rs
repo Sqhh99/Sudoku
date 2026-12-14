@@ -115,13 +115,13 @@ impl SudokuApp {
                     .disabled(!self.game.can_redo())
                     .on_click(cx.listener(|this, _, _, cx| this.redo(cx))),
             )
-            .child(
+            .when(!self.settings.minimal_mode, |d| d.child(
                 Button::new("toggle-panel")
                     .icon(if panel_open { Icon::PanelRightClose } else { Icon::PanelRightOpen })
                     .tooltip(if panel_open { t.hide_panel_tip } else { t.show_panel_tip })
                     .active(!panel_open)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_side_panel(cx))),
-            )
+            ))
             .child(
                 Button::new("settings")
                     .icon(Icon::Settings)
@@ -147,7 +147,9 @@ impl SudokuApp {
     }
 
     pub(crate) fn render_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let panel_open = self.settings.panel_open;
+        let minimal = self.settings.minimal_mode;
+        // Minimalist mode shows the board alone.
+        let panel_open = self.settings.panel_open && !minimal;
         let viewport = window.viewport_size();
         let side = if panel_open { PANEL_WIDTH + 24. } else { 0. };
         let banner = self.render_banner(cx);
@@ -161,7 +163,7 @@ impl SudokuApp {
         let below = (height - KEYPAD_HEIGHT * scale - 16.).min(width);
         let beside = height.min(width - SIDE_KEYPAD_WIDTH * scale - 32. * scale);
         let placement = if beside > below + 24. { KeypadPlacement::Beside } else { KeypadPlacement::Below };
-        let board_size = below.max(beside).max(300.);
+        let board_size = if minimal { height.min(width) } else { below.max(beside) }.max(300.);
         let geometry = Geometry::for_size(board_size);
 
         // Presses on the board, banner or keypad must not reach the root,
@@ -173,8 +175,11 @@ impl SudokuApp {
             .flex_col()
             .gap_2()
             .children(banner.map(|b| keep_selection(b.w(px(geometry.size())))))
-            .child(keep_selection(div().child(self.render_board(geometry, cx))));
+            .child(keep_selection(
+                div().relative().child(self.render_board(geometry, cx)).children(self.render_popup(geometry, cx)),
+            ));
         let play_area = match placement {
+            _ if minimal => board_column,
             KeypadPlacement::Below => board_column
                 .gap_4()
                 .child(keep_selection(div().child(self.render_keypad(geometry.size(), placement, scale, cx)))),
@@ -232,6 +237,9 @@ impl SudokuApp {
                             .on_click(cx.listener(|this, _, _, cx| this.finish_editor(cx))),
                     ),
             );
+        }
+        if self.settings.minimal_mode && self.preview.is_none() && (self.hint.is_some() || self.hint_task.is_some()) {
+            return Some(self.render_hint_bar(row, &theme, t, cx));
         }
         let preview = self.preview.as_ref()?;
         let can_apply = preview.grid == *self.game.grid();
@@ -320,11 +328,135 @@ impl SudokuApp {
         }
     }
 
+    /// Hint shown as a slim bar above the board (minimalist mode).
+    fn render_hint_bar(&self, row: gpui::Div, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> gpui::Div {
+        let row = row.bg(theme.accent_soft).child(icon(Icon::Lightbulb, px(16.), theme.accent));
+        let Some(hint) = &self.hint else {
+            return row.child(div().flex_1().text_sm().child(t.thinking));
+        };
+        let mut text = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap_2()
+            .text_sm()
+            .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child((t.technique)(hint.step.technique)));
+        if hint.reveal == Reveal::Full {
+            text = text.child(
+                div().truncate().font_family("Menlo").text_xs().text_color(theme.accent).child(hint.step.effect()),
+            );
+        }
+        let row = row.child(text).child(Button::new("bar-dismiss").icon(Icon::X).on_click(cx.listener(
+            |this, _, _, cx| {
+                this.hint = None;
+                cx.notify();
+            },
+        )));
+        match hint.reveal {
+            Reveal::Area => row.child(
+                Button::new("bar-reveal")
+                    .icon(Icon::Eye)
+                    .label(t.show_pattern)
+                    .on_click(cx.listener(|this, _, _, cx| this.hint(cx))),
+            ),
+            Reveal::Full => row.child(
+                Button::new("bar-apply")
+                    .icon(Icon::Check)
+                    .label(t.apply)
+                    .style(ButtonStyle::Primary)
+                    .on_click(cx.listener(|this, _, _, cx| this.apply_hint(cx))),
+            ),
+        }
+    }
+
+    /// Minimalist mode's digit pop-up, placed under (or above) its cell.
+    fn render_popup(&self, g: Geometry, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let popup = self.popup.filter(|_| self.settings.minimal_mode && !self.menu_visible())?;
+        let theme = Theme::get(cx).clone();
+        const KEY: f32 = 34.;
+        const GAP: f32 = 2.;
+        const PAD: f32 = 6.;
+        let (w, h) = (5. * KEY + 4. * GAP + 2. * PAD, 2. * KEY + GAP + 2. * PAD);
+        let size = g.size();
+        let (row, col) = (sudoku_core::row_of(popup.cell), sudoku_core::col_of(popup.cell));
+        let centre = g.offset(col) + g.cell / 2.;
+        let left = (centre - w / 2.).clamp(4., size - w - 4.);
+        let below = g.offset(row) + g.cell + 6.;
+        let top = if below + h <= size { below } else { g.offset(row) - h - 6. };
+
+        let grid = self.display_grid();
+        let notes = self.display_notes();
+        // Digits already noted in every selected empty cell are marked.
+        let marked = |d: u8| -> bool {
+            if popup.notes {
+                let empty: Vec<u8> = self.selection.iter().filter(|&c| grid.value(c) == 0).collect();
+                !empty.is_empty() && empty.iter().all(|&c| notes[c as usize].contains(d))
+            } else {
+                grid.value(popup.cell) == d
+            }
+        };
+        let key = |id: (&'static str, u32), content: AnyElement, active: bool| {
+            let hover = theme.surface_hover;
+            div()
+                .id(id)
+                .size(px(KEY))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_lg()
+                .cursor_pointer()
+                .when(active, |d| d.bg(theme.accent_soft).text_color(theme.accent))
+                .hover(move |s| s.bg(hover))
+                .child(content)
+        };
+        let mut keys = div().flex().flex_wrap().gap(px(GAP)).w(px(5. * KEY + 4. * GAP));
+        for d in 1..=9u8 {
+            let label = div()
+                .text_size(px(if popup.notes { 15. } else { 19. }))
+                .font_weight(if popup.notes { FontWeight::NORMAL } else { FontWeight::MEDIUM })
+                .child(d.to_string())
+                .into_any_element();
+            keys = keys.child(
+                key(("popup-digit", d as u32), label, marked(d))
+                    .on_click(cx.listener(move |this, _, _, cx| this.popup_digit(d, cx))),
+            );
+        }
+        keys = keys.child(
+            key(("popup-clear", 0), icon(Icon::Eraser, px(16.), theme.text_muted).into_any_element(), false)
+                .on_click(cx.listener(|this, _, _, cx| this.popup_clear(cx))),
+        );
+        Some(
+            div()
+                .id("digit-popup")
+                .absolute()
+                .left(px(left))
+                .top(px(top))
+                .w(px(w))
+                .h(px(h))
+                .p(px(PAD))
+                .rounded_xl()
+                .bg(theme.surface)
+                .border_1()
+                // Notes pop-ups get an accent outline so the mode is obvious.
+                .border_color(if popup.notes { theme.accent } else { theme.border })
+                .shadow_lg()
+                .text_color(theme.text)
+                .occlude()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                .child(keys)
+                .into_any_element(),
+        )
+    }
+
     fn render_board(&mut self, geometry: Geometry, cx: &mut Context<Self>) -> impl IntoElement {
         let on_press = cx.listener(|this, press: &CellPress, _, cx| this.press_cell(press, cx));
         let on_drag = cx.listener(|this, cell: &u8, _, cx| this.drag_to_cell(*cell, cx));
         let on_candidate =
             cx.listener(|this, c: &sudoku_core::Candidate, _, cx| this.paint_candidate(c.cell, c.digit, cx));
+        let on_secondary = cx.listener(|this, cell: &u8, _, cx| this.secondary_press_cell(*cell, cx));
+        let on_release = cx.listener(|this, cell: &u8, _, cx| this.release_cell(*cell, cx));
         let step = if let Some(p) = &self.preview {
             Some((p.step.clone(), Reveal::Full))
         } else {
@@ -353,6 +485,8 @@ impl SudokuApp {
             on_press: Rc::new(on_press),
             on_drag: Rc::new(on_drag),
             on_candidate: Rc::new(on_candidate),
+            on_secondary: Rc::new(on_secondary),
+            on_release: Rc::new(on_release),
         }
     }
 

@@ -161,6 +161,8 @@ pub const STRINGS: Strings = Strings {
     solve_to_next: "Solve to next technique",
     toast_singles_placed: "Placed {} singles",
     toast_no_singles: "No singles to place",
+    minimal_mode: "Minimalist mode",
+    minimal_mode_desc: "Show only the board. Left-click a cell to enter a digit, right-click to write notes (in every selected cell).",
 
     shortcuts: [
         "Enter digit (or pencil mark in notes mode)",
@@ -181,6 +183,7 @@ pub const STRINGS: Strings = Strings {
         "Toggle light / dark",
         "Switch language",
         "Show / hide side panel",
+        "Toggle minimalist mode",
         "Settings",
         "Undo / redo",
         "New game",

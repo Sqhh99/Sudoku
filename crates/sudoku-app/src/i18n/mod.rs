@@ -265,6 +265,8 @@ pub struct Strings {
     pub auto_candidates_desc: &'static str,
     pub highlight_conflicts: &'static str,
     pub highlight_conflicts_desc: &'static str,
+    pub minimal_mode: &'static str,
+    pub minimal_mode_desc: &'static str,
     pub erase: &'static str,
     pub menu_settings: &'static str,
 
@@ -279,7 +281,7 @@ pub struct Strings {
     pub toast_no_singles: &'static str,
 
     /// Descriptions for [`crate::actions::SHORTCUT_KEYS`], in the same order.
-    pub shortcuts: [&'static str; 22],
+    pub shortcuts: [&'static str; 23],
 
     pub technique: fn(Technique) -> &'static str,
     pub technique_summary: fn(Technique) -> &'static str,

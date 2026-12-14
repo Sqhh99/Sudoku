@@ -372,15 +372,18 @@ impl SudokuApp {
                 .items_center()
                 .gap_4()
                 .child(
+                    // `min_w_0` lets long descriptions wrap instead of
+                    // pushing the switch out of the dialog.
                     div()
                         .flex_1()
+                        .min_w_0()
                         .flex()
                         .flex_col()
                         .gap_0p5()
                         .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
                         .child(div().text_xs().text_color(theme.text_muted).child(desc)),
                 )
-                .child(switch)
+                .child(div().flex_none().child(switch))
         };
         div()
             .flex()
@@ -409,6 +412,12 @@ impl SudokuApp {
                 t.highlight_conflicts_desc,
                 Switch::new("conflicts", self.settings.highlight_conflicts)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_highlight_conflicts(cx))),
+            ))
+            .child(toggle_row(
+                t.minimal_mode,
+                t.minimal_mode_desc,
+                Switch::new("minimal", self.settings.minimal_mode)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_minimal_mode(cx))),
             ))
     }
 }

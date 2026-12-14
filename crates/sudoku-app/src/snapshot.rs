@@ -11,6 +11,7 @@
 //! `fill`, `addselect:<cell>`,
 //! `lang:en|ja|zh`, `sidepanel` (toggle), `resize:<w>x<h>`, `color`,
 //! `paint:<1-6>`, `paintnote:<cell>.<digit>`, `pairs`, `singles`, `solvenext`,
+//! `minimal`, `click:<cell>`, `rclick:<cell>`, `popdigit:<d>`,
 //! `puzzle:<81 chars>`.
 
 use crate::ui::app::{Overlay, Panel, SudokuApp};
@@ -100,6 +101,14 @@ impl SudokuApp {
                 }
             }
             "pairs" => self.toggle_pairs_filter(cx),
+            "minimal" => self.toggle_minimal_mode(cx),
+            // `click:<cell>` and `rclick:<cell>` simulate minimalist-mode clicks.
+            "click" => {
+                self.press_cell(&crate::ui::board::CellPress { cell: num(), extend: false }, cx);
+                self.release_cell(num(), cx);
+            }
+            "rclick" => self.secondary_press_cell(num(), cx),
+            "popdigit" => self.popup_digit(num(), cx),
             "singles" => self.set_all_singles(cx),
             "solvenext" => self.solve_to_next_technique(cx),
             "resize" => {

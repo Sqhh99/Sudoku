@@ -147,6 +147,10 @@ pub struct Board {
     pub on_press: CellPressHandler,
     pub on_drag: CellDragHandler,
     pub on_candidate: CandidateHandler,
+    /// Right mouse button pressed on a cell.
+    pub on_secondary: CellDragHandler,
+    /// Left mouse button released over a cell (ends a click or a drag).
+    pub on_release: CellDragHandler,
 }
 
 /// Per-candidate decoration derived from the active step.
@@ -234,6 +238,7 @@ impl Board {
         let value = self.grid.value(cell);
         let corner = Corner::of_cell(cell);
         let (on_press, on_drag) = (self.on_press.clone(), self.on_drag.clone());
+        let (on_secondary, on_release) = (self.on_secondary.clone(), self.on_release.clone());
 
         let mut el = round_corner(
             div()
@@ -255,7 +260,12 @@ impl Board {
             if e.pressed_button == Some(MouseButton::Left) {
                 on_drag(&cell, window, cx);
             }
-        });
+        })
+        .on_mouse_down(MouseButton::Right, move |_, window, cx| {
+            cx.stop_propagation();
+            on_secondary(&cell, window, cx);
+        })
+        .on_mouse_up(MouseButton::Left, move |_, window, cx| on_release(&cell, window, cx));
 
         let painted = self.colors.cells[cell as usize];
         if painted != 0 && !self.hidden {

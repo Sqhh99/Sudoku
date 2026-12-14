@@ -32,6 +32,7 @@ actions!(
         NextLanguage,
         OpenSettings,
         ToggleColorMode,
+        ToggleMinimalMode,
         TogglePairsFilter,
         SetAllSingles,
         SolveToNextTechnique,
@@ -67,6 +68,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("l", NextLanguage, ctx),
         KeyBinding::new("cmd-,", OpenSettings, ctx),
         KeyBinding::new("o", ToggleColorMode, ctx),
+        KeyBinding::new("m", ToggleMinimalMode, ctx),
         KeyBinding::new("b", TogglePairsFilter, ctx),
         KeyBinding::new("s", SetAllSingles, ctx),
         KeyBinding::new("shift-s", SolveToNextTechnique, ctx),
@@ -76,7 +78,7 @@ pub fn bind_keys(cx: &mut App) {
 
 /// Keys shown in the shortcut list; descriptions come from
 /// [`crate::i18n::Strings::shortcuts`] in the same order.
-pub const SHORTCUT_KEYS: [&str; 22] = [
+pub const SHORTCUT_KEYS: [&str; 23] = [
     "1 – 9",
     "⇧ 1 – 9",
     "⌘ click · drag",
@@ -95,6 +97,7 @@ pub const SHORTCUT_KEYS: [&str; 22] = [
     "T",
     "L",
     "⌘B",
+    "M",
     "⌘,",
     "⌘Z  ⇧⌘Z",
     "⌘N",

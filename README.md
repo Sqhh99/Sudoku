@@ -32,6 +32,9 @@ installed you can build with `--no-default-features` to precompile them.
 * Pausing (or "New game") blurs the board and shows the game menu: continue,
   resume the previous unfinished game, or start a new one. The current and
   previous games are saved automatically and restored on the next launch.
+* Minimalist mode (Settings or `M`): only the board is shown. Left-click a
+  cell for a pop-up of digits 1–9 and clear; right-click to write notes in
+  every selected cell.
 * Manual colouring: paint cells or individual notes with six swatches
   (three complementary pairs) to work through colouring and chains by hand.
 * Pairs filter: highlight every cell with exactly two notes.
