@@ -8,7 +8,8 @@
 //! Commands: `wait`, `now` (capture without settling), `select:<cell>`, `digit:<d>`, `note:<d>`, `hint`,
 //! `apply`, `panel:hint|steps|path|stats`, `preview:<i>`, `previewstep:<i>`,
 //! `stepfilter:all|advanced|singles`, `pathkey` (toggle), `theme`,
-//! `notes`, `menu`, `menupage:new|history|main`, `continue`, `overlay:settings|solved`, `keyspage`, `pause`, `auto`,
+//! `notes`, `menu`, `menupage:new|history|main`, `continue`, `overlay:settings|solved`,
+//! `settingspage:appearance|gameplay|shortcuts|general`, `resetsettings`, `pause`, `auto`,
 //! `fill`, `addselect:<cell>`,
 //! `lang:en|ja|zh`, `sidepanel` (toggle), `resize:<w>x<h>`, `color`,
 //! `paint:<1-6>`, `paintnote:<cell>.<digit>`, `pairs`, `singles`, `solvenext`,
@@ -114,7 +115,16 @@ impl SudokuApp {
             }
             "pathkey" => self.toggle_path_key_only(cx),
             "theme" => self.toggle_theme(window, cx),
-            "keyspage" => self.settings_page = crate::ui::app::SettingsPage::Keyboard,
+            "settingspage" => {
+                use crate::ui::app::SettingsPage;
+                self.settings_page = match arg {
+                    "gameplay" => SettingsPage::Gameplay,
+                    "shortcuts" => SettingsPage::Shortcuts,
+                    "general" => SettingsPage::General,
+                    _ => SettingsPage::Appearance,
+                };
+            }
+            "resetsettings" => self.reset_settings(window, cx),
             "auto" => self.toggle_auto_candidates(cx),
             "lang" => {
                 if let Some(lang) = Language::from_code(arg) {

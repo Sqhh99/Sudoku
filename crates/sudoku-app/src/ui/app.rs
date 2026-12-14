@@ -66,11 +66,17 @@ pub enum MenuPage {
     History,
 }
 
-/// Pages of the settings dialog.
+/// Sections of the settings dialog, in the order of its navigation rail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsPage {
+    Appearance,
+    Gameplay,
+    Shortcuts,
     General,
-    Keyboard,
+}
+
+impl SettingsPage {
+    pub const ALL: [SettingsPage; 4] = [Self::Appearance, Self::Gameplay, Self::Shortcuts, Self::General];
 }
 
 /// A hint the player asked for.
@@ -291,7 +297,7 @@ impl SudokuApp {
             color_mode: false,
             active_color: 1,
             pairs_filter: false,
-            settings_page: SettingsPage::General,
+            settings_page: SettingsPage::Appearance,
             filter_digit: None,
             hint: None,
             hint_task: None,
@@ -1373,6 +1379,24 @@ impl SudokuApp {
         window.set_window_title(tr(cx).app_name);
         self.update_settings(|s| s.language = language);
         cx.notify();
+    }
+
+    /// Restores every preference of the settings dialog (see
+    /// [`Settings::reset`]). Saved games and the history are not settings and
+    /// are never touched.
+    pub(crate) fn reset_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let defaults = self.settings.reset();
+        if defaults.minimal_mode != self.settings.minimal_mode {
+            self.start_panel_motion();
+            self.popup = None;
+        }
+        if defaults.language != self.settings.language {
+            self.set_language(defaults.language, window, cx);
+        }
+        self.set_appearance(defaults.appearance, window, cx);
+        cx.set_reduce_motion(!defaults.animations);
+        self.update_settings(|s| *s = defaults);
+        self.show_toast(tr(cx).toast_settings_reset, cx);
     }
 
     pub(crate) fn toggle_side_panel(&mut self, cx: &mut Context<Self>) {

@@ -103,3 +103,24 @@ pub const SHORTCUT_KEYS: [&str; 23] = [
     "⌘N",
     "⌘C  ⌘V",
 ];
+
+/// The shortcut list in groups, as indices into [`SHORTCUT_KEYS`]: board and
+/// input, solving and aids, game and view. Headings come from
+/// [`crate::i18n::Strings::shortcut_groups`].
+pub const SHORTCUT_GROUPS: [&[usize]; 3] = [
+    &[0, 1, 5, 2, 4, 3, 6, 20, 22],
+    &[8, 9, 10, 11, 12, 13, 7],
+    &[21, 14, 15, 18, 17, 16, 19],
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcut_groups_list_every_shortcut_once() {
+        let mut seen: Vec<usize> = SHORTCUT_GROUPS.iter().flat_map(|g| g.iter().copied()).collect();
+        seen.sort_unstable();
+        assert_eq!(seen, (0..SHORTCUT_KEYS.len()).collect::<Vec<_>>());
+    }
+}
