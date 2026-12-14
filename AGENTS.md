@@ -1,0 +1,50 @@
+# Agent Instructions (Sudoku)
+
+Project-specific rules and verification commands for this repository.
+
+## Project records
+
+Permanent records live under `docs/` and follow the full-lifecycle format in
+[agents/skills/project-records/SKILL.md](agents/skills/project-records/SKILL.md).
+
+### Triggers
+- **Plan** (`docs/plans/`): before cross-crate changes, new solver subsystems (e.g., generalized fish, grouped chains, training mode), or persisted-format changes.
+- **Work log** (`docs/work-logs/`): after any request with substantive file changes. Exempt: pure typos, single-line formatting fixes, or trivial doc wording tweaks. Append follow-up iterations on the same task/branch to the existing log.
+- **Code review** (`docs/code-reviews/`): after any code review.
+- **PR record** (`docs/pull-requests/`): before opening a pull request.
+- **ADR** (`docs/adr/`): for hard-to-reverse architectural, rating-model, or persistence-format decisions.
+- **Investigation** (`docs/investigations/`): for non-obvious bugs, UI/focus/event quirks, or **any solver soundness bug** (always include the minimal 81-char puzzle/grid string and regression test path).
+- **Benchmark** (`docs/benchmarks/`): after adding heavy solving techniques, optimizing solver/generator hot paths, or running large-scale `solver_validity` / generation benchmarks.
+
+### Verification commands (use in Work logs, Reviews, PRs, Benchmarks)
+- Unit & integration tests:
+  ```sh
+  cargo test --workspace
+  ```
+- Lint & formatting:
+  ```sh
+  cargo clippy --workspace --all-targets -- -D warnings
+  cargo fmt --all --check
+  ```
+- Randomized solver soundness test (mandatory whenever touching `sudoku-core` or `sudoku-solver`):
+  ```sh
+  VALIDITY_PUZZLES=200 cargo test --release -p sudoku-generator --test solver_validity -- --nocapture
+  ```
+- Offscreen visual snapshot check (for `sudoku-app` UI changes):
+  ```sh
+  cargo build -p sudoku-app --features snapshot
+  SUDOKU_SNAPSHOT="/tmp/shots;wait|select:20,hint|hint|panel:path,preview:3|lang:ja,sidepanel|theme" ./target/debug/sudoku
+  ```
+
+### Project-specific PR checklist additions
+Include these items in every PR record's `## Checklist` (leave unticked if not applicable and note why):
+- [ ] New user-facing strings (including technique names/explanations) are added to all three locales: `crates/sudoku-app/src/i18n/{en,ja,zh}.rs`
+- [ ] Solver/core changes pass `VALIDITY_PUZZLES=200 cargo test --release -p sudoku-generator --test solver_validity`
+- [ ] UI changes are verified visually (interactive run or `--features snapshot` before/after screenshots)
+- [ ] Changes to `settings.txt` or saved game / history formats preserve backward compatibility (or document the migration explicitly)
+- [ ] `docs/hodoku-migration-roadmap.md` and `README.md` are updated if a HoDoKu feature or technique was added
+- [ ] AI disclosure: No / Yes (state which parts were AI-generated and how they were verified)
+
+## Repository notes
+- `HoDoKu/` is a separate reference Git repository; never modify or commit inside `HoDoKu/`.
+- All new permanent records under `docs/` are written in **English** (quote user requests verbatim in their original language).
