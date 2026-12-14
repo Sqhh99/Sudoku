@@ -5,6 +5,7 @@ use crate::assets::Icon;
 use crate::game::Validity;
 use crate::i18n::{Strings, fill, tr};
 use crate::theme::Theme;
+use crate::ui::motion;
 use crate::ui::app::{Computed, Panel, PreviewSource, SudokuApp};
 use crate::ui::board::Reveal;
 use crate::ui::components::{Button, ButtonStyle, badge, caption, card, icon, kbd};
@@ -56,7 +57,7 @@ impl SudokuApp {
                     .min_h_0()
                     .overflow_y_scroll()
                     .p_4()
-                    .child(content),
+                    .child(motion::enter(div().child(content), ("panel-tab", self.panel as u32), 6., motion::FAST)),
             )
     }
 

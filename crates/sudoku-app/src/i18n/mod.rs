@@ -267,6 +267,8 @@ pub struct Strings {
     pub highlight_conflicts_desc: &'static str,
     pub minimal_mode: &'static str,
     pub minimal_mode_desc: &'static str,
+    pub animations: &'static str,
+    pub animations_desc: &'static str,
     pub erase: &'static str,
     pub menu_settings: &'static str,
 

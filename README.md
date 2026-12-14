@@ -35,6 +35,10 @@ installed you can build with `--no-default-features` to precompile them.
 * Minimalist mode (Settings or `M`): only the board is shown. Left-click a
   cell for a pop-up of digits 1–9 and clear; right-click to write notes in
   every selected cell.
+* Motion: the selection glides between cells, placed digits land with a
+  small bounce (and shake if they break a rule), completing a row, column
+  or box sends a wave across it, and dialogs, the side panel, pop-ups and
+  toasts slide and fade. Settings › Animations turns it all off.
 * Manual colouring: paint cells or individual notes with six swatches
   (three complementary pairs) to work through colouring and chains by hand.
 * Pairs filter: highlight every cell with exactly two notes.

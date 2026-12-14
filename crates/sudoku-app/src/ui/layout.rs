@@ -7,9 +7,10 @@ use crate::theme::Theme;
 use crate::ui::app::{PreviewSource, SudokuApp};
 use crate::ui::board::{Board, CellPress, Geometry, Reveal};
 use crate::ui::components::{Button, ButtonStyle, icon, status_label};
+use crate::ui::motion;
 use gpui::{
-    AnyElement, Context, FontWeight, IntoElement, MouseButton, ParentElement, Styled, Window, div, prelude::*,
-    px,
+    Animation, AnimationExt, AnyElement, Context, FontWeight, IntoElement, MouseButton, ParentElement,
+    SpringAnimation, Styled, Window, div, prelude::*, px, relative,
 };
 use std::rc::Rc;
 use sudoku_core::CellSet;
@@ -90,7 +91,15 @@ impl SudokuApp {
                     .h(px(2.))
                     .rounded_full()
                     .bg(theme.border)
-                    .child(div().h_full().rounded_full().bg(theme.accent).w(gpui::relative(progress))),
+                    .child(
+                        div()
+                            .h_full()
+                            .rounded_full()
+                            .bg(theme.accent)
+                            .with_spring("progress", SpringAnimation::new(motion::SNAPPY).to(progress), |d, v: f32| {
+                                d.w(relative(v.clamp(0.0, 1.0)))
+                            }),
+                    ),
             );
 
         let panel_open = self.settings.panel_open;
@@ -148,10 +157,11 @@ impl SudokuApp {
 
     pub(crate) fn render_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let minimal = self.settings.minimal_mode;
-        // Minimalist mode shows the board alone.
-        let panel_open = self.settings.panel_open && !minimal;
+        // Minimalist mode shows the board alone. The panel slides, so it
+        // can be partly open.
+        let panel = self.panel_fraction(window, cx);
         let viewport = window.viewport_size();
-        let side = if panel_open { PANEL_WIDTH + 24. } else { 0. };
+        let side = panel * (PANEL_WIDTH + 24.);
         let banner = self.render_banner(cx);
         let banner_height = if banner.is_some() { BANNER_HEIGHT } else { 0. };
         let height = f32::from(viewport.height) - TITLE_BAR_HEIGHT - banner_height - 40.;
@@ -174,7 +184,9 @@ impl SudokuApp {
             .flex()
             .flex_col()
             .gap_2()
-            .children(banner.map(|b| keep_selection(b.w(px(geometry.size())))))
+            .children(banner.map(|b| {
+                keep_selection(div().child(motion::enter(b.w(px(geometry.size())), "banner", -6., motion::FAST)))
+            }))
             .child(keep_selection(
                 div().relative().child(self.render_board(geometry, cx)).children(self.render_popup(geometry, cx)),
             ));
@@ -205,11 +217,23 @@ impl SudokuApp {
             .child(
                 div().flex_1().min_w_0().flex().items_center().justify_center().child(play_area),
             )
-            .children(panel_open.then(|| {
-                div().w(px(PANEL_WIDTH)).flex_none().h_full().child(self.render_panel(window, cx))
+            .children((panel > 0.).then(|| {
+                // Pinned to the right edge and clipped, so it slides in from
+                // the window's edge; the negative margin eats the row gap
+                // while it is narrow.
+                div()
+                    .w(px(PANEL_WIDTH * panel))
+                    .ml(px(-24. * (1. - panel)))
+                    .flex_none()
+                    .h_full()
+                    .flex()
+                    .justify_end()
+                    .overflow_hidden()
+                    .opacity(panel.powf(0.5))
+                    .child(div().w(px(PANEL_WIDTH)).flex_none().h_full().child(self.render_panel(window, cx)))
             }))
             .children(self.menu_visible().then(|| {
-                self.render_game_menu(panel_open.then_some(PANEL_WIDTH + 24. + 24.), cx)
+                self.render_game_menu((panel > 0.).then_some(24. + side), cx)
             }))
     }
 
@@ -426,12 +450,14 @@ impl SudokuApp {
             key(("popup-clear", 0), icon(Icon::Eraser, px(16.), theme.text_muted).into_any_element(), false)
                 .on_click(cx.listener(|this, _, _, cx| this.popup_clear(cx))),
         );
+        // Grows out of the cell it belongs to.
+        let from_above = top < g.offset(row);
+        let shift = if from_above { 6. } else { -6. };
         Some(
             div()
                 .id("digit-popup")
                 .absolute()
                 .left(px(left))
-                .top(px(top))
                 .w(px(w))
                 .h(px(h))
                 .p(px(PAD))
@@ -446,6 +472,11 @@ impl SudokuApp {
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                 .child(keys)
+                .with_animation(
+                    ("popup-enter", popup.cell as u32 * 2 + popup.notes as u32),
+                    Animation::new(motion::FAST).with_easing(motion::ease_out),
+                    move |d, t| d.top(px(top + shift * (1. - t))).opacity(t),
+                )
                 .into_any_element(),
         )
     }
@@ -482,6 +513,8 @@ impl SudokuApp {
             colors: if self.preview.is_some() { Default::default() } else { self.game.colors().clone() },
             pairs_filter: self.pairs_filter,
             color_mode: self.color_mode && self.preview.is_none(),
+            placed: self.placed.filter(|_| self.preview.is_none() && self.editor.is_none()),
+            flash: self.flash.filter(|_| self.preview.is_none() && self.editor.is_none()),
             on_press: Rc::new(on_press),
             on_drag: Rc::new(on_drag),
             on_candidate: Rc::new(on_candidate),
@@ -549,7 +582,8 @@ impl SudokuApp {
         let notes = self.mode == InputMode::Notes;
 
         let show_hint_card = !self.settings.panel_open && (self.hint.is_some() || self.hint_task.is_some());
-        let hint_card = show_hint_card.then(|| self.render_hint_card_compact(&theme, t, cx));
+        let hint_card = show_hint_card
+            .then(|| motion::enter(div().child(self.render_hint_card_compact(&theme, t, cx)), "hint-card", 8., motion::FAST));
 
         // Keypad controls are self-explanatory; no tooltips to cover the board.
         let tool = |id: &'static str, ic: Icon, label: &'static str| Button::new(id).icon(ic).label(label).vertical().grow(true);
@@ -607,10 +641,10 @@ impl SudokuApp {
                 .when(active, |k| k.bg(theme.accent_soft))
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
-                .when(done, |k| k.opacity(0.3))
                 .on_click(cx.listener(move |this, _, _, cx| this.enter_digit(d, false, cx)))
                 .child(
-                    // Digit with its remaining count as a superscript.
+                    // Digit with its remaining count as a superscript; it
+                    // fades back once all nine are placed.
                     div()
                         .relative()
                         .child(
@@ -631,6 +665,9 @@ impl SudokuApp {
                                     .text_color(theme.text_faint)
                                     .child(remaining.to_string()),
                             )
+                        })
+                        .with_spring(("digit-done", d as u32), SpringAnimation::new(motion::SNAPPY).to(if done { 1.0 } else { 0.0 }), |w, v: f32| {
+                            w.opacity(1.0 - 0.7 * v.clamp(0.0, 1.0))
                         }),
                 );
             digits = digits.child(key);

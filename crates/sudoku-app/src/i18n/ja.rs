@@ -163,6 +163,8 @@ pub const STRINGS: Strings = Strings {
     toast_no_singles: "配置できるシングルはありません",
     minimal_mode: "ミニマルモード",
     minimal_mode_desc: "盤面だけを表示します。マスを左クリックで数字、右クリックでメモを入力します（選択中のすべてのマス）。",
+    animations: "アニメーション",
+    animations_desc: "選択、数字、ダイアログ、サイドパネルの動きを表示します。",
 
     shortcuts: [
         "数字を入力（メモモードでは候補メモ）",

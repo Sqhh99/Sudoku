@@ -26,6 +26,7 @@ fn main() {
     gpui_platform::application().with_assets(assets::Assets).run(|cx: &mut App| {
         let settings = Settings::load();
         cx.set_global(Locale(settings.language));
+        cx.set_reduce_motion(!settings.animations);
         actions::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         menus::install(cx);

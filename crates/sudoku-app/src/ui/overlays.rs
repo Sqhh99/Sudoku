@@ -7,9 +7,12 @@ use crate::i18n::{Language, Strings, fill, tr};
 use crate::theme::{Appearance, Theme};
 use crate::ui::app::{Overlay, SettingsPage, SudokuApp};
 use crate::ui::components::{Button, ButtonStyle, Switch, badge, caption, card, icon, kbd, segmented};
+use crate::ui::motion;
 use gpui::{
-    AnyElement, Context, FontWeight, IntoElement, MouseButton, ParentElement, Styled, Window, div, prelude::*, px,
+    Animation, AnimationExt, AnyElement, Context, FontWeight, IntoElement, MouseButton, ParentElement, Styled, Window,
+    div, ease_out_quint, prelude::*, px, relative,
 };
+use std::time::Duration;
 use sudoku_solver::Difficulty;
 
 impl SudokuApp {
@@ -26,6 +29,13 @@ impl SudokuApp {
             this.overlay = None;
             cx.notify();
         });
+        let dialog = card(&theme)
+            .id("dialog")
+            .w(px(width))
+            .p_5()
+            .shadow_2xl()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(content);
         Some(
             div()
                 .id("overlay")
@@ -34,18 +44,12 @@ impl SudokuApp {
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(gpui::black().opacity(0.35))
                 .occlude()
                 .on_mouse_down(MouseButton::Left, close)
-                .child(
-                    card(&theme)
-                        .id("dialog")
-                        .w(px(width))
-                        .p_5()
-                        .shadow_2xl()
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(content),
-                )
+                .child(motion::enter(dialog, ("dialog-enter", overlay as u32), 16., motion::NORMAL))
+                .with_animation(("overlay-fade", overlay as u32), Animation::new(motion::FAST), |d, t| {
+                    d.bg(gpui::black().opacity(0.35 * t))
+                })
                 .into_any_element(),
         )
     }
@@ -150,18 +154,27 @@ impl SudokuApp {
             card.child(list)
         };
 
+        let backdrop = theme.background;
         div()
             .id("game-menu-backdrop")
             .absolute()
             .inset_0()
             .flex()
             .flex_row()
-            .bg(theme.background.opacity(0.55))
             .occlude()
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.close_menu(cx)))
             // Centre the card over the board, not over board and side panel.
-            .child(div().flex_1().h_full().flex().items_center().justify_center().child(card))
+            .child(
+                div()
+                    .flex_1()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(motion::enter(card, "game-menu-enter", 16., motion::NORMAL)),
+            )
             .children(side_panel_width.map(|w| div().w(px(w)).flex_none()))
+            .with_animation("game-menu-fade", Animation::new(motion::FAST), move |d, t| d.bg(backdrop.opacity(0.55 * t)))
             .into_any_element()
     }
 
@@ -208,12 +221,14 @@ impl SudokuApp {
                     .text_color(theme.text_muted)
                     .children(level)
                     .child(
-                        div()
-                            .flex_1()
-                            .h(px(3.))
-                            .rounded_full()
-                            .bg(theme.border)
-                            .child(div().h_full().rounded_full().bg(theme.accent).w(gpui::relative(progress))),
+                        div().flex_1().h(px(3.)).rounded_full().bg(theme.border).child(
+                            // Fills up as the menu opens.
+                            div().h_full().rounded_full().bg(theme.accent).with_animation(
+                                "menu-progress",
+                                Animation::new(Duration::from_millis(700)).with_easing(ease_out_quint()),
+                                move |d, t| d.w(relative(progress * t)),
+                            ),
+                        ),
                     )
                     .child(format!("{}%", (progress * 100.0).round())),
             )
@@ -277,6 +292,12 @@ impl SudokuApp {
     pub(crate) fn render_toast(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let toast = self.toast.as_ref()?;
         let theme = Theme::get(cx);
+        // Rises in, stays, and fades out just before it is removed.
+        let phases = vec![
+            Animation::new(Duration::from_millis(220)).with_easing(ease_out_quint()),
+            Animation::new(Duration::from_millis(2140)),
+            Animation::new(Duration::from_millis(220)),
+        ];
         Some(
             div()
                 .absolute()
@@ -298,7 +319,15 @@ impl SudokuApp {
                         .text_sm()
                         .shadow_lg()
                         .child(icon(Icon::Info, px(15.), theme.background))
-                        .child(toast.text.clone()),
+                        .child(toast.text.clone())
+                        .with_animations(("toast", toast.id as u32), phases, |d, phase, t| {
+                            let shown = match phase {
+                                0 => t,
+                                1 => 1.0,
+                                _ => 1.0 - t,
+                            };
+                            d.opacity(shown).relative().top(px(12. * (1.0 - shown)))
+                        }),
                 )
                 .into_any_element(),
         )
@@ -342,7 +371,11 @@ impl SudokuApp {
         };
         div().flex().flex_col().gap_4().child(header).child(pages).child(
             // The shortcut list is long; keep the dialog inside the window.
-            div().id("settings-body").max_h(px(560.)).overflow_y_scroll().child(body),
+            div().id("settings-body").max_h(px(560.)).overflow_y_scroll().child(motion::fade_in(
+                div().child(body),
+                ("settings-page", page as u32),
+                motion::FAST,
+            )),
         )
     }
 
@@ -418,6 +451,12 @@ impl SudokuApp {
                 t.minimal_mode_desc,
                 Switch::new("minimal", self.settings.minimal_mode)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_minimal_mode(cx))),
+            ))
+            .child(toggle_row(
+                t.animations,
+                t.animations_desc,
+                Switch::new("animations", self.settings.animations)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_animations(cx))),
             ))
     }
 }

@@ -5,6 +5,7 @@ pub mod app;
 pub mod board;
 pub mod components;
 mod layout;
+pub mod motion;
 mod overlays;
 mod panel;
 mod selection_outline;

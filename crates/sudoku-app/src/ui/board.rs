@@ -3,12 +3,15 @@
 
 use crate::game::{Colors, Notes};
 use crate::theme::Theme;
+use crate::ui::motion;
 use crate::ui::selection_outline::{outline_loops, paint_selection};
 use gpui::{
-    App, BoxShadow, Bounds, FontWeight, Hsla, IntoElement, MouseButton, ParentElement, PathBuilder, Pixels, Point,
-    RenderOnce, Styled, Window, canvas, div, point, prelude::*, px,
+    Animation, AnimationExt, App, BoxShadow, Bounds, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
+    PathBuilder, Pixels, Point, RenderOnce, SpringAnimation, Styled, Window, canvas, div, point, prelude::*, px,
 };
+use std::f32::consts::PI;
 use std::rc::Rc;
+use std::time::Duration;
 use sudoku_core::{Candidate, Cell, CellSet, DigitSet, Grid, Unit, col_of, peers, row_of};
 use sudoku_solver::{Link, Role, Step};
 
@@ -33,6 +36,40 @@ pub enum Reveal {
     Area,
     /// Show the whole pattern, links and eliminations.
     Full,
+}
+
+/// Cells lighting up in a wave that spreads from `origin`, after the player
+/// completed a row, column or box (or the whole puzzle).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Flash {
+    pub origin: Cell,
+    pub cells: CellSet,
+    /// Changes for every new flash so its animation restarts.
+    pub serial: u64,
+}
+
+impl Flash {
+    /// Seconds the wave needs to travel one cell.
+    const STEP: f32 = 0.05;
+    /// Seconds each cell stays lit.
+    const PULSE: f32 = 0.45;
+
+    fn delay(&self, cell: Cell) -> f32 {
+        let dr = row_of(cell) as f32 - row_of(self.origin) as f32;
+        let dc = col_of(cell) as f32 - col_of(self.origin) as f32;
+        (dr * dr + dc * dc).sqrt() * Self::STEP
+    }
+
+    /// Length of the whole wave, in seconds.
+    pub fn total(&self) -> f32 {
+        self.cells.iter().map(|c| self.delay(c)).fold(0.0, f32::max) + Self::PULSE
+    }
+
+    /// Brightness (`0..=1`) of `cell` at normalised time `t` of the wave.
+    fn level(&self, cell: Cell, t: f32) -> f32 {
+        let x = (t * self.total() - self.delay(cell)) / Self::PULSE;
+        if (0.0..1.0).contains(&x) { (x * PI).sin() } else { 0.0 }
+    }
 }
 
 /// Outer corner radius of the board.
@@ -64,6 +101,15 @@ impl Geometry {
         let i = i as f32;
         let band = (i / 3.0).floor();
         self.thick + band * (3.0 * self.cell + 2.0 * self.thin + self.thick) + (i % 3.0) * (self.cell + self.thin)
+    }
+
+    /// [`Self::offset`] for a fractional row or column, for things moving
+    /// between cells.
+    pub fn offset_at(&self, i: f32) -> f32 {
+        let i = i.clamp(0.0, 8.0);
+        let (lo, hi) = (i.floor() as u8, i.ceil() as u8);
+        let (a, b) = (self.offset(lo), self.offset(hi));
+        a + (b - a) * i.fract()
     }
 
     /// Centre of a candidate's slot, relative to the board.
@@ -144,6 +190,10 @@ pub struct Board {
     pub pairs_filter: bool,
     /// Clicking a note paints it instead of selecting the cell.
     pub color_mode: bool,
+    /// The digit the player placed last, with a serial that restarts its
+    /// landing animation.
+    pub placed: Option<(Cell, u64)>,
+    pub flash: Option<Flash>,
     pub on_press: CellPressHandler,
     pub on_drag: CellDragHandler,
     pub on_candidate: CandidateHandler,
@@ -293,6 +343,15 @@ impl Board {
             return el;
         }
 
+        if let Some(flash) = self.flash.filter(|f| f.cells.contains(cell)) {
+            let color = theme.accent;
+            el = el.child(round_corner(div().absolute().inset_0(), corner, g.inner_radius()).with_animation(
+                ("flash", flash.serial as u32),
+                Animation::new(Duration::from_secs_f32(flash.total())),
+                move |d, t| d.bg(color.opacity(0.3 * flash.level(cell, t))),
+            ));
+        }
+
         // In a clash only the player's own digits turn red; a given they
         // clash with keeps its colour and gets a red-tinted cell instead.
         let conflict = value != 0 && self.conflicts.contains(cell);
@@ -313,18 +372,33 @@ impl Board {
             } else {
                 theme.value_text
             };
-            el = el.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(g.cell * 0.56))
-                    .font_weight(if given { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
-                    .text_color(color)
-                    .child(value.to_string()),
-            );
+            let size = g.cell * 0.56;
+            let digit = div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(size))
+                .font_weight(if given { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+                .text_color(color)
+                .child(value.to_string());
+            let just_placed = self.placed.filter(|(c, _)| *c == cell).map(|(_, serial)| serial as u32);
+            el = match just_placed {
+                // A digit that breaks a rule shakes; any other lands with a
+                // small bounce.
+                Some(serial) if conflict && !given => {
+                    let amplitude = g.cell * 0.07;
+                    el.child(digit.with_animation(("shake", serial), Animation::new(Duration::from_millis(420)), move |d, t| {
+                        let dx = (t * PI * 6.0).sin() * (1.0 - t) * amplitude;
+                        d.left(px(dx)).right(px(-dx))
+                    }))
+                }
+                Some(serial) => el.child(digit.with_animation(("pop", serial), Animation::new(Duration::from_millis(280)), move |d, t| {
+                    d.text_size(px(size * (0.55 + 0.45 * motion::ease_out_back(t)))).opacity((t * 3.0).min(1.0))
+                })),
+                None => el.child(digit),
+            };
         } else {
             let shown = self.shown_candidates(cell);
             if !shown.is_empty() {
@@ -425,16 +499,32 @@ impl RenderOnce for Board {
         for cell in 0..81u8 {
             board = board.child(self.render_cell(cell, &theme));
         }
-        if !self.hidden && !self.selection.is_empty() {
+        if !self.hidden && let Some(anchor) = self.cursor.filter(|c| self.selection.contains(*c)).or(self.selection.iter().next()) {
             let loops = outline_loops(self.selection);
             let (fill, stroke) = (theme.accent.opacity(0.13), theme.accent);
+            let outline = canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| paint_selection(bounds, g, &loops, fill, stroke, window),
+            )
+            .absolute()
+            .size(px(g.size()));
+            // A single selected cell glides to its new place. The springs
+            // run in cell units, so resizing the board does not move them,
+            // and follow the cursor while several cells are selected too, so
+            // the glide starts from the last cursor when that ends.
+            let single = self.selection.len() == 1;
+            let (col, row) = (col_of(anchor) as f32, row_of(anchor) as f32);
+            let shift = move |animated: f32, target: f32| {
+                px(if single { g.offset_at(animated) - g.offset_at(target) } else { 0. })
+            };
             board = board.child(
-                canvas(
-                    |_, _, _| {},
-                    move |bounds, _, window, _| paint_selection(bounds, g, &loops, fill, stroke, window),
-                )
-                .absolute()
-                .inset_0(),
+                outline
+                    .with_spring("selection-x", SpringAnimation::new(motion::SNAPPY).to(col), move |c, v: f32| {
+                        c.left(shift(v, col))
+                    })
+                    .with_spring("selection-y", SpringAnimation::new(motion::SNAPPY).to(row), move |c, v: f32| {
+                        c.map_element(|c| c.top(shift(v, row)))
+                    }),
             );
         }
         if !links.is_empty() {

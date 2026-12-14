@@ -2,9 +2,11 @@
 
 use crate::assets::Icon;
 use crate::theme::Theme;
+use crate::ui::motion;
 use gpui::{
-    AnyView, App, ClickEvent, Context, ElementId, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
-    Render, RenderOnce, SharedString, Styled, Svg, Window, div, prelude::*, px, svg,
+    AnimationExt, AnyView, App, ClickEvent, Context, ElementId, FontWeight, Hsla, Interpolate, IntoElement,
+    ParentElement, Pixels, Render, RenderOnce, SharedString, SpringAnimation, Styled, Svg, Window, div, prelude::*,
+    px, svg,
 };
 use std::rc::Rc;
 
@@ -281,22 +283,29 @@ impl Switch {
 impl RenderOnce for Switch {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Theme::get(cx);
-        let mut el = div()
-            .id(self.id)
+        let (off, on) = (theme.border, theme.accent);
+        let mut track = div()
+            .id("track")
             .flex_none()
             .w(px(38.))
             .h(px(22.))
             .p(px(2.))
             .flex()
             .rounded_full()
-            .cursor_pointer()
-            .bg(if self.on { theme.accent } else { theme.border })
-            .when(self.on, |d| d.justify_end())
-            .child(div().size(px(18.)).rounded_full().bg(gpui::white()).shadow_sm());
+            .cursor_pointer();
         if let Some(handler) = self.on_click {
-            el = el.on_click(move |e, w, cx| handler(e, w, cx));
+            track = track.on_click(move |e, w, cx| handler(e, w, cx));
         }
-        el
+        // The knob slides across and the track blends to the accent colour.
+        track.with_spring(
+            self.id,
+            SpringAnimation::new(motion::SNAPPY).to(if self.on { 1.0 } else { 0.0 }),
+            move |track, v: f32| {
+                track.bg(Hsla::interpolate(off, on, v.clamp(0.0, 1.0))).child(
+                    div().relative().left(px(16. * v)).size(px(18.)).rounded_full().bg(gpui::white()).shadow_sm(),
+                )
+            },
+        )
     }
 }
 

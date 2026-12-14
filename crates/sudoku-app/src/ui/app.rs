@@ -7,7 +7,8 @@ use crate::i18n::{Language, Locale, fill, tr};
 use crate::persistence::{self, Slot};
 use crate::settings::Settings;
 use crate::theme::{Appearance, Theme};
-use crate::ui::board::{CellPress, Reveal};
+use crate::ui::board::{CellPress, Flash, Reveal};
+use crate::ui::motion;
 use gpui::{
     App, ClipboardItem, Context, FocusHandle, Focusable, KeyDownEvent, Task, Window, prelude::*,
 };
@@ -15,8 +16,8 @@ use rand::SeedableRng;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
-use sudoku_core::{Cell, CellSet, DigitSet, Grid, col_of, row_of};
+use std::time::{Duration, Instant};
+use sudoku_core::{Cell, CellSet, DigitSet, Grid, Unit, col_of, row_of, units_of};
 use sudoku_generator::{Generated, GeneratorOptions, generate};
 use sudoku_solver::{Difficulty, SolveResult, Solver, SolverConfig, Step};
 
@@ -102,6 +103,14 @@ impl<T> Computed<T> {
     }
 }
 
+/// The side panel sliding open or shut.
+#[derive(Clone, Copy, Debug)]
+pub struct PanelMotion {
+    /// How far open the panel was when the motion started (`0..=1`).
+    from: f32,
+    start: Instant,
+}
+
 pub struct Toast {
     pub text: String,
     pub id: u64,
@@ -160,6 +169,16 @@ pub struct SudokuApp {
     pub(crate) persist_settings: bool,
     pub(crate) toast: Option<Toast>,
     toast_counter: u64,
+    /// The digit placed last, for its landing animation.
+    pub(crate) placed: Option<(Cell, u64)>,
+    /// Wave over the units completed by the last placement.
+    pub(crate) flash: Option<Flash>,
+    /// Counter that restarts the board animations.
+    motion_serial: u64,
+    /// Set by [`Self::animate_placement`] so that the following
+    /// [`Self::edited`] keeps the animation it started.
+    fresh_motion: bool,
+    panel_motion: Option<PanelMotion>,
     _ticker: Task<()>,
     _subscriptions: Vec<gpui::Subscription>,
 }
@@ -253,6 +272,11 @@ impl SudokuApp {
             persist_settings: persist,
             toast: None,
             toast_counter: 0,
+            placed: None,
+            flash: None,
+            motion_serial: 0,
+            fresh_motion: false,
+            panel_motion: None,
             _ticker: ticker,
             _subscriptions: vec![activation, appearance],
         };
@@ -301,16 +325,83 @@ impl SudokuApp {
         self.hint = None;
         self.hint_task = None;
         self.preview = None;
+        if !std::mem::take(&mut self.fresh_motion) {
+            self.placed = None;
+            self.flash = None;
+        }
         if self.game.is_complete() {
             self.game.clock.stop();
-            self.overlay = Some(Overlay::Solved);
+            // A wave over the whole board, then the summary.
+            let origin = self.placed.map(|(c, _)| c).or(self.cursor).unwrap_or(40);
+            self.motion_serial += 1;
+            let flash = Flash { origin, cells: CellSet::ALL, serial: self.motion_serial };
+            self.flash = Some(flash);
             self.clear_selection();
+            let delay = if cx.reduce_motion() { Duration::ZERO } else { Duration::from_secs_f32(flash.total() * 0.8) };
+            let revision = self.revision;
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(delay).await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.revision == revision && this.game.is_complete() && this.overlay.is_none() && !this.menu_visible() {
+                        this.overlay = Some(Overlay::Solved);
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
         } else {
             self.resume_clock();
         }
         self.save_games();
         self.ensure_analysis(cx);
         cx.notify();
+    }
+
+    /// Starts the landing animation of a digit just placed in `cell`, with
+    /// a wave over every row, column and box it completed. Call it right
+    /// before [`Self::edited`].
+    fn animate_placement(&mut self, cell: Cell) {
+        self.motion_serial += 1;
+        let serial = self.motion_serial;
+        let grid = self.game.grid();
+        let conflicts = self.game.conflicts();
+        let completed = units_of(cell)
+            .into_iter()
+            .map(Unit::cells)
+            .filter(|u| u.iter().all(|c| grid.value(c) != 0) && !u.intersects(conflicts))
+            .fold(CellSet::EMPTY, CellSet::union);
+        self.placed = Some((cell, serial));
+        self.flash = (!completed.is_empty()).then_some(Flash { origin: cell, cells: completed, serial });
+        self.fresh_motion = true;
+    }
+
+    /// How far open the side panel is (`0..=1`), mid-slide or at rest.
+    fn panel_position(&self) -> (f32, bool) {
+        let target = if self.settings.panel_open && !self.settings.minimal_mode { 1.0 } else { 0.0 };
+        let Some(m) = self.panel_motion else { return (target, true) };
+        let t = m.start.elapsed().as_secs_f32() / motion::PANEL.as_secs_f32();
+        if t >= 1.0 {
+            return (target, true);
+        }
+        (m.from + (target - m.from) * gpui::ease_in_out(t), false)
+    }
+
+    /// Side panel openness for this frame; keeps frames coming while it
+    /// slides.
+    pub(crate) fn panel_fraction(&mut self, window: &mut Window, cx: &App) -> f32 {
+        let (position, done) = self.panel_position();
+        if done || cx.reduce_motion() {
+            self.panel_motion = None;
+            return if self.settings.panel_open && !self.settings.minimal_mode { 1.0 } else { 0.0 };
+        }
+        window.request_animation_frame();
+        position
+    }
+
+    /// Call before changing whether the side panel shows.
+    fn start_panel_motion(&mut self) {
+        let (from, _) = self.panel_position();
+        self.panel_motion = Some(PanelMotion { from, start: Instant::now() });
     }
 
     /// Writes the current and previous games to disk.
@@ -806,10 +897,14 @@ impl SudokuApp {
             self.hint(cx);
             return;
         };
-        if let Some(p) = hint.step.placements.first() {
-            self.select_single(p.cell);
+        let placed = hint.step.placements.first().map(|p| p.cell);
+        if let Some(cell) = placed {
+            self.select_single(cell);
         }
         if self.game.apply_step(&hint.step) {
+            if let Some(cell) = placed {
+                self.animate_placement(cell);
+            }
             self.edited(cx);
         }
     }
@@ -859,9 +954,10 @@ impl SudokuApp {
         // Several selected cells always take notes: that is what
         // multi-selection is for.
         let notes = as_note || self.mode == InputMode::Notes || self.selection.len() > 1;
+        let placing = !notes && self.game.grid().value(cursor) != digit;
         let changed = if notes {
             self.game.toggle_notes(self.selection, digit)
-        } else if self.game.grid().value(cursor) == digit {
+        } else if !placing {
             self.game.clear_cells(CellSet::single(cursor))
         } else {
             self.game.set_value(cursor, digit)
@@ -869,6 +965,9 @@ impl SudokuApp {
         if changed {
             if !notes {
                 self.filter_digit = Some(digit);
+            }
+            if placing {
+                self.animate_placement(cursor);
             }
             self.edited(cx);
         }
@@ -972,13 +1071,17 @@ impl SudokuApp {
             cx.notify();
             return;
         }
-        let changed = if self.game.grid().value(popup.cell) == digit {
-            self.game.clear_cells(CellSet::single(popup.cell))
-        } else {
+        let placing = self.game.grid().value(popup.cell) != digit;
+        let changed = if placing {
             self.game.set_value(popup.cell, digit)
+        } else {
+            self.game.clear_cells(CellSet::single(popup.cell))
         };
         if changed {
             self.filter_digit = Some(digit);
+            if placing {
+                self.animate_placement(popup.cell);
+            }
             self.edited(cx);
         }
         cx.notify();
@@ -1006,6 +1109,7 @@ impl SudokuApp {
 
     pub(crate) fn toggle_minimal_mode(&mut self, cx: &mut Context<Self>) {
         let on = !self.settings.minimal_mode;
+        self.start_panel_motion();
         self.update_settings(|s| s.minimal_mode = on);
         self.popup = None;
         if on {
@@ -1110,6 +1214,7 @@ impl SudokuApp {
     }
 
     pub(crate) fn toggle_side_panel(&mut self, cx: &mut Context<Self>) {
+        self.start_panel_motion();
         let open = !self.settings.panel_open;
         self.update_settings(|s| s.panel_open = open);
         if open {
@@ -1117,6 +1222,13 @@ impl SudokuApp {
         } else {
             self.preview = None;
         }
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_animations(&mut self, cx: &mut Context<Self>) {
+        let on = !self.settings.animations;
+        self.update_settings(|s| s.animations = on);
+        cx.set_reduce_motion(!on);
         cx.notify();
     }
 

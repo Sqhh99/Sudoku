@@ -163,6 +163,8 @@ pub const STRINGS: Strings = Strings {
     toast_no_singles: "No singles to place",
     minimal_mode: "Minimalist mode",
     minimal_mode_desc: "Show only the board. Left-click a cell to enter a digit, right-click to write notes (in every selected cell).",
+    animations: "Animations",
+    animations_desc: "Animate selection, digits, dialogs and the side panel.",
 
     shortcuts: [
         "Enter digit (or pencil mark in notes mode)",

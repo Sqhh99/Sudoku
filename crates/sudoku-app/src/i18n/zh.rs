@@ -164,6 +164,8 @@ pub const STRINGS: Strings = Strings {
     toast_no_singles: "没有可填的唯一数",
     minimal_mode: "极简模式",
     minimal_mode_desc: "只显示盘面。左键点击格子填入数字，右键点击写入笔记（作用于所有选中的格子）。",
+    animations: "动画",
+    animations_desc: "为选择、数字、对话框和侧边栏启用过渡动画。",
 
     shortcuts: [
         "填入数字（笔记模式下为候选数）",

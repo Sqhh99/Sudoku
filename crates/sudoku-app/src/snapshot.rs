@@ -5,7 +5,7 @@
 //! of commands is executed, then the window is rendered to
 //! `out_dir/shot-N.png`. The app quits when the script ends.
 //!
-//! Commands: `wait`, `select:<cell>`, `digit:<d>`, `note:<d>`, `hint`,
+//! Commands: `wait`, `now` (capture without settling), `select:<cell>`, `digit:<d>`, `note:<d>`, `hint`,
 //! `apply`, `panel:hint|steps|path|stats`, `preview:<i>`, `theme`,
 //! `notes`, `menu`, `continue`, `overlay:settings|solved`, `keyspage`, `pause`, `auto`,
 //! `fill`, `addselect:<cell>`,
@@ -26,16 +26,22 @@ pub fn start(handle: WindowHandle<SudokuApp>, spec: String, cx: &mut App) {
         // Give the generator time to deliver the first puzzle.
         cx.background_executor().timer(Duration::from_millis(1500)).await;
         for (n, group) in script.split('|').enumerate() {
+            // `now` captures mid-animation instead of letting things settle.
+            let mut settle = Duration::from_millis(600);
             for cmd in group.split(',').filter(|c| !c.is_empty()) {
                 if cmd == "wait" {
                     cx.background_executor().timer(Duration::from_millis(1200)).await;
+                    continue;
+                }
+                if cmd == "now" {
+                    settle = Duration::ZERO;
                     continue;
                 }
                 let _ = handle.update(cx, |app, window, cx| app.run_command(cmd, window, cx));
                 cx.background_executor().timer(Duration::from_millis(150)).await;
             }
             // Let analysis tasks finish and a frame render.
-            cx.background_executor().timer(Duration::from_millis(600)).await;
+            cx.background_executor().timer(settle).await;
             // Draw explicitly: the display link does not fire while the screen
             // is locked or the window is hidden.
             let _ = cx.update_window(handle.into(), |_, window, cx| {

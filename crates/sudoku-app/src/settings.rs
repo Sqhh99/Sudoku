@@ -17,6 +17,8 @@ pub struct Settings {
     pub highlight_conflicts: bool,
     /// Only the board; digits are entered through a pop-up on the cell.
     pub minimal_mode: bool,
+    /// Animate interface transitions (off: reduce motion).
+    pub animations: bool,
 }
 
 impl Default for Settings {
@@ -28,6 +30,7 @@ impl Default for Settings {
             auto_candidates: false,
             highlight_conflicts: true,
             minimal_mode: false,
+            animations: true,
         }
     }
 }
@@ -58,6 +61,7 @@ impl Settings {
                 ("auto_candidates", v) => settings.auto_candidates = v == "true",
                 ("highlight_conflicts", v) => settings.highlight_conflicts = v != "false",
                 ("minimal_mode", v) => settings.minimal_mode = v == "true",
+                ("animations", v) => settings.animations = v != "false",
                 _ => {}
             }
         }
@@ -71,13 +75,14 @@ impl Settings {
             None => "system",
         };
         format!(
-            "language={}\nappearance={}\npanel_open={}\nauto_candidates={}\nhighlight_conflicts={}\nminimal_mode={}\n",
+            "language={}\nappearance={}\npanel_open={}\nauto_candidates={}\nhighlight_conflicts={}\nminimal_mode={}\nanimations={}\n",
             self.language.code(),
             appearance,
             self.panel_open,
             self.auto_candidates,
             self.highlight_conflicts,
-            self.minimal_mode
+            self.minimal_mode,
+            self.animations
         )
     }
 
@@ -104,6 +109,7 @@ mod tests {
             auto_candidates: true,
             highlight_conflicts: false,
             minimal_mode: true,
+            animations: false,
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
     }
