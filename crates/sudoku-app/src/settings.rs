@@ -123,4 +123,32 @@ mod tests {
         let s = Settings::parse("nonsense\nlanguage=xx\npanel_open=true");
         assert!(s.panel_open);
     }
+
+    /// Files written by newer versions (unknown keys) or edited by hand
+    /// (spaces, blank lines, odd values) still load what they can.
+    #[test]
+    fn unknown_keys_and_odd_values_are_tolerated() {
+        let s = Settings::parse(
+            "future_option=42\n\n  language = ja \nappearance=sepia\nminimal_mode=true\nanimations=false\nsolver.profile=fast=yes\n",
+        );
+        let defaults = Settings::default();
+        assert_eq!(s.language, Language::Japanese);
+        assert_eq!(
+            s.appearance, defaults.appearance,
+            "unknown appearance keeps the default"
+        );
+        assert!(s.minimal_mode);
+        assert!(!s.animations);
+        assert_eq!(s.panel_open, defaults.panel_open);
+        assert_eq!(s.auto_candidates, defaults.auto_candidates);
+        // Unknown keys are dropped on the next save, known ones survive.
+        let again = Settings::parse(&s.serialize());
+        assert_eq!(again, s);
+        assert!(!s.serialize().contains("future_option"));
+    }
+
+    #[test]
+    fn empty_file_gives_defaults() {
+        assert_eq!(Settings::parse(""), Settings::default());
+    }
 }

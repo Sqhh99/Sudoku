@@ -61,6 +61,7 @@ fn encode(grid: &Grid, keep_placements: bool) -> (String, String) {
             base.set_given(cell, v);
         }
     }
+    let values = base.to_values_string();
     for cell in 0..81u8 {
         let v = grid.value(cell);
         if v != 0 && keep_placements && !grid.is_given(cell) {
@@ -82,7 +83,7 @@ fn encode(grid: &Grid, keep_placements: bool) -> (String, String) {
             ops.push(format!("{}-{missing}", cell_name(cell)));
         }
     }
-    (base.to_values_string(), ops.join(" "))
+    (values, ops.join(" "))
 }
 
 /// A candidate that was eliminated earlier and whose return hides `effect`.

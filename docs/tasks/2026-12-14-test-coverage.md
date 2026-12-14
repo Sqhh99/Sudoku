@@ -2,7 +2,7 @@
 date: 2026-12-14
 updated: 2026-12-14
 type: task-list
-status: active
+status: completed
 scope: [sudoku-solver, sudoku-app, sudoku-generator, ci]
 related:
   - ./2026-12-12-hodoku-migration.md
@@ -34,21 +34,17 @@ related:
 
 | Phase | Total | Done | In Progress | Todo | Blocked | Deferred | Cancelled |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Phase 1 — Solver Technique & Pipeline Tests | 7 | 2 | 0 | 5 | 0 | 0 | 0 |
-| Phase 2 — Persistence & State Compatibility | 3 | 0 | 0 | 3 | 0 | 0 | 0 |
-| Phase 3 — Generator & CI Guardrails | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
-| **Total** | **12** | **2** | **0** | **10** | **0** | **0** | **0** |
+| Phase 1 — Solver Technique & Pipeline Tests | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
+| Phase 2 — Persistence & State Compatibility | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
+| Phase 3 — Generator & CI Guardrails | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
+| **Total** | **12** | **12** | **0** | **0** | **0** | **0** | **0** |
 
 ## Next up / Handoff notes
-- **Current focus:** `T1-03` … `T1-06`. Mine fixtures with
-  `MINE=<Technique,...> MINE_PUZZLES=100 cargo test --release -p sudoku-generator --test fixture_miner -- --ignored --nocapture`,
-  paste the `fixture(...)` lines into `crates/sudoku-solver/tests/techniques.rs`, and remove
-  the techniques from `PENDING`.
-- **Resume context:** branch `test-coverage`. A 100-puzzle survey (2026-12-14) found 36 of 37 remaining
-  techniques.
-  - **Missing:** `UniqueRectangle5`. Mine more puzzles or hand-craft a fixture.
-  - **No breaker:** `UniqueRectangle4/6` and `AvoidableRectangle1/2`. These need hand-written negatives.
-  - **Never mined:** `ForcingChain`, which the miner skips by default because it is slow.
+- **Current focus:** none — all 12 tasks done on branch `test-coverage` (PR #10). The
+  workspace has 74 tests (baseline 38).
+- **Resume context:** keep the ongoing rule below. New techniques must add fixtures, which
+  the coverage guard test in `techniques.rs` enforces. Mine them with
+  `MINE=<Technique> MINE_PUZZLES=100 cargo test --release -p sudoku-generator --test fixture_miner -- --ignored --nocapture`.
 
 ---
 
@@ -67,27 +63,32 @@ related:
     (`LockedPair`, `LockedTriple`, `NakedPair/Triple/Quadruple`, `HiddenPair/Triple/Quadruple`).
   - **Acceptance:** At least one positive case per finder path plus negative cases proving
     no false eliminations when the pattern is absent.
-- [ ] **T1-03** Regression fixtures for Fish (`fish.rs`) — `todo` · `P0` · `depends: T1-01`
+- [x] **T1-03** Regression fixtures for Fish (`fish.rs`) — `done` (2026-12-14, [work log](../work-logs/2026-12-14-technique-test-harness.md#follow-up-2026-12-14-rest-of-the-task-list-t1-03--t3-02), PR #10)
+  - 18 fixtures (every size × basic/finned/sashimi) plus `fish_geometry_and_fin_visibility`.
   - Cover Basic, Finned, and Sashimi X-Wing, Swordfish, and Jellyfish.
   - **Acceptance:** Each `FishKind` × size combination (or representative cases covering every
     branch in `fish.rs`) verifies exact eliminations and fin visibility rules.
-- [ ] **T1-04** Regression fixtures for Single-Digit & Wings (`single_digit.rs`, `wings.rs`) — `todo` · `P0` · `depends: T1-01`
+- [x] **T1-04** Regression fixtures for Single-Digit & Wings (`single_digit.rs`, `wings.rs`) — `done` (2026-12-14, [work log](../work-logs/2026-12-14-technique-test-harness.md#follow-up-2026-12-14-rest-of-the-task-list-t1-03--t3-02), PR #10)
+  - 10 fixtures; `VALIDITY_PUZZLES=200 … solver_validity` passes (93.6 s).
   - Cover `Skyscraper`, `TwoStringKite`, `TurbotFish`, `EmptyRectangle`, `WWing`, `XyWing`,
     and `XyzWing`.
   - **Acceptance:** Each technique triggers on a known fixture, eliminates only valid
     candidates, and passes `VALIDITY_PUZZLES=200 ... solver_validity`.
-- [ ] **T1-05** Regression fixtures for Uniqueness & Misc (`uniqueness.rs`, `misc.rs`) — `todo` · `P0` · `depends: T1-01`
+- [x] **T1-05** Regression fixtures for Uniqueness & Misc (`uniqueness.rs`, `misc.rs`) — `done` (2026-12-14, [work log](../work-logs/2026-12-14-technique-test-harness.md#follow-up-2026-12-14-rest-of-the-task-list-t1-03--t3-02), PR #10)
+  - 17 fixtures (UR5 needed a 1000-puzzle mine); negatives `avoidable_rectangles_ignore_givens` and `rectangles_span_two_boxes`.
   - Cover `BugPlusOne`, `UniqueRectangle1`–`6`, `HiddenRectangle`, `AvoidableRectangle1`–`2`,
     and `SueDeCoq`.
   - **Acceptance:** Includes at least one negative test verifying `AvoidableRectangle` never
     triggers on givens and `UniqueRectangle` requires the proper 2-box geometry.
-- [ ] **T1-06** Regression fixtures for Coloring, Chains, ALS & Forcing — `todo` · `P0` · `depends: T1-01`
+- [x] **T1-06** Regression fixtures for Coloring, Chains, ALS & Forcing — `done` (2026-12-14, [work log](../work-logs/2026-12-14-technique-test-harness.md#follow-up-2026-12-14-rest-of-the-task-list-t1-03--t3-02), PR #10)
+  - 17 fixtures; Forcing Chain is positive-only (no breaker).
   - Cover `coloring.rs` (`SimpleColors`, `MultiColors`), `chains.rs` (`RemotePair`,
     `XChain`, `XyChain`, `NiceLoop`), `als.rs` (`AlsXz`, `AlsXyWing`, `AlsXyChain`), and
     `forcing.rs` (`ForcingChain`, `BruteForce`).
   - **Acceptance:** Every finder has at least one deterministic fixture asserting both
     technique match and sound eliminations/placements.
-- [ ] **T1-07** End-to-end `Solver` & `SolverConfig` tests (`solver.rs`) — `todo` · `P1` · `depends: T1-01`
+- [x] **T1-07** End-to-end `Solver` & `SolverConfig` tests (`solver.rs`) — `done` (2026-12-14, [work log](../work-logs/2026-12-14-technique-test-harness.md#follow-up-2026-12-14-rest-of-the-task-list-t1-03--t3-02), PR #10)
+  - `crates/sudoku-solver/tests/solver.rs` (7 tests).
   - **Acceptance:** Verify search-order preference (easier technique chosen before harder),
     `SolverConfig::up_to`, `SolverConfig::singles_only`, `SolveResult::technique_counts`,
     `SolveResult::hardest`, score/difficulty calculation, and already-solved / unsolvable
@@ -97,16 +98,19 @@ related:
 
 ## Phase 2 — Persistence & State Compatibility (`crates/sudoku-app`)
 
-- [ ] **T2-01** Directory-isolated persistence tests (`crates/sudoku-app/src/persistence.rs`) — `todo` · `P1`
+- [x] **T2-01** Directory-isolated persistence tests (`crates/sudoku-app/src/persistence.rs`) — `done` (2026-12-14, [work log](../work-logs/2026-12-14-technique-test-harness.md#follow-up-2026-12-14-rest-of-the-task-list-t1-03--t3-02), PR #10)
+  - Private `Store { root }` in `persistence.rs`; tests use temporary directories.
   - Extract internal path-parameterized helpers so tests operate on a temporary directory
     without touching the user's real OS config directory.
   - **Acceptance:** Tests cover `save_current` / `load_current` (including `None` removal),
     `save_history_entry`, `remove_history_entry`, and sorting by `last_played` descending.
-- [ ] **T2-02** Backward compatibility & legacy migration tests (`persistence.rs`, `game.rs`) — `todo` · `P1` · `depends: T2-01`
+- [x] **T2-02** Backward compatibility & legacy migration tests (`persistence.rs`, `game.rs`) — `done` (2026-12-14, [work log](../work-logs/2026-12-14-technique-test-harness.md#follow-up-2026-12-14-rest-of-the-task-list-t1-03--t3-02), PR #10)
+  - Migration with/without `migrate`, garbage/empty/truncated/non-UTF-8 files, truncated candidates.
   - **Acceptance:** Verify legacy `previous-game.txt` migration with both `migrate = true`
     (moves into `history/` and deletes old file) and `migrate = false` (reads without
     modifying disk), plus graceful `None`/skip behavior on corrupted or truncated files.
-- [ ] **T2-03** Settings & game state round-trip edge cases (`settings.rs`, `game.rs`) — `todo` · `P2`
+- [x] **T2-03** Settings & game state round-trip edge cases (`settings.rs`, `game.rs`) — `done` (2026-12-14, [work log](../work-logs/2026-12-14-technique-test-harness.md#follow-up-2026-12-14-rest-of-the-task-list-t1-03--t3-02), PR #10)
+  - Settings tolerance tests; game state, undo safety and legacy/forward-compatible save tests.
   - **Acceptance:** Verify unknown keys in `settings.txt` are ignored safely for forward
     compatibility, and game save/load preserves player notes, manual cell/candidate colors,
     timer, and undo-safe state.
@@ -115,11 +119,13 @@ related:
 
 ## Phase 3 — Generator & CI Guardrails (`crates/sudoku-generator`, `.github/`)
 
-- [ ] **T3-01** Deterministic generator invariants (`crates/sudoku-generator`) — `todo` · `P2`
+- [x] **T3-01** Deterministic generator invariants (`crates/sudoku-generator`) — `done` (2026-12-14, [work log](../work-logs/2026-12-14-technique-test-harness.md#follow-up-2026-12-14-rest-of-the-task-list-t1-03--t3-02), PR #10)
+  - Invariant helper plus no-symmetry, determinism, cancel/limit and minimality tests (debug run 0.06 s).
   - **Acceptance:** Fast debug-mode unit tests verify unique-solution guarantees, given
     validity, and requested difficulty/rating expectations without slowing down
     `cargo test --workspace`.
-- [ ] **T3-02** Run release script unit tests in CI (`.github/workflows/ci.yml`) — `todo` · `P2`
+- [x] **T3-02** Run release script unit tests in CI (`.github/workflows/ci.yml`) — `done` (2026-12-14, [work log](../work-logs/2026-12-14-technique-test-harness.md#follow-up-2026-12-14-rest-of-the-task-list-t1-03--t3-02), PR #10)
+  - `release-scripts` job in `.github/workflows/build.yml` (there is no `ci.yml`).
   - **Acceptance:** Add a fast `python3 -m unittest discover -s .github/scripts -v` step to
     PR CI so changes to `.github/scripts/release.py` are validated automatically on every
     pull request.

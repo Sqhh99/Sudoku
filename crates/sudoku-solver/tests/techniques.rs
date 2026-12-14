@@ -15,8 +15,8 @@
 //! `crates/sudoku-generator/tests/fixture_miner.rs`.
 
 use Technique::*;
-use sudoku_core::{Grid, brute_force, cell_at};
-use sudoku_solver::{Solver, SolverConfig, Step, Technique};
+use sudoku_core::{CellSet, Grid, box_of, brute_force, cell_at, col_of, row_of, sees};
+use sudoku_solver::{Role, Solver, SolverConfig, Step, Technique};
 
 struct Fixture {
     technique: Technique,
@@ -309,50 +309,527 @@ const SUBSETS: &[Fixture] = &[
     ),
 ];
 
-/// Techniques that have no fixture yet (tracked in
-/// `docs/tasks/2026-12-14-test-coverage.md`). Shrinks to empty.
-const PENDING: &[Technique] = &[
-    XWing,
-    Swordfish,
-    Jellyfish,
-    FinnedXWing,
-    FinnedSwordfish,
-    FinnedJellyfish,
-    SashimiXWing,
-    SashimiSwordfish,
-    SashimiJellyfish,
-    RemotePair,
-    BugPlusOne,
-    Skyscraper,
-    TwoStringKite,
-    TurbotFish,
-    EmptyRectangle,
-    WWing,
-    XyWing,
-    XyzWing,
-    UniqueRectangle1,
-    UniqueRectangle2,
-    UniqueRectangle3,
-    UniqueRectangle4,
-    UniqueRectangle5,
-    UniqueRectangle6,
-    HiddenRectangle,
-    AvoidableRectangle1,
-    AvoidableRectangle2,
-    SueDeCoq,
-    SimpleColors,
-    MultiColors,
-    XChain,
-    XyChain,
-    NiceLoop,
-    AlsXz,
-    AlsXyWing,
-    AlsXyChain,
-    ForcingChain,
-    BruteForce,
+const FISH: &[Fixture] = &[
+    // row
+    fixture(
+        XWing,
+        "3...9...7...6..43.4......521..3...2.67...9.1323.5....4.6..4....9428..3.571.....4.",
+        "r7c4-1 r7c6-1",
+        "r1c6,r2c5,r2c6,r3c5,r3c6<>1",
+        Some("r7c6+1"),
+    ),
+    // col
+    fixture(
+        XWing,
+        ".8.9514.2.2...6.....52...9..5..1.783.3..7.....1....95.56.3....83..1..64.8........",
+        "r7c6-9 r8c6-9 r9c6-9",
+        "r8c3,r8c5,r9c3,r9c5<>9",
+        Some("r8c6+9"),
+    ),
+    // row
+    fixture(
+        Swordfish,
+        ".8.9514.2.2...6.....52...9..5..1.783.3..7.....1....95.56.3....83..1..64.8........",
+        "r7c6-9 r8c6-9 r9c6-9",
+        "r789c3<>9",
+        Some("r7c6+9"),
+    ),
+    // col
+    fixture(
+        Swordfish,
+        "..6.....797..2....42...7....6...14....3...6.8.4.269...6....8.....71..85.......31.",
+        "r4c4-57 r4c5-57 r5c1-57 r5c2-5 r5c8-7",
+        "r7c45<>7",
+        Some("r4c4+7"),
+    ),
+    // row
+    fixture(
+        Jellyfish,
+        ".8.9514.2.2...6.....52...9..5..1.783.3..7.....1....95.56.3....83..1..64.8........",
+        "r7c6-9 r8c6-9 r9c6-9",
+        "r8c3,r8c5,r9c3,r9c5<>9",
+        Some("r8c6+9"),
+    ),
+    // col
+    fixture(
+        Jellyfish,
+        "3...9...7...6..43.4......521..3...2.67...9.1323.5....4.6..4....9428..3.571.....4.",
+        "r7c4-1 r7c6-1",
+        "r1c6,r2c5,r2c6,r3c5,r3c6<>1",
+        Some("r7c6+1"),
+    ),
+    // row
+    fixture(
+        FinnedXWing,
+        "....3..47.4.7....37534..2..3...174.22...43.7..74269.3.61.3...8443....72.5..9.4316",
+        "r1c4-58 r8c4-58",
+        "r8c6<>5",
+        Some("r1c4+5"),
+    ),
+    // col
+    fixture(
+        FinnedXWing,
+        "2....3.7..7.1523..3...9.25.5.7...1.2........39.6...5.77....961.6..871925......73.",
+        "r7c2-34 r7c3-34 r9c1-4 r9c2-4 r9c3-4",
+        "r5c7<>4",
+        Some("r9c1+4"),
+    ),
+    // row
+    fixture(
+        FinnedSwordfish,
+        "...9..83.8..1.3..2..3..817...1..7.5.....597.1754.61.....6714..8.....23.7..7......",
+        "r3c4-24 r4c5-24 r4c7-9 r4c9-9",
+        "r9c9<>9",
+        Some("r4c7+9"),
+    ),
+    // col
+    fixture(
+        FinnedSwordfish,
+        ".1..74..5..6..219.5..8.13...5.41..2......7643.4....5198.5...........5....64..9.5.",
+        "r1c4-3 r2c1-3 r2c2-3",
+        "r6c45<>3",
+        Some("r2c2+3"),
+    ),
+    // row
+    fixture(
+        FinnedJellyfish,
+        ".1..74..5..6..219.5..8.13...5.41..2......7643.4....5198.5...........5....64..9.5.",
+        "r1c4-3 r2c1-3 r2c2-3",
+        "r6c45<>3",
+        Some("r2c2+3"),
+    ),
+    // col
+    fixture(
+        FinnedJellyfish,
+        ".1..74..5..6..219.5..8.13...5.41..2......7643.4....5198.5...........5....64..9.5.",
+        "r1c4-3 r2c1-3 r2c2-3",
+        "r7c6<>3",
+        Some("r1c4+3"),
+    ),
+    // row
+    fixture(
+        SashimiXWing,
+        "..15..7.64..1.65.8365.7....9.....46.6.4.1.85....6249......6...5..6.8...4.....76.9",
+        "r1c8-2 r2c8-2 r3c4-2 r3c6-2 r3c8-12",
+        "r1c2<>2",
+        Some("r2c8+2"),
+    ),
+    // col
+    fixture(
+        SashimiXWing,
+        "2....3.7..7.1523..3...9.25.5.7...1.2........39.6...5.77....961.6..871925......73.",
+        "r7c2-34 r7c3-34 r9c1-4 r9c2-4 r9c3-4",
+        "r1c23<>4",
+        Some("r9c1+4"),
+    ),
+    // row
+    fixture(
+        SashimiSwordfish,
+        ".1..74..5..6..219.5..8.13...5.41..2......7643.4....5198.5...........5....64..9.5.",
+        "r1c4-3 r2c1-3 r2c2-3",
+        "r7c6<>3",
+        Some("r1c4+3"),
+    ),
+    // col
+    fixture(
+        SashimiSwordfish,
+        "2....3.7..7.1523..3...9.25.5.7...1.2........39.6...5.77....961.6..871925......73.",
+        "r7c2-34 r7c3-34 r9c1-4 r9c2-4 r9c3-4",
+        "r1c2<>4",
+        Some("r7c3+4"),
+    ),
+    // row
+    fixture(
+        SashimiJellyfish,
+        "2....3.7..7.1523..3...9.25.5.7...1.2........39.6...5.77....961.643871925......73.",
+        "r1c9-48 r2c9-48 r3c9-48",
+        "r1c2<>8",
+        Some("r2c9+8"),
+    ),
+    // col
+    fixture(
+        SashimiJellyfish,
+        "2....3.7..7.1523.63...9.2515.7...1.2........39.6...5.77....961.643871925......73.",
+        "r1c9-48 r2c8-9",
+        "r1c2<>9",
+        Some("r2c8+9"),
+    ),
 ];
 
-const ALL_FIXTURES: &[&[Fixture]] = &[SINGLES, INTERSECTIONS, SUBSETS];
+const SINGLE_DIGIT_AND_WINGS: &[Fixture] = &[
+    // row
+    fixture(
+        Skyscraper,
+        "....8.934.4.3.176838.6..512.9....38..36..8291.2..3.64....82.179.7...582....7..45.",
+        "r1c1-2 r1c3-2 r9c1-169 r9c3-139",
+        "r8c4<>9",
+        Some("r9c1+9"),
+    ),
+    // col
+    fixture(
+        Skyscraper,
+        "2....3.7..7.1523..3...9.25.5.7...1.2........39.6...5.77....961.6..871925......73.",
+        "r7c2-34 r7c3-34 r9c1-4 r9c2-4 r9c3-4",
+        "r1c2,r1c3,r2c8,r2c9<>4",
+        Some("r9c1+4"),
+    ),
+    // row
+    fixture(
+        TwoStringKite,
+        "3...9...7...6..43.4..1...521..3...2.67...9.1323.5....4.6..4....9428..3.571.....4.",
+        "r1c2-8 r1c3-58 r1c6-8 r2c3-589 r3c3-89 r4c2-9 r7c6-1",
+        "r7c6<>5",
+        Some("r1c3+5"),
+    ),
+    // row
+    fixture(
+        TurbotFish,
+        "3...9...7...6..43.4......521..3...2.67...9.1323.5....4.6..4....9428..3.571.....4.",
+        "r1c3-58 r1c6-1 r2c3-589 r2c5-1 r2c6-1 r3c3-89 r3c5-1 r3c6-1 r7c4-1 r7c6-1",
+        "r4c2<>9",
+        Some("r2c3+9"),
+    ),
+    // col
+    fixture(
+        TurbotFish,
+        "2....3.7..7.1523..3...9.25.5.7...1.2........39.6...5.77....961.643871925......73.",
+        "r1c9-48 r2c9-48 r3c9-48",
+        "r5c7<>4",
+        Some("r1c9+4"),
+    ),
+    // box
+    fixture(
+        TurbotFish,
+        ".1.8.93...7.3125.9...6.78.1962481735.817.5.9..5.29.18...6..8.5..3...4..8....7.9..",
+        "r1c1-45 r1c8-4 r1c9-4 r2c1-4 r3c1-4 r3c3-45 r5c9-6 r6c3-4 r7c1-4 r7c2-4 r8c1-2 r8c3-5 r8c5-5 r8c8-26 r9c1-4 r9c8-46 r9c9-4",
+        "r1c9<>6",
+        Some("r5c9+6"),
+    ),
+    // box
+    fixture(
+        EmptyRectangle,
+        "2....3.7..7.1523..3...9.25.5.7...1.2........39.6...5.77....961.643871925......73.",
+        "r1c9-48 r2c9-48 r3c9-48",
+        "r5c7<>4",
+        Some("r1c9+4"),
+    ),
+    // any unit
+    fixture(
+        WWing,
+        ".8.29...19..4152..1.287.....1.6.8..9...13.....2...716...13..64...67...13..8.617.2",
+        "r4c1-3 r4c3-3 r5c2-9 r8c1-4 r8c2-4",
+        "r8c5,r9c1,r9c2<>5",
+        Some("r8c2+4"),
+    ),
+    // any unit
+    fixture(
+        XyWing,
+        "..6.....797..2....42...7....6...14....3...6.8.4.269...6....8.....71..85.......31.",
+        "r4c4-57 r4c5-57 r5c1-57 r5c2-5 r5c8-7",
+        "r6c13<>1",
+        Some("r5c1+5"),
+    ),
+    // any unit
+    fixture(
+        XyzWing,
+        ".......8..8.4....2..2..89175.1....9883...9...9.768........6.8...5.8.43..3.8..2..6",
+        "r1c1-46 r1c2-46 r1c3-46 r2c1-6 r2c3-6",
+        "r79c2<>4",
+        Some("r1c2+4"),
+    ),
+];
+
+const UNIQUENESS_AND_MISC: &[Fixture] = &[
+    // any unit
+    fixture(
+        BugPlusOne,
+        "21.3.96.8..6..2139.93.617.26321958749752483611..637925.61..429335..2641742..13586",
+        "r2c1-8 r2c4-7 r2c5-5 r3c4-5 r7c4-8 r7c5-7",
+        "r2c4=8",
+        Some("r2c1+8"),
+    ),
+    // any unit
+    fixture(
+        UniqueRectangle1,
+        ".1.8.9....7.3125.9...6.78.1962481735.817.5.9..5.29.18...6..8.5..3...4..8....7.9..",
+        "r1c1-3 r1c3-3 r8c5-5",
+        "r3c3<>4, r3c3<>5",
+        Some("r1c3+3"),
+    ),
+    // any unit
+    fixture(
+        UniqueRectangle2,
+        "..5..932...9352.86.236...5...4563297952.7....376..15482.7.....55.8...419.91.35.72",
+        "r1c1-4 r1c2-4 r1c4-48 r3c1-4 r7c2-3 r7c4-48 r7c5-9",
+        "r3c6,r7c5<>8",
+        Some("r1c4+8"),
+    ),
+    // row
+    fixture(
+        UniqueRectangle3,
+        "..15.27.64..1.65.8365.7....9.....46.6.4.1.85....6249......6...5..6.8...4.....76.9",
+        "r2c8-2 r3c8-12",
+        "r1c2<>8",
+        Some("r2c8+2"),
+    ),
+    // col
+    fixture(
+        UniqueRectangle3,
+        "..29..83.8.51.3..2..3..817...1.37.5...8.597.1754.61.....6714..8..9.823.7..739....",
+        "r3c4-24 r4c7-9 r4c9-9 r9c9-5",
+        "r2c7<>9",
+        Some("r4c9+9"),
+    ),
+    // box
+    fixture(
+        UniqueRectangle3,
+        ".......8..8.4....2..2..89175.1....9883...9...9.768........6.8...5.8.43..3.8..2..6",
+        "r1c1-46 r1c2-46 r1c3-46 r2c1-6 r2c3-6",
+        "r1c4,r1c5,r2c5<>3, r1c4,r1c5,r2c5<>5",
+        Some("r1c1+4"),
+    ),
+    // row
+    fixture(
+        UniqueRectangle4,
+        "..15.27.64..1.65.8365.7....9.....46.6.4.1.85....6249......6...5..6.8...4.....76.9",
+        "r2c8-2 r3c8-12",
+        "r1c58<>9",
+        Some("r2c8+2"),
+    ),
+    // col
+    fixture(
+        UniqueRectangle4,
+        ".3265...78674.35.2.59..2...7831642596.1..58745.4.....39465.7.2.3.524...62.8..6..5",
+        "r6c4-9",
+        "r36c5<>8",
+        Some("r6c4+9"),
+    ),
+    // box
+    fixture(
+        UniqueRectangle4,
+        "....9..4..8.....2..97.1...6..9..8..38.3.6......63.4...932.4.871....8...2..8732...",
+        "r8c4-56 r8c6-56",
+        "r5c46<>1",
+        Some("r8c4+5"),
+    ),
+    // any unit
+    fixture(
+        UniqueRectangle5,
+        "35.267...674..12351.2354.67.61..9..38...13..6.3.6251.8913..6.52..6...3..54..326.9",
+        "r4c5-8 r8c4-8",
+        "r9c4<>8",
+        Some("r4c5+8"),
+    ),
+    // row
+    fixture(
+        UniqueRectangle6,
+        "....82...7.2..9538986357241.2.87.9...7429.....91.3...2..97.368...79.8...1.85.....",
+        "r1c4-6 r2c5-1 r8c1-6",
+        "r1c2,r2c4<>1",
+        Some("r1c4+6"),
+    ),
+    // col
+    fixture(
+        UniqueRectangle6,
+        "42...7..3368..51...79..8..6.935..6.2.12.7...5...2..31.2...9..34.3.75..6........5.",
+        "r9c5-2",
+        "r2c8,r3c5<>2",
+        Some("r9c5+2"),
+    ),
+    // row
+    fixture(
+        HiddenRectangle,
+        ".......8..8.4....2..2..89175.1....9883...9...9.768........6.8...5.8.43..3.8..2..6",
+        "r1c1-46 r1c2-46 r1c3-46 r2c1-6 r2c3-6",
+        "r1c6<>5",
+        Some("r1c1+6"),
+    ),
+    // any unit
+    fixture(
+        AvoidableRectangle1,
+        "1..68............78.3......6..3....8......4...7..46.5..9.83...6...4...323...17..5",
+        "r1c2=2 r1c3=7 r1c7=5 r1c8=9 r2c4=5 r2c5=2 r3c2=5 r5c2=3 r5c6=8 r5c8=6 r6c3=8 r8c5=6 r2c6-9 r2c8-4 r3c4-1 r3c8-4 r4c3-25 r4c5-7 r4c6-15 r4c8-1 r9c3-4",
+        "r3c7<>2",
+        None,
+    ),
+    // any unit
+    fixture(
+        AvoidableRectangle2,
+        "...9.1.3.53.7......9..4..1.....1..5.452.8......86......2......16...7248..4....6.5",
+        "r1c2=8 r1c3=4 r1c5=5 r1c9=6 r2c3=1 r2c6=6 r3c3=6 r3c4=8 r3c6=3 r3c7=5 r4c2=6 r4c4=2 r4c6=4 r5c4=3 r5c6=7 r5c7=1 r5c8=6 r5c9=9 r6c1=1 r6c2=7 r6c5=9 r6c6=5 r7c3=5 r7c4=4 r7c6=8 r7c8=7 r8c2=1 r8c4=5 r9c3=7 r9c4=1 r9c6=9 r9c8=2 r4c7-3 r4c9-3",
+        "r4c1,r8c3<>3",
+        None,
+    ),
+    // row
+    fixture(
+        SueDeCoq,
+        ".......8..8.4....2..2..89175.1....9883...9...9.768........6.8...5.8.43..3.8..2..6",
+        "r1c1-46 r1c2-46 r1c3-46 r2c1-6 r2c3-6",
+        "r2c56<>3, r2c56<>5, r2c6<>6, r1c3<>9",
+        Some("r1c1+4"),
+    ),
+    // col
+    fixture(
+        SueDeCoq,
+        "..6.....797..2....42...7....6...14....3...6.8.4.269...6....8.....71..85.......31.",
+        "r4c4-57 r4c5-57 r5c1-57 r5c2-5 r5c8-7",
+        "r1c2<>1, r79c3<>2, r79c3<>5, r9c3<>8",
+        Some("r5c2+5"),
+    ),
+];
+
+const COLORING_CHAINS_ALS_FORCING: &[Fixture] = &[
+    // any unit
+    fixture(
+        SimpleColors,
+        "...9..83.8..1.3..2..3..817...1..7.5.....597.1754.61.....6714..8.....23.7..7......",
+        "r1c1-5 r3c1-5 r3c4-24 r4c5-24 r4c7-9 r4c9-9 r8c3-5 r9c1-3 r9c2-3",
+        "r9c9<>5",
+        Some("r3c1+5"),
+    ),
+    // any unit
+    fixture(
+        MultiColors,
+        ".8.9514.2.2...6.....52...9..5..1.783.3..7.....1....95.56.3....83..1..64.8........",
+        "r7c6-9 r8c6-9 r9c6-9",
+        "r7c3<>9",
+        Some("r7c6+9"),
+    ),
+    // any unit
+    fixture(
+        RemotePair,
+        "2....3.7..7.1523.63...9.2515.7...1.2........39.6...5.77....961.643871925......73.",
+        "r1c9-48 r2c8-9",
+        "r1c3<>4, r1c23<>8",
+        Some("r2c8+9"),
+    ),
+    // any unit
+    fixture(
+        XChain,
+        ".8.9514.2.2...6.....52...9..5..1.783.3..7.....1....95.56.3....83..1..64.8........",
+        "r7c6-9 r8c6-9 r9c6-9",
+        "r7c3,r9c5<>9",
+        Some("r7c6+9"),
+    ),
+    // any unit
+    fixture(
+        XyChain,
+        "..6.....797..2....42...7....6...14....3...6.8.4.269...6....8.....71..85.......31.",
+        "r4c4-57 r4c5-57 r5c1-57 r5c2-5 r5c8-7",
+        "r4c89<>3",
+        Some("r4c4+5"),
+    ),
+    // any unit
+    fixture(
+        NiceLoop,
+        "3...9...7...6..43.4......521..3...2.67...9.1323.5....4.6..4....9428..3.571.....4.",
+        "r7c4-1 r7c6-1",
+        "r1c6,r2c5,r2c6,r3c5,r3c6<>1",
+        Some("r7c6+1"),
+    ),
+    // row
+    fixture(
+        AlsXz,
+        ".2.....3....3.8...1.39..4....9..217..65.8129..1..935......34.....1..97..8..16.3.9",
+        "r8c5-2",
+        "r124c5<>5",
+        Some("r8c5+2"),
+    ),
+    // col
+    fixture(
+        AlsXz,
+        "..6.....797..2....42...7....6...14....3...6.8.4.269...6....8.....71..85.......31.",
+        "r4c4-57 r4c5-57 r5c1-57 r5c2-5 r5c8-7",
+        "r6c3<>1, r7c2,r8c5,r8c6<>3, r1c1<>5, r1c1<>8, r79c2<>9",
+        Some("r5c2+5"),
+    ),
+    // box
+    fixture(
+        AlsXz,
+        "..15..7.64....65.8365.7....9.....46.6.4.1.85....6249......6...5..6.8...4.....76.9",
+        "r1c8-2 r2c8-12 r3c4-12 r3c6-12 r3c8-12",
+        "r4c5<>3",
+        Some("r3c4+1"),
+    ),
+    // row
+    fixture(
+        AlsXyWing,
+        ".......8..8.4....2..2..89175.1....9883...9...9.768........6.8...5.8.43..3.8..2..6",
+        "r1c1-46 r1c2-46 r1c3-46 r2c1-6 r2c3-6",
+        "r78c1<>7",
+        Some("r1c1+4"),
+    ),
+    // col
+    fixture(
+        AlsXyWing,
+        "3...9...7...6..43.4......521..3...2.67...9.1323.5....4.6..4....9428..3.571.....4.",
+        "r7c4-1 r7c6-1",
+        "r23c5<>1",
+        Some("r7c4+1"),
+    ),
+    // box
+    fixture(
+        AlsXyWing,
+        "..15..7.64....65.8365.7....9.....46.6.4.1.85....6249......6...5..6.8...4.....76.9",
+        "r1c8-2 r2c8-12 r3c4-12 r3c6-12 r3c8-12",
+        "r1c2<>2",
+        Some("r3c6+2"),
+    ),
+    // row
+    fixture(
+        AlsXyChain,
+        "3...9...7...6..43.4......521..3...2.67...9.1323.5....4.6..4....9428..3.571.....4.",
+        "r7c4-1 r7c6-1",
+        "r1c6,r3c7<>1",
+        Some("r7c4+1"),
+    ),
+    // col
+    fixture(
+        AlsXyChain,
+        ".8.9514.2.2...6.....52...9..5..1.783.3..7.....1....95.56.3....83..1..64.8........",
+        "r5c1-2 r5c3-2 r5c6-2 r7c6-9 r8c6-9 r9c6-9",
+        "r46c3<>2",
+        Some("r5c3+2"),
+    ),
+    // box
+    fixture(
+        AlsXyChain,
+        ".8.9514.2.2...6.....52...9..5..1.783.3..7.....1....95.56.3....83..1..64.8........",
+        "r2c3-1 r5c1-2 r5c3-2 r5c6-2 r7c6-9 r8c6-9 r9c6-9",
+        "r9c3<>9",
+        Some("r2c3+1"),
+    ),
+    // any unit
+    fixture(
+        ForcingChain,
+        ".8.9............897.....51.......9....3...2....2415....1....4.53...8..9..697..8..",
+        "",
+        "r1c1<>1",
+        None,
+    ),
+    // any unit
+    fixture(
+        BruteForce,
+        ".2.....3....3.8...1.39..4....9..217..65.8129..1..935......34.....1..97..8..16.3.9",
+        "r8c5-2",
+        "r8c5=5",
+        Some("r8c5+2"),
+    ),
+];
+
+/// Techniques that have no fixture yet. Empty: every finder is covered;
+/// a new technique must come with fixtures (see the miner).
+const PENDING: &[Technique] = &[];
+
+const ALL_FIXTURES: &[&[Fixture]] = &[
+    SINGLES,
+    INTERSECTIONS,
+    SUBSETS,
+    FISH,
+    SINGLE_DIGIT_AND_WINGS,
+    UNIQUENESS_AND_MISC,
+    COLORING_CHAINS_ALS_FORCING,
+];
 
 // ------------------------------------------------------------------ harness
 
@@ -369,7 +846,10 @@ fn apply_op(grid: &mut Grid, op: &str) {
     let (kind, digits) = rest.split_at(1);
     for d in digits.bytes().map(|b| b - b'0') {
         match kind {
-            "=" => grid.set_value(cell, d),
+            "=" => {
+                assert_eq!(grid.value(cell), 0, "{op}: cell already filled");
+                grid.set_value(cell, d);
+            }
             "-" => assert!(grid.remove_candidate(cell, d), "{op}: candidate not present"),
             "+" => assert!(grid.add_candidate(cell, d), "{op}: candidate not allowed"),
             _ => panic!("bad operation {op}"),
@@ -483,6 +963,26 @@ fn subsets() {
     check_all(SUBSETS);
 }
 
+#[test]
+fn fish() {
+    check_all(FISH);
+}
+
+#[test]
+fn single_digit_patterns_and_wings() {
+    check_all(SINGLE_DIGIT_AND_WINGS);
+}
+
+#[test]
+fn uniqueness_and_misc() {
+    check_all(UNIQUENESS_AND_MISC);
+}
+
+#[test]
+fn coloring_chains_als_and_forcing() {
+    check_all(COLORING_CHAINS_ALS_FORCING);
+}
+
 /// A unit with two empty cells is not a full house: emptying a second cell
 /// of the fixture's row hides the step.
 #[test]
@@ -495,6 +995,122 @@ fn full_house_needs_a_single_gap() {
         found.iter().all(|s| s.effect() != "r1c5=4" && s.effect() != "r1c1=2"),
         "{found:?}"
     );
+}
+
+/// Fish: base and cover lines of the right size; eliminations in the cover
+/// lines outside the base lines; fins only for finned and sashimi fish, all
+/// in one box, and every elimination sees every fin.
+#[test]
+fn fish_geometry_and_fin_visibility() {
+    for f in FISH {
+        let grid = build(f.grid, f.ops);
+        let size = match f.technique {
+            XWing | FinnedXWing | SashimiXWing => 2,
+            Swordfish | FinnedSwordfish | SashimiSwordfish => 3,
+            _ => 4,
+        };
+        let basic = matches!(f.technique, XWing | Swordfish | Jellyfish);
+        for step in steps(f.technique, &grid) {
+            let area = |units: &[sudoku_core::Unit]| units.iter().fold(CellSet::EMPTY, |acc, u| acc | u.cells());
+            assert_eq!(step.base_units.len(), size, "{step}");
+            assert_eq!(step.cover_units.len(), size, "{step}");
+            let (base, cover) = (area(&step.base_units), area(&step.cover_units));
+            let fins: Vec<u8> = step
+                .highlights
+                .iter()
+                .filter(|(_, role)| *role == Role::Secondary)
+                .map(|(c, _)| c.cell)
+                .collect();
+            assert_eq!(fins.is_empty(), basic, "fins on {step}");
+            assert!(
+                fins.iter().all(|&c| box_of(c) == box_of(fins[0])),
+                "fins in several boxes: {step}"
+            );
+            for e in &step.eliminations {
+                assert!(
+                    cover.contains(e.cell) && !base.contains(e.cell),
+                    "outside the cover lines: {step}"
+                );
+                assert!(
+                    fins.iter().all(|&fin| sees(e.cell, fin)),
+                    "does not see every fin: {step}"
+                );
+            }
+        }
+    }
+}
+
+/// The corners of a rectangle step, from its description (`a/b r1c1,...`).
+fn corners(step: &Step) -> Vec<u8> {
+    let list = step.description.split_whitespace().nth(1).unwrap_or_default();
+    list.split(',').map(parse_cell).collect()
+}
+
+/// Unique, hidden and avoidable rectangles span exactly two rows, two
+/// columns and two boxes.
+#[test]
+fn rectangles_span_two_boxes() {
+    let rectangle = |t: Technique| {
+        matches!(
+            t,
+            UniqueRectangle1
+                | UniqueRectangle2
+                | UniqueRectangle3
+                | UniqueRectangle4
+                | UniqueRectangle5
+                | UniqueRectangle6
+                | HiddenRectangle
+                | AvoidableRectangle1
+                | AvoidableRectangle2
+        )
+    };
+    let distinct = |cells: &[u8], key: fn(u8) -> u8| {
+        let mut v: Vec<u8> = cells.iter().map(|&c| key(c)).collect();
+        v.sort_unstable();
+        v.dedup();
+        v.len()
+    };
+    let mut checked = 0;
+    for f in UNIQUENESS_AND_MISC.iter().filter(|f| rectangle(f.technique)) {
+        for step in steps(f.technique, &build(f.grid, f.ops)) {
+            let cells = corners(&step);
+            assert_eq!(cells.len(), 4, "{step}");
+            assert_eq!(distinct(&cells, row_of), 2, "{step}");
+            assert_eq!(distinct(&cells, col_of), 2, "{step}");
+            assert_eq!(distinct(&cells, box_of), 2, "{step}");
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
+}
+
+/// Avoidable rectangles rely on solved corners being the player's own
+/// placements: the same state with those values as givens yields nothing.
+#[test]
+fn avoidable_rectangles_ignore_givens() {
+    for f in UNIQUENESS_AND_MISC
+        .iter()
+        .filter(|f| matches!(f.technique, AvoidableRectangle1 | AvoidableRectangle2))
+    {
+        let placed = build(f.grid, f.ops);
+        let as_givens = Grid::parse(&placed.to_values_string()).unwrap();
+        let mut given = as_givens.clone();
+        // Keep the fixture's eliminations.
+        for op in f.ops.split_whitespace().filter(|op| op.contains('-')) {
+            apply_op(&mut given, op);
+        }
+        assert!(steps(f.technique, &placed).iter().any(|s| s.effect() == f.effect));
+        let found = steps(f.technique, &given);
+        assert!(
+            found.iter().all(|s| corners(s).iter().all(|&c| !given.is_given(c))),
+            "{found:?}"
+        );
+        assert!(
+            !found.iter().any(|s| s.effect() == f.effect),
+            "{:?}: {found:?}",
+            f.technique
+        );
+    }
 }
 
 #[test]

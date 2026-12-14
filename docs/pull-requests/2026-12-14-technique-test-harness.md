@@ -3,63 +3,85 @@ date: 2026-12-14
 type: pull-request
 status: ready
 branch: test-coverage
-scope: [sudoku-solver, sudoku-generator]
+scope: [sudoku-solver, sudoku-generator, sudoku-app, ci]
 related:
   - ../work-logs/2026-12-14-technique-test-harness.md
   - ../tasks/2026-12-14-test-coverage.md
 ---
 
-# PR: test(solver): technique regression harness, fixture miner and first fixtures
+# PR: test: technique regression suite, solver, persistence and generator tests
 
 - **Date:** 2026-12-14
 - **Branch:** `test-coverage` → `main` (base: `2040a2d`)
 - **Related records:** [work log](../work-logs/2026-12-14-technique-test-harness.md),
-  [task list: test coverage](../tasks/2026-12-14-test-coverage.md) (T1-01, T1-02 done)
+  [task list: test coverage](../tasks/2026-12-14-test-coverage.md) (all 12 tasks done)
 
 ## Related
-First step of the test-coverage task list: direct regression tests for the technique
-finders, which previously had none.
+Completes the test-coverage task list. The technique finders, the solver pipeline,
+persistence and the generator had few or no direct tests; the workspace goes from 38 to
+74 tests.
 
 ## What changed
-- **Harness (`crates/sudoku-solver/tests/techniques.rs`):**
+- **Technique regression harness (`crates/sudoku-solver/tests/techniques.rs`):**
   - **How it runs finders:** one technique at a time, through the public `Solver` / `SolverConfig` API. No solver API changes.
-  - **Fixture format:** a grid, placement and elimination operations, an expected effect, and an optional "breaker" candidate. Restoring the breaker must make the effect disappear (the negative case).
-  - **Checks on every fixture:**
-    - the puzzle has a unique solution;
-    - the fixture's candidates allow that solution;
-    - every reported step has the right technique and is sound;
-    - the expected effect is present, and gone once the breaker is applied.
-  - **Coverage guard:** every technique must either have a fixture or be listed in `PENDING`.
-- **Fixtures (T1-02):** 32 fixtures.
-  - Singles, intersections and every locked, naked and hidden subset size, with row, column and box variants.
-  - All have breakers except Full House, which gets a hand-written negative test instead.
-- **Fixture miner (`crates/sudoku-generator/tests/fixture_miner.rs`, `#[ignore]`):**
-  - Walks random minimal puzzles and prints ready-to-paste `fixture(...)` lines.
-  - For each technique and unit kind, keeps the earliest state it finds, together with a breaker.
-  - A 100-puzzle run found 36 of the 37 techniques still pending. The work log has the details.
-- **Records:** work log and task list update (2 of 12 done, handoff for T1-03 … T1-06).
+  - **Fixtures:** 94, covering every technique (`PENDING` is empty). Each one is a grid, operations, an expected effect, and usually a "breaker" candidate whose return must hide the effect.
+  - **Checks on every fixture:** a unique solution, sound steps, the expected effect present, and gone with the breaker.
+  - **Hand-written negatives:**
+    - fish geometry and fin visibility;
+    - unique, hidden and avoidable rectangles span two boxes;
+    - avoidable rectangles ignore givens;
+    - a full house needs a single gap.
+  - **Coverage guard:** every technique must have fixtures, so a new technique can't land without them.
+- **Fixture miner (`crates/sudoku-generator/tests/fixture_miner.rs`, `#[ignore]`):** prints ready-to-paste fixtures for any technique.
+- **Solver pipeline (`crates/sudoku-solver/tests/solver.rs`):**
+  - search order;
+  - config presets;
+  - counts, hardest step, score and difficulty;
+  - `solve_with_limit`;
+  - solved and unsolvable grids.
+- **Persistence (`crates/sudoku-app/src/persistence.rs`):**
+  - File access moved into a private `Store { root }`; the public API is unchanged.
+  - Tests run in temporary directories: save/load/remove, history order, legacy `previous-game.txt` migration (with and without), and corrupted files.
+- **Game & settings:**
+  - full player state survives a save;
+  - a restored game is undo-safe;
+  - legacy saves and unknown keys load;
+  - settings tolerate unknown keys and odd values.
+- **Generator:**
+  - invariants of generated puzzles;
+  - no-symmetry generation;
+  - seed determinism;
+  - cancel flag and attempt limit;
+  - minimality of minimal puzzles.
+- **CI (`.github/workflows/build.yml`):** new `release-scripts` job that runs `python3 -m unittest discover -s .github/scripts -v`.
+- **Records:** task list (completed), work log, PR record.
 
 ## Type of change
 - [ ] Bug fix
 - [ ] New feature
 - [ ] Performance or refactoring (no behavior change intended)
-- [x] Tests (plus docs)
+- [x] Tests (plus a small persistence refactor, CI and docs)
 
 ## Risks & Compatibility
-- Tests only; no production code changed.
+- Production change limited to the persistence refactor (`Store`), which keeps the same
+  paths, file names and public functions; covered by the new tests.
 - The miner is ignored, so it only compiles during `cargo test --workspace`.
+- The new CI job is a separate small `ubuntu-latest` job (Python only, no Rust build).
 - Fixtures pin each finder's current output. A deliberate change to a finder's output means re-mining or updating its fixture.
 
 ## How it was tested
-- [x] `cargo test --workspace` — pass (6 new solver integration tests)
+- [x] `cargo test --workspace` — pass (74 tests)
 - [x] `cargo clippy --workspace --all-targets -- -D warnings` — pass
 - [x] `cargo fmt --all --check` — pass
-- [x] Mutation check: a wrong expected effect and an invalid breaker both fail the harness.
+- [x] `VALIDITY_PUZZLES=200 cargo test --release -p sudoku-generator --test solver_validity -- --nocapture` — pass (93.6 s)
+- [x] `python3 -m unittest discover -s .github/scripts -v` — pass (6 tests)
+- [x] Mutation check: a wrong expected effect and an invalid breaker both fail the harness;
+  the two avoidable-rectangle fixtures failed until a miner encoding bug was fixed.
 
 ## Checklist
 - [ ] New user-facing strings are added to all three locales — N/A (no UI strings)
-- [ ] Solver/core changes pass `VALIDITY_PUZZLES=200 cargo test --release -p sudoku-generator --test solver_validity` — N/A (tests only; solver/core sources unchanged)
+- [x] Solver/core changes pass `VALIDITY_PUZZLES=200 cargo test --release -p sudoku-generator --test solver_validity` (no solver/core source changes; run anyway for T1-04)
 - [ ] UI changes are verified visually — N/A (no UI changes)
-- [ ] Changes to `settings.txt` or saved game / history formats preserve backward compatibility — N/A
+- [x] Changes to `settings.txt` or saved game / history formats preserve backward compatibility — formats unchanged; new tests cover legacy saves and the `previous-game.txt` migration
 - [x] Matching task list in `docs/tasks/` (`docs/tasks/2026-12-14-test-coverage.md`) is updated; `README.md` unaffected
-- [x] AI disclosure: Yes — harness, miner, fixtures and records were written with AI assistance; fixtures were mined from the solver and cross-checked against brute-force solutions, and the harness was mutation-checked.
+- [x] AI disclosure: Yes — harness, miner, fixtures and records were written with AI assistance; fixtures were mined from the solver and cross-checked against brute-force solutions, the harness was mutation-checked, and all checks above were run.
