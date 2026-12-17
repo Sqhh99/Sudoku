@@ -326,23 +326,16 @@ impl SudokuApp {
         let mut col = div().flex().flex_col().gap_3().child(
             div()
                 .flex()
-                .flex_col()
-                .gap_1()
+                .items_center()
+                .gap_2()
                 .child(
                     div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_sm()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(fill(t.steps_count, &[&visible.len()])),
-                        )
-                        .child(pills),
+                        .flex_1()
+                        .text_sm()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(fill(t.steps_count, &[&visible.len()])),
                 )
-                .child(div().text_xs().text_color(theme.text_faint).child(t.steps_hint)),
+                .child(pills),
         );
         if visible.is_empty() {
             return col
@@ -360,34 +353,78 @@ impl SudokuApp {
             .as_ref()
             .filter(|p| p.source == PreviewSource::Available)
             .map(|p| p.step.to_string());
-        for group in visible.chunk_by(|a, b| a.1.technique == b.1.technique) {
+        let hover = theme.surface_hover;
+        for (group_idx, group) in visible.chunk_by(|a, b| a.1.technique == b.1.technique).enumerate() {
             let tech = group[0].1.technique;
-            let mut group_card = section(theme).overflow_hidden().child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px_3()
-                    .py_2()
-                    .child(difficulty_dot(theme.difficulty(tech.difficulty()), 8.))
-                    .child(
+            let expanded = self.expanded_step_groups.contains(&tech);
+            let has_preview = selected
+                .as_deref()
+                .is_some_and(|sel| group.iter().any(|(_, s)| s.to_string() == sel));
+            let collapsed_preview = !expanded && has_preview;
+            let header = div()
+                .id(("step-group", group_idx as u32))
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .py_2()
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle_step_group(tech, cx)))
+                .child(icon(
+                    if expanded {
+                        Icon::ChevronDown
+                    } else {
+                        Icon::ChevronRight
+                    },
+                    px(14.),
+                    theme.text_faint,
+                ))
+                .child(difficulty_dot(theme.difficulty(tech.difficulty()), 8.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_sm()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child((t.technique)(tech)),
+                )
+                .when(collapsed_preview, |el| {
+                    el.child(
                         div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child((t.technique)(tech)),
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .px_1p5()
+                            .py(px(1.))
+                            .rounded_full()
+                            .bg(theme.accent_soft)
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme.accent)
+                            .child(icon(Icon::Eye, px(11.), theme.accent))
+                            .child(t.previewing_badge),
                     )
-                    .child(count_badge(group.len(), theme)),
-            );
-            for &(i, step) in group {
-                let is_selected = selected.as_deref() == Some(step.to_string().as_str());
-                let step_clone = step.clone();
-                group_card = group_card.child(hairline(theme)).child(
-                    step_row(("step", i as u32), step, is_selected, theme, t)
-                        .on_click(cx.listener(move |this, _, _, cx| this.preview_step(step_clone.clone(), cx))),
-                );
+                })
+                .child(count_badge(group.len(), theme));
+
+            let mut group_card = section(theme)
+                .overflow_hidden()
+                .when(collapsed_preview, |el| el.border_color(theme.accent.opacity(0.4)))
+                .child(header);
+            if expanded {
+                for &(i, step) in group {
+                    let is_selected = selected.as_deref() == Some(step.to_string().as_str());
+                    let step_clone = step.clone();
+                    group_card =
+                        group_card
+                            .child(hairline(theme))
+                            .child(step_row(("step", i as u32), step, is_selected, theme, t).on_click(
+                                cx.listener(move |this, _, _, cx| this.preview_step(step_clone.clone(), cx)),
+                            ));
+                }
             }
             col = col.child(group_card);
         }

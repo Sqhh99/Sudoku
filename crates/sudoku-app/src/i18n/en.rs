@@ -90,7 +90,6 @@ pub const STRINGS: Strings = Strings {
     filter_singles: "Singles",
     previewing_badge: "Previewing",
     steps_count: "{} steps",
-    steps_hint: "Click a step to preview it on the board.",
     no_matching_steps: "No matching steps",
     try_another_filter: "Try another filter.",
     solving_path: "Solving from the current position…",

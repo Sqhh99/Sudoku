@@ -55,8 +55,9 @@ installed you can build with `--no-default-features` to precompile them.
   coloured candidates, chain arrows and eliminations, then apply.
 * **Hint** tab: the progressive hint card, plus quick tools (set all singles,
   fill candidates, copy puzzle, restart).
-* **Steps** tab: every step currently available, grouped by technique and
-  filterable (all / advanced / singles), with board previews.
+* **Steps** tab: every step currently available, grouped into collapsible
+  technique cards (collapsed by default) and filterable (all / advanced /
+  singles), with board previews.
 * **Path** tab: the logical solution from the current position as a timeline,
   with a difficulty breakdown and a "key techniques only" filter.
 * **Stats** tab: difficulty, score, the techniques the puzzle requires and the

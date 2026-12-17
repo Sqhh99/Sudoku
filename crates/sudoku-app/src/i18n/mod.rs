@@ -199,7 +199,6 @@ pub struct Strings {
     pub previewing_badge: &'static str,
     /// `{}` = count.
     pub steps_count: &'static str,
-    pub steps_hint: &'static str,
     pub no_matching_steps: &'static str,
     pub try_another_filter: &'static str,
     pub solving_path: &'static str,
