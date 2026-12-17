@@ -5,7 +5,7 @@ use crate::assets::Icon;
 use crate::game::Game;
 use crate::game::Validity;
 use crate::i18n::{Language, Strings, fill, tr};
-use crate::theme::{Appearance, Theme};
+use crate::theme::{Appearance, ColorTheme, Theme, VisualEffect};
 use crate::ui::app::{MenuPage, Overlay, SettingsPage, SudokuApp};
 use crate::ui::components::{
     Button, ButtonStyle, Switch, badge, caption, card, difficulty_label, difficulty_meter, difficulty_tag, icon, kbd,
@@ -664,6 +664,24 @@ impl SudokuApp {
                 t.appearance_dark,
                 cx,
             ));
+        let mut colors = div().grid().grid_cols(4).gap_2();
+        for (color, name) in ColorTheme::ALL.into_iter().zip(t.color_theme_names) {
+            let selected = self.settings.color_theme == color;
+            colors = colors.child(
+                color_theme_tile(color, name, selected, theme)
+                    .on_click(cx.listener(move |this, _, window, cx| this.set_color_theme(color, window, cx))),
+            );
+        }
+        let mut effects = segmented(theme);
+        for (effect, name) in VisualEffect::ALL.into_iter().zip(t.visual_effect_names) {
+            effects = effects.child(
+                Button::new(("effect", effect as u32))
+                    .label(name)
+                    .active(self.settings.visual_effect == effect)
+                    .grow(true)
+                    .on_click(cx.listener(move |this, _, window, cx| this.set_visual_effect(effect, window, cx))),
+            );
+        }
         let display = grouped_card(theme)
             .child(toggle_row(
                 t.minimal_mode,
@@ -682,6 +700,8 @@ impl SudokuApp {
             ));
         settings_sections()
             .child(settings_group(t.theme, themes, theme))
+            .child(settings_group(t.color_theme, colors, theme))
+            .child(settings_group(t.visual_effect, effects, theme))
             .child(settings_group(t.display, display, theme))
     }
 
@@ -784,6 +804,64 @@ fn settings_nav_item(
     };
     item.child(icon(ic, px(16.), icon_color))
         .child(div().flex_1().min_w_0().truncate().text_color(text_color).child(label))
+}
+
+/// A choice of colour theme: a few cells of the board in its colours (for the
+/// current light or dark appearance) over its name.
+fn color_theme_tile(color: ColorTheme, name: &'static str, selected: bool, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+    let look = Theme::new(color, theme.appearance, VisualEffect::Solid);
+    let cell = |bg, digit: &'static str, fg| {
+        div()
+            .size(px(20.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(bg)
+            .text_color(fg)
+            .text_xs()
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(digit)
+    };
+    let preview = div()
+        .h(px(44.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_lg()
+        .bg(look.background)
+        .child(
+            div()
+                .flex()
+                .gap(px(1.))
+                .p(px(1.))
+                .bg(look.board_lines)
+                .child(cell(look.cell, "5", look.given_text))
+                .child(cell(look.cell_same_digit, "3", look.value_text))
+                .child(cell(look.accent, "8", look.on_accent)),
+        );
+    let hover = theme.surface_hover;
+    div()
+        .id(("color-theme", color as u32))
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .p_1()
+        .rounded_xl()
+        .border_2()
+        .border_color(if selected { theme.accent } else { theme.border })
+        .cursor_pointer()
+        .when(!selected, |el| el.hover(move |s| s.bg(hover)))
+        .child(preview)
+        .child(
+            div()
+                .truncate()
+                .text_center()
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(if selected { theme.accent } else { theme.text_muted })
+                .child(name),
+        )
 }
 
 /// The column of groups that makes up a settings section.

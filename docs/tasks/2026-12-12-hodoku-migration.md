@@ -1,6 +1,6 @@
 ---
 date: 2026-12-12
-updated: 2026-12-14
+updated: 2026-12-17
 type: task-list
 status: active
 scope: [sudoku-core, sudoku-solver, sudoku-generator, sudoku-app]
@@ -13,7 +13,7 @@ related:
 
 # Task List: HoDoKu → Rust/GPUI Migration
 
-- **Created:** 2026-12-12 · **Last updated:** 2026-12-14 (synced with `main` at `aae30a8`)
+- **Created:** 2026-12-12 · **Last updated:** 2026-12-17 (synced with `main` at `aae30a8`)
 - **Goal:** Track remaining feature parity with the original Java [HoDoKu](../../HoDoKu)
   solver, trainer, and desktop app, alongside Rust/GPUI desktop polish.
 - **Current baseline (`main`):** 51 solving techniques implemented in `sudoku-solver`
@@ -29,11 +29,11 @@ related:
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Phase 1 — Solver Rating Parity | 8 | 4 | 0 | 4 | 0 | 0 | 0 |
 | Phase 2 — Trainer & Power-User Aids | 7 | 3 | 0 | 4 | 0 | 0 | 0 |
-| Phase 3 — Solver & Generator Config | 6 | 1 | 0 | 5 | 0 | 0 | 0 |
+| Phase 3 — Solver & Generator Config | 6 | 1 | 1 | 4 | 0 | 0 | 0 |
 | Phase 4 — Expert Techniques & Diagnostics | 8 | 0 | 0 | 8 | 0 | 0 | 0 |
 | Phase 5 — Ecosystem, Export & CLI | 5 | 0 | 0 | 5 | 0 | 0 | 0 |
 | Modernization — Desktop UX & Packaging | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **37** | **11** | **0** | **26** | **0** | **0** | **0** |
+| **Total** | **37** | **11** | **1** | **25** | **0** | **0** | **0** |
 
 ## Next up / Handoff notes
 - **Recommended next picks (Rating Parity):** `P1-05` (Franken & Finned Franken Fish) or
@@ -113,8 +113,10 @@ these aligns puzzle ratings and solution paths closely with HoDoKu.
   - **Scope:** Extend `Symmetry` in `crates/sudoku-generator/src/lib.rs` (beyond `None` / `Rotational`: horizontal, vertical, diagonal, 4-way, 8-way) and add a 9×9 clue-layout pattern editor.
 - [ ] **P3-05** Configuration File Import / Export (`.hcfg`) — `todo` · `P2` · `depends: P3-02`
   - **HoDoKu ref:** `Options.java` (`*.hcfg`) — export/import full solver & UI presets.
-- [ ] **P3-06** Theme Palette & Font Customization — `todo` · `P2`
+- [ ] **P3-06** Theme Palette & Font Customization — `in-progress` · `P2`
   - **HoDoKu ref:** `ConfigColorPanel.java`, `MyFontChooser.java` — user-configurable overrides for `theme.rs` colors and board fonts.
+  - **Done (2026-12-17, [work log](../work-logs/2026-12-17-color-themes-and-window-effects.md)):** eight built-in colour themes and window effects (frosted glass, acrylic).
+  - **Remaining:** user-defined colour overrides and board font selection.
 
 ---
 

@@ -44,6 +44,7 @@ fn main() {
                     appears_transparent: true,
                     traffic_light_position: Some(point(px(18.), px(18.))),
                 }),
+                window_background: settings.visual_effect.window_background(),
                 window_min_size: Some(size(px(640.), px(640.))),
                 ..Default::default()
             };
@@ -53,7 +54,7 @@ fn main() {
                 let appearance = settings
                     .appearance
                     .unwrap_or(Appearance::from_window(window.appearance()));
-                cx.set_global(Theme::new(appearance));
+                cx.set_global(Theme::new(settings.color_theme, appearance, settings.visual_effect));
                 cx.new(|cx| SudokuApp::new(settings, persist, window, cx))
             });
             #[cfg(feature = "snapshot")]

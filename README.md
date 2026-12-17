@@ -72,8 +72,12 @@ installed you can build with `--no-default-features` to precompile them.
 * On Windows the title bar draws its own minimize, maximize / restore and close
   buttons, with undo, redo and settings on the left and the side-panel toggle on
   the right; dragging, double-click to maximize and Snap work as usual.
+* Eight colour themes (Indigo, Ocean, Forest, Plum, Sepia, Nord, Solarized,
+  Graphite), each in light and dark, and three window effects: solid, frosted
+  glass and acrylic. The glass effects blur the desktop behind the window; the
+  board and dialogs stay opaque so they are easy to read.
 * A settings dialog (gear icon, `⌘,`) with a section rail: Appearance (system /
-  light / dark, minimalist mode, animations), Gameplay (candidates, conflicts),
+  light / dark, colour theme, window effect, minimalist mode, animations), Gameplay (candidates, conflicts),
   Shortcuts (grouped keyboard commands) and General (language, reset to defaults).
 * Settings and games are remembered between launches
   (`~/Library/Application Support/sudoku/settings.txt` on macOS).
@@ -91,7 +95,9 @@ Inside the app:
 
 * `game.rs` – UI-independent game state: the logical grid the solver uses,
   the player's notes kept separately, history, clock, mistakes; unit tested.
-* `theme.rs` – light/dark palettes; views never hard-code colours.
+* `theme.rs` – colour themes (light and dark palettes) and window effects; views
+  never hard-code colours. To add a theme, add its two palettes, a `ColorTheme`
+  variant and its name in `i18n/`; tests check its contrast.
 * `i18n/` – one `Strings` table per language (`en.rs`, `ja.rs`, `zh.rs`); views
   never hard-code text. To add a language, copy `en.rs`, translate it and add a
   `Language` variant. Step notation from the solver (`r1c2<>5`, chains) is

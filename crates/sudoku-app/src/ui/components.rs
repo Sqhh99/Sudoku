@@ -36,7 +36,7 @@ impl Render for Tooltip {
             .px_2()
             .py_1()
             .rounded_md()
-            .bg(theme.surface_raised)
+            .bg(theme.tooltip)
             .border_1()
             .border_color(theme.border)
             .shadow_md()

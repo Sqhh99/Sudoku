@@ -14,7 +14,7 @@
 //! `lang:en|ja|zh`, `sidepanel` (toggle), `resize:<w>x<h>`, `color`,
 //! `paint:<1-6>`, `paintnote:<cell>.<digit>`, `pairs`, `singles`, `solvenext`,
 //! `minimal`, `chrome:windows|mac`, `click:<cell>`, `rclick:<cell>`, `popdigit:<d>`,
-//! `puzzle:<81 chars>`.
+//! `puzzle:<81 chars>`, `colortheme:<code>`, `effect:solid|frosted|acrylic`.
 
 use crate::i18n::Language;
 use crate::ui::app::{Overlay, Panel, SudokuApp};
@@ -129,6 +129,17 @@ impl SudokuApp {
             }
             "pathkey" => self.toggle_path_key_only(cx),
             "theme" => self.toggle_theme(window, cx),
+            // Codes as in the settings file.
+            "colortheme" => {
+                if let Some(color) = crate::theme::ColorTheme::from_code(arg) {
+                    self.set_color_theme(color, window, cx);
+                }
+            }
+            "effect" => {
+                if let Some(effect) = crate::theme::VisualEffect::from_code(arg) {
+                    self.set_visual_effect(effect, window, cx);
+                }
+            }
             "settingspage" => {
                 use crate::ui::app::SettingsPage;
                 self.settings_page = match arg {

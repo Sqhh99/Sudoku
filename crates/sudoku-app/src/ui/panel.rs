@@ -55,7 +55,9 @@ impl SudokuApp {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .shadow_sm()
+            .bg(theme.panel)
+            // A shadow would show through glass as a dark patch.
+            .when(!theme.effect.is_glass(), |el| el.shadow_sm())
             .child(tabs)
             .child(hairline(&theme))
             .child(

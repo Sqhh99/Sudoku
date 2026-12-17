@@ -1,6 +1,6 @@
-//! Light and dark colour palettes.
+//! Colour themes, each in light and dark, and window materials.
 
-use gpui::{App, Global, Hsla, WindowAppearance, rgb};
+use gpui::{App, Global, Hsla, Rgba, WindowAppearance, WindowBackgroundAppearance, rgb};
 use sudoku_solver::{Difficulty, Role};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,23 +25,464 @@ impl Appearance {
     }
 }
 
+/// A family of colours. Each has a light and a dark palette, so the choice is
+/// independent of [`Appearance`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ColorTheme {
+    #[default]
+    Indigo,
+    Ocean,
+    Forest,
+    Plum,
+    Sepia,
+    Nord,
+    Solarized,
+    Graphite,
+}
+
+impl ColorTheme {
+    /// In the order of the settings page and of
+    /// [`Strings::color_theme_names`](crate::i18n::Strings::color_theme_names).
+    pub const ALL: [ColorTheme; 8] = [
+        Self::Indigo,
+        Self::Ocean,
+        Self::Forest,
+        Self::Plum,
+        Self::Sepia,
+        Self::Nord,
+        Self::Solarized,
+        Self::Graphite,
+    ];
+
+    /// Name in the settings file.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Indigo => "indigo",
+            Self::Ocean => "ocean",
+            Self::Forest => "forest",
+            Self::Plum => "plum",
+            Self::Sepia => "sepia",
+            Self::Nord => "nord",
+            Self::Solarized => "solarized",
+            Self::Graphite => "graphite",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.code() == code)
+    }
+
+    fn palette(self, appearance: Appearance) -> &'static Palette {
+        let (light, dark) = match self {
+            Self::Indigo => (&INDIGO_LIGHT, &INDIGO_DARK),
+            Self::Ocean => (&OCEAN_LIGHT, &OCEAN_DARK),
+            Self::Forest => (&FOREST_LIGHT, &FOREST_DARK),
+            Self::Plum => (&PLUM_LIGHT, &PLUM_DARK),
+            Self::Sepia => (&SEPIA_LIGHT, &SEPIA_DARK),
+            Self::Nord => (&NORD_LIGHT, &NORD_DARK),
+            Self::Solarized => (&SOLARIZED_LIGHT, &SOLARIZED_DARK),
+            Self::Graphite => (&GRAPHITE_LIGHT, &GRAPHITE_DARK),
+        };
+        match appearance {
+            Appearance::Light => light,
+            Appearance::Dark => dark,
+        }
+    }
+}
+
+/// What the window is made of. The glass effects blur whatever is behind the
+/// window; the board, dialogs and pop-ups stay opaque, since GPUI cannot blur
+/// the window's own content behind them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VisualEffect {
+    #[default]
+    Solid,
+    /// Neutral and fairly clear.
+    Frosted,
+    /// Denser and tinted with the accent colour.
+    Acrylic,
+}
+
+impl VisualEffect {
+    pub const ALL: [VisualEffect; 3] = [Self::Solid, Self::Frosted, Self::Acrylic];
+
+    /// Name in the settings file.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Solid => "solid",
+            Self::Frosted => "frosted",
+            Self::Acrylic => "acrylic",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|e| e.code() == code)
+    }
+
+    pub fn is_glass(self) -> bool {
+        self != Self::Solid
+    }
+
+    pub fn window_background(self) -> WindowBackgroundAppearance {
+        if self.is_glass() {
+            WindowBackgroundAppearance::Blurred
+        } else {
+            WindowBackgroundAppearance::Opaque
+        }
+    }
+}
+
+/// The colours that differ between themes; [`Theme`] derives the rest.
+struct Palette {
+    background: u32,
+    surface: u32,
+    surface_raised: u32,
+    surface_hover: u32,
+    border: u32,
+    /// Also the colour of the givens.
+    text: u32,
+    text_muted: u32,
+    text_faint: u32,
+    /// Also the colour of the player's digits, so it must not look like the
+    /// red of a wrong one.
+    accent: u32,
+    on_accent: u32,
+    board_lines: u32,
+    board_thin_lines: u32,
+    cell: u32,
+    cell_peer: u32,
+    cell_same_digit: u32,
+    candidate_text: u32,
+}
+
+const INDIGO_LIGHT: Palette = Palette {
+    background: 0xf3f4f8,
+    surface: 0xffffff,
+    surface_raised: 0xf8f9fc,
+    surface_hover: 0xeef0f6,
+    border: 0xe3e6ee,
+    text: 0x161a26,
+    text_muted: 0x5f677a,
+    text_faint: 0x9aa1b2,
+    accent: 0x5b5bd6,
+    on_accent: 0xffffff,
+    board_lines: 0x2b3040,
+    board_thin_lines: 0xc4c8d4,
+    cell: 0xffffff,
+    cell_peer: 0xeef0fb,
+    cell_same_digit: 0xdcdcf8,
+    candidate_text: 0x7a8296,
+};
+const INDIGO_DARK: Palette = Palette {
+    background: 0x0d0f14,
+    surface: 0x161921,
+    surface_raised: 0x1c2029,
+    surface_hover: 0x252a35,
+    border: 0x2a2f3b,
+    text: 0xe8eaf0,
+    text_muted: 0x99a1b3,
+    text_faint: 0x5d6577,
+    accent: 0x8b8bf5,
+    on_accent: 0x0d0f14,
+    board_lines: 0x4a5163,
+    board_thin_lines: 0x2b303c,
+    cell: 0x1a1d26,
+    cell_peer: 0x22263a,
+    cell_same_digit: 0x2e3160,
+    candidate_text: 0x8a92a6,
+};
+const OCEAN_LIGHT: Palette = Palette {
+    background: 0xeef5f9,
+    surface: 0xffffff,
+    surface_raised: 0xf5fafc,
+    surface_hover: 0xe6f0f5,
+    border: 0xd8e5ec,
+    text: 0x0f2230,
+    text_muted: 0x506877,
+    text_faint: 0x8ea4b1,
+    accent: 0x0b729c,
+    on_accent: 0xffffff,
+    board_lines: 0x1f3b4d,
+    board_thin_lines: 0xbccdd7,
+    cell: 0xffffff,
+    cell_peer: 0xe7f3f9,
+    cell_same_digit: 0xcbe6f3,
+    candidate_text: 0x6c8494,
+};
+const OCEAN_DARK: Palette = Palette {
+    background: 0x08131b,
+    surface: 0x0f1d27,
+    surface_raised: 0x142531,
+    surface_hover: 0x1c303e,
+    border: 0x223847,
+    text: 0xe3eef5,
+    text_muted: 0x8fa8b7,
+    text_faint: 0x557081,
+    accent: 0x4cc2ee,
+    on_accent: 0x08131b,
+    board_lines: 0x41606f,
+    board_thin_lines: 0x223642,
+    cell: 0x12222d,
+    cell_peer: 0x173040,
+    cell_same_digit: 0x1c4660,
+    candidate_text: 0x7f9aaa,
+};
+const FOREST_LIGHT: Palette = Palette {
+    background: 0xf1f6f1,
+    surface: 0xffffff,
+    surface_raised: 0xf6faf6,
+    surface_hover: 0xe8f0e8,
+    border: 0xdbe6db,
+    text: 0x14241a,
+    text_muted: 0x536859,
+    text_faint: 0x92a597,
+    accent: 0x2b7a4b,
+    on_accent: 0xffffff,
+    board_lines: 0x25402f,
+    board_thin_lines: 0xc0cec3,
+    cell: 0xffffff,
+    cell_peer: 0xe9f4ec,
+    cell_same_digit: 0xcfe8d6,
+    candidate_text: 0x6f8576,
+};
+const FOREST_DARK: Palette = Palette {
+    background: 0x0b120e,
+    surface: 0x131c16,
+    surface_raised: 0x19241d,
+    surface_hover: 0x223027,
+    border: 0x293a2f,
+    text: 0xe4efe7,
+    text_muted: 0x95aa9b,
+    text_faint: 0x5a7062,
+    accent: 0x62c98a,
+    on_accent: 0x0b120e,
+    board_lines: 0x47604f,
+    board_thin_lines: 0x26352b,
+    cell: 0x16211a,
+    cell_peer: 0x1c3024,
+    cell_same_digit: 0x24492f,
+    candidate_text: 0x859b8c,
+};
+const PLUM_LIGHT: Palette = Palette {
+    background: 0xf8f3f8,
+    surface: 0xffffff,
+    surface_raised: 0xfcf8fc,
+    surface_hover: 0xf4ebf4,
+    border: 0xeadfea,
+    text: 0x271527,
+    text_muted: 0x735c73,
+    text_faint: 0xad99ad,
+    accent: 0x9a3399,
+    on_accent: 0xffffff,
+    board_lines: 0x422a42,
+    board_thin_lines: 0xd3c5d3,
+    cell: 0xffffff,
+    cell_peer: 0xf8ecf8,
+    cell_same_digit: 0xefd5ef,
+    candidate_text: 0x8c768c,
+};
+const PLUM_DARK: Palette = Palette {
+    background: 0x140d15,
+    surface: 0x1e1520,
+    surface_raised: 0x261b28,
+    surface_hover: 0x332536,
+    border: 0x3d2d40,
+    text: 0xf2e8f3,
+    text_muted: 0xb29db5,
+    text_faint: 0x745f77,
+    accent: 0xda8fdf,
+    on_accent: 0x140d15,
+    board_lines: 0x634d67,
+    board_thin_lines: 0x3a2b3d,
+    cell: 0x221825,
+    cell_peer: 0x33213a,
+    cell_same_digit: 0x4d2c54,
+    candidate_text: 0xa38ea6,
+};
+const SEPIA_LIGHT: Palette = Palette {
+    background: 0xf4ecdc,
+    surface: 0xfdf8ee,
+    surface_raised: 0xf8f1e2,
+    surface_hover: 0xefe5d0,
+    border: 0xe3d6bd,
+    text: 0x3a2c1b,
+    text_muted: 0x6f5c43,
+    text_faint: 0xa8967b,
+    accent: 0x8a5a1c,
+    on_accent: 0xfffaf0,
+    board_lines: 0x4f3d27,
+    board_thin_lines: 0xd3c4a8,
+    cell: 0xfdf8ee,
+    cell_peer: 0xf6ebd3,
+    cell_same_digit: 0xecd8ae,
+    candidate_text: 0x88745a,
+};
+const SEPIA_DARK: Palette = Palette {
+    background: 0x17120c,
+    surface: 0x211a12,
+    surface_raised: 0x2a2118,
+    surface_hover: 0x382d20,
+    border: 0x433627,
+    text: 0xefe4d2,
+    text_muted: 0xb3a189,
+    text_faint: 0x776650,
+    accent: 0xdba75f,
+    on_accent: 0x17120c,
+    board_lines: 0x6a563d,
+    board_thin_lines: 0x3d3123,
+    cell: 0x251d14,
+    cell_peer: 0x35291a,
+    cell_same_digit: 0x513c1f,
+    candidate_text: 0xa3917a,
+};
+const NORD_LIGHT: Palette = Palette {
+    background: 0xe9edf3,
+    surface: 0xf8f9fb,
+    surface_raised: 0xf1f4f8,
+    surface_hover: 0xe2e7ef,
+    border: 0xd5dce6,
+    text: 0x2e3440,
+    text_muted: 0x566073,
+    text_faint: 0x929db0,
+    accent: 0x456a9a,
+    on_accent: 0xffffff,
+    board_lines: 0x3b4252,
+    board_thin_lines: 0xbfc7d4,
+    cell: 0xf8f9fb,
+    cell_peer: 0xe8eef6,
+    cell_same_digit: 0xcfdeed,
+    candidate_text: 0x737e92,
+};
+const NORD_DARK: Palette = Palette {
+    background: 0x2a303b,
+    surface: 0x323946,
+    surface_raised: 0x3a4250,
+    surface_hover: 0x454e5f,
+    border: 0x4c566a,
+    text: 0xeceff4,
+    text_muted: 0xb3bdcd,
+    text_faint: 0x7c889d,
+    accent: 0x88c0d0,
+    on_accent: 0x2a303b,
+    board_lines: 0x6b7890,
+    board_thin_lines: 0x475164,
+    cell: 0x353d4a,
+    cell_peer: 0x3d4a5a,
+    cell_same_digit: 0x466274,
+    candidate_text: 0xa4afc1,
+};
+const SOLARIZED_LIGHT: Palette = Palette {
+    background: 0xf5eedb,
+    surface: 0xfdf6e3,
+    surface_raised: 0xf8f1dd,
+    surface_hover: 0xede6d1,
+    border: 0xe0d9c3,
+    text: 0x073642,
+    text_muted: 0x4f656c,
+    text_faint: 0x98a3a1,
+    accent: 0x1d6da5,
+    on_accent: 0xfdf6e3,
+    board_lines: 0x2d505a,
+    board_thin_lines: 0xcfcbb8,
+    cell: 0xfdf6e3,
+    cell_peer: 0xf0eedd,
+    cell_same_digit: 0xd3e2e2,
+    candidate_text: 0x748286,
+};
+const SOLARIZED_DARK: Palette = Palette {
+    background: 0x002b36,
+    surface: 0x073642,
+    surface_raised: 0x0c3e4b,
+    surface_hover: 0x144a58,
+    border: 0x1b5362,
+    text: 0xeee8d5,
+    text_muted: 0x9fb0b1,
+    text_faint: 0x64808a,
+    accent: 0x52ade9,
+    on_accent: 0x002b36,
+    board_lines: 0x4f7580,
+    board_thin_lines: 0x1d4d5a,
+    cell: 0x083844,
+    cell_peer: 0x0d4656,
+    cell_same_digit: 0x125a78,
+    candidate_text: 0x93a5a7,
+};
+const GRAPHITE_LIGHT: Palette = Palette {
+    background: 0xf3f3f3,
+    surface: 0xffffff,
+    surface_raised: 0xf8f8f8,
+    surface_hover: 0xededed,
+    border: 0xe0e0e0,
+    text: 0x1a1a1a,
+    text_muted: 0x606060,
+    text_faint: 0x9c9c9c,
+    accent: 0x47657f,
+    on_accent: 0xffffff,
+    board_lines: 0x303030,
+    board_thin_lines: 0xc8c8c8,
+    cell: 0xffffff,
+    cell_peer: 0xf0f1f2,
+    cell_same_digit: 0xdce2e7,
+    candidate_text: 0x7b7b7b,
+};
+const GRAPHITE_DARK: Palette = Palette {
+    background: 0x0f0f0f,
+    surface: 0x1a1a1a,
+    surface_raised: 0x212121,
+    surface_hover: 0x2c2c2c,
+    border: 0x333333,
+    text: 0xececec,
+    text_muted: 0xa3a3a3,
+    text_faint: 0x666666,
+    accent: 0x9db8d0,
+    on_accent: 0x0f0f0f,
+    board_lines: 0x555555,
+    board_thin_lines: 0x303030,
+    cell: 0x1e1e1e,
+    cell_peer: 0x282a2c,
+    cell_same_digit: 0x37424c,
+    candidate_text: 0x929292,
+};
+
 /// Blue/orange, green/pink, yellow/purple: complementary pairs for colouring
 /// the two sides of a chain or cluster.
-const PALETTE: [u32; 6] = [0x3b82f6, 0xf97316, 0x22c55e, 0xec4899, 0xeab308, 0xa855f7];
+const SWATCHES: [u32; 6] = [0x3b82f6, 0xf97316, 0x22c55e, 0xec4899, 0xeab308, 0xa855f7];
 
 fn c(hex: u32) -> Hsla {
     rgb(hex).into()
+}
+
+/// `a` with `amount` (`0..=1`) of `b` mixed in.
+fn mix(a: u32, b: u32, amount: f32) -> Hsla {
+    let (a, b) = (rgb(a), rgb(b));
+    let channel = |a: f32, b: f32| a + (b - a) * amount;
+    Rgba {
+        r: channel(a.r, b.r),
+        g: channel(a.g, b.g),
+        b: channel(a.b, b.b),
+        a: 1.,
+    }
+    .into()
 }
 
 /// Every colour the UI uses. Views never hard-code colours.
 #[derive(Clone, Debug)]
 pub struct Theme {
     pub appearance: Appearance,
+    pub effect: VisualEffect,
 
-    // Chrome
+    /// Fill of the window itself; translucent with a glass effect.
+    pub window: Hsla,
+    /// Fill of the side panel; translucent with a glass effect.
+    pub panel: Hsla,
+    /// Fill of controls and sections on a panel or card; translucent with a
+    /// glass effect, so not for anything that floats over other content.
+    pub surface_raised: Hsla,
+
+    // Chrome, always opaque
     pub background: Hsla,
     pub surface: Hsla,
-    pub surface_raised: Hsla,
+    pub tooltip: Hsla,
     pub surface_hover: Hsla,
     pub border: Hsla,
     pub text: Hsla,
@@ -83,42 +524,59 @@ pub struct Theme {
 impl Global for Theme {}
 
 impl Theme {
-    pub fn new(appearance: Appearance) -> Self {
-        match appearance {
-            Appearance::Light => Self::light(),
-            Appearance::Dark => Self::dark(),
-        }
-    }
-
-    pub fn light() -> Self {
-        let accent = c(0x5b5bd6);
+    pub fn new(color_theme: ColorTheme, appearance: Appearance, effect: VisualEffect) -> Self {
+        let p = color_theme.palette(appearance);
+        let dark = appearance == Appearance::Dark;
+        let by_appearance = |light: u32, dark_: u32| c(if dark { dark_ } else { light });
+        let accent = c(p.accent);
+        let danger = by_appearance(0xdc2626, 0xf87171);
+        // The tints are dense enough to read text over any desktop (see the
+        // contrast tests).
+        let (window, panel, surface_raised) = match effect {
+            VisualEffect::Solid => (c(p.background), c(p.surface), c(p.surface_raised)),
+            VisualEffect::Frosted => (
+                c(p.background).opacity(0.78),
+                c(p.surface).opacity(0.45),
+                c(p.surface_raised).opacity(0.5),
+            ),
+            VisualEffect::Acrylic => (
+                mix(p.background, p.accent, 0.1).opacity(0.86),
+                mix(p.surface, p.accent, 0.04).opacity(0.6),
+                c(p.surface_raised).opacity(0.6),
+            ),
+        };
         Self {
-            appearance: Appearance::Light,
-            background: c(0xf3f4f8),
-            surface: c(0xffffff),
-            surface_raised: c(0xf8f9fc),
-            surface_hover: c(0xeef0f6),
-            border: c(0xe3e6ee),
-            text: c(0x161a26),
-            text_muted: c(0x5f677a),
-            text_faint: c(0x9aa1b2),
+            appearance,
+            effect,
+            window,
+            panel,
+            surface_raised,
+            background: c(p.background),
+            surface: c(p.surface),
+            tooltip: c(p.surface_raised),
+            surface_hover: c(p.surface_hover),
+            border: c(p.border),
+            text: c(p.text),
+            text_muted: c(p.text_muted),
+            // Faint text would vanish where the desktop shows through.
+            text_faint: mix(p.text_faint, p.text_muted, if effect.is_glass() { 0.7 } else { 0. }),
             accent,
-            accent_soft: accent.opacity(0.12),
-            on_accent: c(0xffffff),
-            warning: c(0xd97706),
-            danger: c(0xdc2626),
+            accent_soft: accent.opacity(if dark { 0.16 } else { 0.12 }),
+            on_accent: c(p.on_accent),
+            warning: by_appearance(0xd97706, 0xfbbf24),
+            danger,
 
-            board_lines: c(0x2b3040),
-            board_thin_lines: c(0xc4c8d4),
-            cell: c(0xffffff),
-            cell_peer: c(0xeef0fb),
-            cell_same_digit: c(0xdcdcf8),
-            given_text: c(0x161a26),
+            board_lines: c(p.board_lines),
+            board_thin_lines: c(p.board_thin_lines),
+            cell: c(p.cell),
+            cell_peer: c(p.cell_peer),
+            cell_same_digit: c(p.cell_same_digit),
+            given_text: c(p.text),
             value_text: accent,
-            wrong_text: c(0xdc2626),
-            candidate_text: c(0x7a8296),
-            base_unit: c(0x3b82f6).opacity(0.10),
-            cover_unit: c(0xf59e0b).opacity(0.12),
+            wrong_text: danger,
+            candidate_text: c(p.candidate_text),
+            base_unit: c(0x3b82f6).opacity(if dark { 0.14 } else { 0.10 }),
+            cover_unit: c(0xf59e0b).opacity(if dark { 0.14 } else { 0.12 }),
 
             role_primary: c(0x22c55e),
             role_secondary: c(0x3b82f6),
@@ -127,50 +585,8 @@ impl Theme {
             role_c: c(0xec4899),
             role_d: c(0x84cc16),
             elimination: c(0xef4444),
-            link: c(0xdc2626),
-            palette: PALETTE.map(c),
-        }
-    }
-
-    pub fn dark() -> Self {
-        let accent = c(0x8b8bf5);
-        Self {
-            appearance: Appearance::Dark,
-            background: c(0x0d0f14),
-            surface: c(0x161921),
-            surface_raised: c(0x1c2029),
-            surface_hover: c(0x252a35),
-            border: c(0x2a2f3b),
-            text: c(0xe8eaf0),
-            text_muted: c(0x99a1b3),
-            text_faint: c(0x5d6577),
-            accent,
-            accent_soft: accent.opacity(0.16),
-            on_accent: c(0x0d0f14),
-            warning: c(0xfbbf24),
-            danger: c(0xf87171),
-
-            board_lines: c(0x4a5163),
-            board_thin_lines: c(0x2b303c),
-            cell: c(0x1a1d26),
-            cell_peer: c(0x22263a),
-            cell_same_digit: c(0x2e3160),
-            given_text: c(0xeef0f6),
-            value_text: accent,
-            wrong_text: c(0xf87171),
-            candidate_text: c(0x8a92a6),
-            base_unit: c(0x3b82f6).opacity(0.14),
-            cover_unit: c(0xf59e0b).opacity(0.14),
-
-            role_primary: c(0x22c55e),
-            role_secondary: c(0x3b82f6),
-            role_a: c(0xf59e0b),
-            role_b: c(0x06b6d4),
-            role_c: c(0xec4899),
-            role_d: c(0x84cc16),
-            elimination: c(0xef4444),
-            link: c(0xf87171),
-            palette: PALETTE.map(c),
+            link: danger,
+            palette: SWATCHES.map(c),
         }
     }
 
@@ -226,5 +642,120 @@ impl Theme {
     /// The current theme.
     pub fn get(cx: &App) -> &Theme {
         cx.global::<Theme>()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn luminance(color: Rgba) -> f32 {
+        let linear = |v: f32| {
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+    }
+
+    /// WCAG contrast ratio of two opaque colours.
+    fn contrast(a: Rgba, b: Rgba) -> f32 {
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    /// `layers` painted in order over `base`.
+    fn over(base: u32, layers: &[Hsla]) -> Rgba {
+        layers.iter().fold(rgb(base), |below, &layer| below.blend(layer.into()))
+    }
+
+    fn every_theme(effect: VisualEffect) -> impl Iterator<Item = (String, Theme)> {
+        ColorTheme::ALL.into_iter().flat_map(move |color| {
+            [Appearance::Light, Appearance::Dark].map(|appearance| {
+                let name = format!("{color:?} {appearance:?} {effect:?}");
+                (name, Theme::new(color, appearance, effect))
+            })
+        })
+    }
+
+    #[test]
+    fn codes_roundtrip() {
+        for t in ColorTheme::ALL {
+            assert_eq!(ColorTheme::from_code(t.code()), Some(t));
+        }
+        for e in VisualEffect::ALL {
+            assert_eq!(VisualEffect::from_code(e.code()), Some(e));
+        }
+        assert_eq!(ColorTheme::from_code("neon"), None);
+        assert_eq!(VisualEffect::from_code("mica"), None);
+    }
+
+    #[test]
+    fn every_theme_is_readable() {
+        for (name, t) in every_theme(VisualEffect::Solid) {
+            for (what, fg, bg, min) in [
+                ("text", t.text, t.background, 7.0),
+                ("muted text", t.text_muted, t.background, 4.5),
+                ("muted text on a section", t.text_muted, t.surface_raised, 4.5),
+                ("button", t.on_accent, t.accent, 4.5),
+                ("accent", t.accent, t.surface, 4.5),
+                ("digit", t.value_text, t.cell, 4.5),
+                ("digit on a peer", t.value_text, t.cell_peer, 4.0),
+                ("digit on its like", t.value_text, t.cell_same_digit, 3.0),
+                ("candidate", t.candidate_text, t.cell, 3.5),
+            ] {
+                let ratio = contrast(fg.into(), bg.into());
+                assert!(ratio >= min, "{name}: {what} has contrast {ratio:.2}, needs {min}");
+            }
+        }
+    }
+
+    /// The player's digits use the accent, wrong ones are red.
+    #[test]
+    fn accents_do_not_look_like_errors() {
+        for (name, t) in every_theme(VisualEffect::Solid) {
+            let apart = (t.accent.h - t.danger.h).abs();
+            let apart = apart.min(1.0 - apart) * 360.;
+            assert!(apart > 25., "{name}: accent is {apart:.0} degrees from the error red");
+        }
+    }
+
+    /// Whatever the desktop looks like, between black and white.
+    #[test]
+    fn glass_is_readable_over_any_desktop() {
+        for effect in [VisualEffect::Frosted, VisualEffect::Acrylic] {
+            for (name, t) in every_theme(effect) {
+                for desktop in [0x000000, 0xffffff] {
+                    let window = over(desktop, &[t.window]);
+                    let panel = over(desktop, &[t.window, t.panel]);
+                    for (what, fg, bg, min) in [
+                        ("text", t.text, window, 4.5),
+                        ("muted text", t.text_muted, window, 3.0),
+                        ("faint text", t.text_faint, window, 2.0),
+                        ("panel text", t.text, panel, 4.5),
+                        ("muted panel text", t.text_muted, panel, 3.0),
+                    ] {
+                        let ratio = contrast(fg.into(), bg);
+                        assert!(ratio >= min, "{name} over {desktop:06x}: {what} {ratio:.2} < {min}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Only the window, the panel and what lies on them may be see-through.
+    #[test]
+    fn floating_surfaces_stay_opaque() {
+        for effect in VisualEffect::ALL {
+            for (name, t) in every_theme(effect) {
+                for color in [t.background, t.surface, t.tooltip, t.cell, t.cell_peer, t.board_lines] {
+                    assert_eq!(color.a, 1., "{name}");
+                }
+                assert_eq!(t.window.a < 1., effect.is_glass(), "{name}");
+                assert_eq!(t.panel.a < 1., effect.is_glass(), "{name}");
+            }
+        }
     }
 }

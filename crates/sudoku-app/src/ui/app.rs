@@ -6,7 +6,7 @@ use crate::game::{Game, InputMode, Notes, Validity};
 use crate::i18n::{Language, Locale, fill, tr};
 use crate::persistence;
 use crate::settings::Settings;
-use crate::theme::{Appearance, Theme};
+use crate::theme::{Appearance, ColorTheme, Theme, VisualEffect};
 use crate::ui::board::{CellPress, Flash, Reveal};
 use crate::ui::motion;
 use gpui::{App, ClipboardItem, Context, FocusHandle, Focusable, KeyDownEvent, Task, Window, prelude::*};
@@ -278,8 +278,7 @@ impl SudokuApp {
         // Follow the system appearance unless the player picked one.
         let appearance = cx.observe_window_appearance(window, |this, window, cx| {
             if this.settings.appearance.is_none() {
-                cx.set_global(Theme::new(Appearance::from_window(window.appearance())));
-                cx.notify();
+                this.apply_theme(window, cx);
             }
         });
 
@@ -1387,9 +1386,34 @@ impl SudokuApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let effective = appearance.unwrap_or(Appearance::from_window(window.appearance()));
-        cx.set_global(Theme::new(effective));
         self.update_settings(|s| s.appearance = appearance);
+        self.apply_theme(window, cx);
+    }
+
+    pub(crate) fn set_color_theme(&mut self, color_theme: ColorTheme, window: &mut Window, cx: &mut Context<Self>) {
+        self.update_settings(|s| s.color_theme = color_theme);
+        self.apply_theme(window, cx);
+    }
+
+    pub(crate) fn set_visual_effect(&mut self, effect: VisualEffect, window: &mut Window, cx: &mut Context<Self>) {
+        self.update_settings(|s| s.visual_effect = effect);
+        self.apply_theme(window, cx);
+    }
+
+    /// Makes the window match the appearance, colour theme and effect in the
+    /// settings.
+    fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Settings {
+            appearance,
+            color_theme,
+            visual_effect,
+            ..
+        } = self.settings;
+        let appearance = appearance.unwrap_or(Appearance::from_window(window.appearance()));
+        if Theme::get(cx).effect != visual_effect {
+            window.set_background_appearance(visual_effect.window_background());
+        }
+        cx.set_global(Theme::new(color_theme, appearance, visual_effect));
         cx.notify();
     }
 
@@ -1413,9 +1437,9 @@ impl SudokuApp {
         if defaults.language != self.settings.language {
             self.set_language(defaults.language, window, cx);
         }
-        self.set_appearance(defaults.appearance, window, cx);
         cx.set_reduce_motion(!defaults.animations);
         self.update_settings(|s| *s = defaults);
+        self.apply_theme(window, cx);
         self.show_toast(tr(cx).toast_settings_reset, cx);
     }
 
@@ -1602,7 +1626,7 @@ impl Render for SudokuApp {
             .relative()
             .flex()
             .flex_col()
-            .bg(theme.background)
+            .bg(theme.window)
             .text_color(theme.text)
             .child(self.render_title_bar(window, cx))
             .child(self.render_body(window, cx))
