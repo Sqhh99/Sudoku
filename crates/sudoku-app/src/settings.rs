@@ -2,7 +2,7 @@
 //! the platform config directory (e.g. `~/Library/Application Support/sudoku`).
 
 use crate::i18n::Language;
-use crate::theme::Appearance;
+use crate::theme::{Appearance, ColorTheme, VisualEffect};
 use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -10,6 +10,9 @@ pub struct Settings {
     pub language: Language,
     /// `None` follows the system appearance.
     pub appearance: Option<Appearance>,
+    pub color_theme: ColorTheme,
+    /// Window material: solid, or glass that blurs the desktop behind it.
+    pub visual_effect: VisualEffect,
     pub panel_open: bool,
     /// Show every logical candidate instead of the player's own notes.
     pub auto_candidates: bool,
@@ -26,6 +29,8 @@ impl Default for Settings {
         Self {
             language: Language::detect(),
             appearance: None,
+            color_theme: ColorTheme::default(),
+            visual_effect: VisualEffect::default(),
             panel_open: true,
             auto_candidates: false,
             highlight_conflicts: true,
@@ -61,6 +66,16 @@ impl Settings {
                 }
                 ("appearance", "light") => settings.appearance = Some(Appearance::Light),
                 ("appearance", "dark") => settings.appearance = Some(Appearance::Dark),
+                ("color_theme", v) => {
+                    if let Some(theme) = ColorTheme::from_code(v) {
+                        settings.color_theme = theme;
+                    }
+                }
+                ("visual_effect", v) => {
+                    if let Some(effect) = VisualEffect::from_code(v) {
+                        settings.visual_effect = effect;
+                    }
+                }
                 ("panel_open", v) => settings.panel_open = v != "false",
                 ("auto_candidates", v) => settings.auto_candidates = v == "true",
                 ("highlight_conflicts", v) => settings.highlight_conflicts = v != "false",
@@ -79,9 +94,11 @@ impl Settings {
             None => "system",
         };
         format!(
-            "language={}\nappearance={}\npanel_open={}\nauto_candidates={}\nhighlight_conflicts={}\nminimal_mode={}\nanimations={}\n",
+            "language={}\nappearance={}\ncolor_theme={}\nvisual_effect={}\npanel_open={}\nauto_candidates={}\nhighlight_conflicts={}\nminimal_mode={}\nanimations={}\n",
             self.language.code(),
             appearance,
+            self.color_theme.code(),
+            self.visual_effect.code(),
             self.panel_open,
             self.auto_candidates,
             self.highlight_conflicts,
@@ -118,6 +135,8 @@ mod tests {
         let s = Settings {
             language: Language::Japanese,
             appearance: Some(Appearance::Dark),
+            color_theme: ColorTheme::Nord,
+            visual_effect: VisualEffect::Acrylic,
             panel_open: false,
             auto_candidates: true,
             highlight_conflicts: false,
@@ -132,6 +151,8 @@ mod tests {
         let changed = Settings {
             language: Language::Japanese,
             appearance: Some(Appearance::Dark),
+            color_theme: ColorTheme::Nord,
+            visual_effect: VisualEffect::Acrylic,
             panel_open: false,
             auto_candidates: true,
             highlight_conflicts: false,
@@ -176,6 +197,21 @@ mod tests {
         let again = Settings::parse(&s.serialize());
         assert_eq!(again, s);
         assert!(!s.serialize().contains("future_option"));
+    }
+
+    /// Files from before colour themes and window effects keep the old look,
+    /// as do names this version does not know.
+    #[test]
+    fn missing_or_unknown_looks_fall_back() {
+        for text in [
+            "appearance=dark\n",
+            "appearance=dark\ncolor_theme=neon\nvisual_effect=mica\n",
+        ] {
+            let s = Settings::parse(text);
+            assert_eq!(s.appearance, Some(Appearance::Dark));
+            assert_eq!(s.color_theme, ColorTheme::Indigo);
+            assert_eq!(s.visual_effect, VisualEffect::Solid);
+        }
     }
 
     #[test]
