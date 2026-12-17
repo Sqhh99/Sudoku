@@ -471,7 +471,7 @@ impl SudokuApp {
         let page = self.settings_page;
         let mut sections = div().flex().flex_col().gap_0p5();
         for p in SettingsPage::ALL {
-            let (ic, label, _) = settings_page_text(p, t);
+            let (ic, label) = settings_page_text(p, t);
             sections = sections.child(settings_nav_item(p, ic, label, p == page, theme).on_click(cx.listener(
                 move |this, _, _, cx| {
                     this.settings_page = p;
@@ -498,7 +498,7 @@ impl SudokuApp {
                     .gap_2()
                     .px_1()
                     .pt_1()
-                    .pb_5()
+                    .pb_4()
                     .child(
                         div()
                             .size(px(28.))
@@ -519,7 +519,6 @@ impl SudokuApp {
                             .child(t.settings_title),
                     ),
             )
-            .child(div().px_2().pb_1p5().child(caption(t.settings_nav_group, theme)))
             .child(sections)
             .child(div().flex_1())
             .child(
@@ -534,26 +533,23 @@ impl SudokuApp {
                     .child(kbd("⌘,", theme)),
             );
 
-        let (_, title, subtitle) = settings_page_text(page, t);
+        let (_, title) = settings_page_text(page, t);
         let header = div()
             .flex_none()
             .flex()
-            .items_start()
+            .items_center()
             .gap_3()
             .px_6()
-            .pt_5()
-            .pb_4()
+            .py_4()
             .border_b_1()
             .border_color(theme.border)
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(title))
-                    .child(div().text_xs().text_color(theme.text_muted).child(subtitle)),
+                    .text_lg()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title),
             )
             .child(
                 Button::new("close-settings")
@@ -704,13 +700,13 @@ impl SudokuApp {
     }
 }
 
-/// Icon, navigation label and page title, and subtitle of a settings section.
-fn settings_page_text(page: SettingsPage, t: &'static Strings) -> (Icon, &'static str, &'static str) {
+/// Icon and navigation label / page title of a settings section.
+fn settings_page_text(page: SettingsPage, t: &'static Strings) -> (Icon, &'static str) {
     match page {
-        SettingsPage::Appearance => (Icon::Palette, t.appearance, t.appearance_subtitle),
-        SettingsPage::Gameplay => (Icon::Grid, t.gameplay, t.gameplay_subtitle),
-        SettingsPage::Shortcuts => (Icon::Keyboard, t.section_shortcuts, t.shortcuts_subtitle),
-        SettingsPage::General => (Icon::SlidersHorizontal, t.section_general, t.general_subtitle),
+        SettingsPage::Appearance => (Icon::Palette, t.appearance),
+        SettingsPage::Gameplay => (Icon::Grid, t.gameplay),
+        SettingsPage::Shortcuts => (Icon::Keyboard, t.section_shortcuts),
+        SettingsPage::General => (Icon::SlidersHorizontal, t.section_general),
     }
 }
 
