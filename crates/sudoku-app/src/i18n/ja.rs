@@ -90,7 +90,6 @@ pub const STRINGS: Strings = Strings {
     filter_singles: "シングル",
     previewing_badge: "プレビュー中",
     steps_count: "{} 手",
-    steps_hint: "クリックすると盤面でプレビューできます。",
     no_matching_steps: "該当する手はありません",
     try_another_filter: "別のフィルターを選んでください。",
     solving_path: "現在の局面から解いています…",

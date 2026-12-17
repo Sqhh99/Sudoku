@@ -91,7 +91,6 @@ pub const STRINGS: Strings = Strings {
     filter_singles: "唯一数",
     previewing_badge: "预览中",
     steps_count: "{} 步",
-    steps_hint: "点击即可在盘面上预览。",
     no_matching_steps: "没有符合条件的步骤",
     try_another_filter: "试试其他筛选条件。",
     solving_path: "正在从当前局面求解…",
