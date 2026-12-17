@@ -1,4 +1,4 @@
-//! Side panel: hints, the list of available steps, the solution path and
+//! Side panel: the list of available steps, the solution path and
 //! puzzle statistics.
 
 use crate::assets::Icon;
@@ -6,14 +6,13 @@ use crate::game::Validity;
 use crate::i18n::{Strings, fill, tr};
 use crate::theme::Theme;
 use crate::ui::app::{Computed, Panel, PreviewSource, StepFilter, SudokuApp};
-use crate::ui::board::Reveal;
-use crate::ui::components::{Button, ButtonStyle, badge, caption, card, difficulty_meter, icon, kbd, segmented};
+use crate::ui::components::{caption, card, difficulty_meter, icon, segmented};
 use crate::ui::motion;
 use gpui::{
     AnyElement, Context, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
     px, relative,
 };
-use sudoku_solver::{Category, Difficulty, Role, Step};
+use sudoku_solver::{Category, Difficulty, Step};
 
 const MONO: &str = "Menlo";
 
@@ -31,7 +30,6 @@ impl SudokuApp {
             .border_1()
             .border_color(theme.border);
         for (id, panel, ic, label) in [
-            ("tab-hint", Panel::Hint, Icon::Lightbulb, t.tab_hint),
             ("tab-steps", Panel::Steps, Icon::SearchCheck, t.tab_steps),
             ("tab-path", Panel::Path, Icon::Route, t.tab_path),
             ("tab-stats", Panel::Stats, Icon::Gauge, t.tab_stats),
@@ -42,16 +40,15 @@ impl SudokuApp {
             );
         }
 
-        let content: AnyElement = match self.panel {
-            Panel::Hint => self.render_hint_tab(&theme, t, cx),
-            Panel::Steps => self.render_steps_tab(&theme, t, cx),
-            Panel::Path => self.render_path_tab(&theme, t, cx),
-            Panel::Stats => self.render_stats_tab(&theme, t).into_any_element(),
+        let content: AnyElement = if self.editor.is_some() {
+            empty_state(&theme, Icon::SquarePen, t.editor_title, t.editor_text).into_any_element()
+        } else {
+            match self.panel {
+                Panel::Steps => self.render_steps_tab(&theme, t, cx),
+                Panel::Path => self.render_path_tab(&theme, t, cx),
+                Panel::Stats => self.render_stats_tab(&theme, t).into_any_element(),
+            }
         };
-        // The quick tools sit at the bottom of the hint tab, or below the
-        // hint when the window is too short for both.
-        let footer =
-            (self.panel == Panel::Hint && self.editor.is_none()).then(|| self.render_quick_tools(&theme, t, cx));
 
         card(&theme)
             .size_full()
@@ -69,230 +66,12 @@ impl SudokuApp {
                     .overflow_y_scroll()
                     .p_4()
                     .child(motion::enter(
-                        div()
-                            .min_h_full()
-                            .flex()
-                            .flex_col()
-                            .child(content)
-                            .when_some(footer, |el, footer| el.child(div().flex_1().min_h_4()).child(footer)),
+                        div().min_h_full().flex().flex_col().child(content),
                         ("panel-tab", self.panel as u32),
                         6.,
                         motion::FAST,
                     )),
             )
-    }
-
-    // ------------------------------------------------------------------ hint
-
-    fn render_hint_tab(&mut self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> AnyElement {
-        if self.editor.is_some() {
-            return empty_state(theme, Icon::SquarePen, t.editor_title, t.editor_text).into_any_element();
-        }
-        if self.hint_task.is_some() {
-            return empty_state(theme, Icon::Brain, t.thinking, t.thinking_text).into_any_element();
-        }
-        if let Some(hint) = &self.hint {
-            return self
-                .render_hint_card(&hint.step, hint.reveal, theme, t, cx)
-                .into_any_element();
-        }
-        if self.game.is_complete() {
-            return empty_state(theme, Icon::Trophy, t.solved_title, t.solved_text).into_any_element();
-        }
-        section(theme)
-            .px_4()
-            .pb_4()
-            .child(empty_state(theme, Icon::Lightbulb, t.stuck_title, t.stuck_text))
-            .child(
-                Button::new("get-hint")
-                    .icon(Icon::Lightbulb)
-                    .label(t.get_hint)
-                    .style(ButtonStyle::Primary)
-                    .full_width()
-                    .on_click(cx.listener(|this, _, _, cx| this.hint(cx))),
-            )
-            .child(
-                div()
-                    .flex()
-                    .justify_center()
-                    .items_center()
-                    .gap_1p5()
-                    .pt_3()
-                    .text_xs()
-                    .text_color(theme.text_faint)
-                    .child(t.shortcut)
-                    .child(kbd("H", theme)),
-            )
-            .into_any_element()
-    }
-
-    fn render_quick_tools(&self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> gpui::Div {
-        let tool = |id: &'static str, ic: Icon, label: &'static str| {
-            Button::new(id)
-                .icon(ic)
-                .label(label)
-                .style(ButtonStyle::Subtle)
-                .full_width()
-        };
-        div()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .pt_3()
-            .border_t_1()
-            .border_color(theme.border)
-            .child(caption(t.quick_tools, theme))
-            .child(
-                div()
-                    .grid()
-                    .grid_cols(2)
-                    .gap_2()
-                    .child(
-                        tool("act-singles", Icon::ListChecks, t.set_all_singles)
-                            .on_click(cx.listener(|this, _, _, cx| this.set_all_singles(cx))),
-                    )
-                    .child(
-                        tool("act-cands", Icon::Highlighter, t.fill_candidates)
-                            .on_click(cx.listener(|this, _, _, cx| this.fill_notes(cx))),
-                    )
-                    .child(
-                        tool("act-copy", Icon::Copy, t.copy_puzzle)
-                            .on_click(cx.listener(|this, _, _, cx| this.copy_puzzle(cx))),
-                    )
-                    .child(
-                        tool("act-restart", Icon::RotateCcw, t.restart)
-                            .on_click(cx.listener(|this, _, _, cx| this.restart(cx))),
-                    ),
-            )
-    }
-
-    fn render_hint_card(
-        &self,
-        step: &Step,
-        reveal: Reveal,
-        theme: &Theme,
-        t: &'static Strings,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let tech = step.technique;
-        let (stage, stage_label) = match reveal {
-            Reveal::Area => (1, t.hint_stage_area),
-            Reveal::Full => (2, t.hint_stage_full),
-        };
-        let segment = |on: bool| {
-            div()
-                .w(px(18.))
-                .h(px(4.))
-                .rounded_full()
-                .bg(if on { theme.accent } else { theme.border })
-        };
-        let mut body = section(theme)
-            .gap_3()
-            .p_4()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(div().flex().gap_1().child(segment(true)).child(segment(stage == 2)))
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_family(MONO)
-                            .text_color(theme.text_faint)
-                            .child(format!("{stage}/2")),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme.text_muted)
-                            .child(stage_label),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_xl()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child((t.technique)(tech)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap_1p5()
-                            .child(badge(
-                                (t.difficulty_name)(tech.difficulty()),
-                                theme.difficulty_text(tech.difficulty()),
-                            ))
-                            .child(badge((t.category)(tech.category()), theme.text_muted)),
-                    ),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(theme.text_muted)
-                    .child((t.technique_summary)(tech)),
-            );
-
-        body = match reveal {
-            Reveal::Area => body.child(
-                Button::new("reveal")
-                    .icon(Icon::Eye)
-                    .label(t.show_pattern)
-                    .style(ButtonStyle::Subtle)
-                    .full_width()
-                    .on_click(cx.listener(|this, _, _, cx| this.hint(cx))),
-            ),
-            Reveal::Full => body
-                .child(motion::enter(
-                    div().flex().flex_col().gap_3().child(formula(step, theme)).child(
-                        div()
-                            .px_3()
-                            .py_2()
-                            .rounded_lg()
-                            .border_1()
-                            .border_color(theme.border)
-                            .bg(theme.surface)
-                            .child(legend(step, theme, t)),
-                    ),
-                    "hint-full",
-                    6.,
-                    motion::FAST,
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(
-                            Button::new("dismiss-hint")
-                                .icon(Icon::X)
-                                .label(t.dismiss)
-                                .style(ButtonStyle::Subtle)
-                                .grow(true)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.hint = None;
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            Button::new("apply-hint")
-                                .icon(Icon::Check)
-                                .label(t.apply)
-                                .style(ButtonStyle::Primary)
-                                .grow(true)
-                                .tooltip(t.apply_tip)
-                                .on_click(cx.listener(|this, _, _, cx| this.apply_hint(cx))),
-                        ),
-                ),
-        };
-        body
     }
 
     // ----------------------------------------------------------------- steps
@@ -751,7 +530,7 @@ impl SudokuApp {
 
 // -------------------------------------------------------------- building blocks
 
-/// A tab of the panel header; the four share the width evenly.
+/// A tab of the panel header; the tabs share the width evenly.
 fn tab_button(
     id: &'static str,
     ic: Icon,
@@ -901,30 +680,6 @@ fn effect_chips(step: &Step, theme: &Theme) -> gpui::Div {
 fn pattern_note(step: &Step) -> Option<String> {
     let description = step.description.trim();
     (!description.is_empty() && !description.starts_with(&step.effect())).then(|| description.to_string())
-}
-
-/// The pattern and its effect, for the fully revealed hint.
-fn formula(step: &Step, theme: &Theme) -> gpui::Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .p_3()
-        .rounded_lg()
-        .border_l_2()
-        .border_color(theme.accent)
-        .bg(theme.accent.opacity(0.06))
-        .when_some(pattern_note(step), |el, rest| {
-            el.child(div().text_sm().font_family(MONO).text_color(theme.text).child(rest))
-        })
-        .child(
-            div()
-                .flex()
-                .items_start()
-                .gap_1p5()
-                .child(div().pt(px(2.)).child(icon(Icon::ChevronRight, px(14.), theme.accent)))
-                .child(effect_chips(step, theme).flex_1()),
-        )
 }
 
 /// One step in a technique group of the Steps tab.
@@ -1188,63 +943,4 @@ fn empty_state(theme: &Theme, ic: Icon, title: &str, text: &str) -> gpui::Div {
 fn loading_or_idle<T>(theme: &Theme, t: &Strings, computed: &Computed<T>, text: &str) -> gpui::Div {
     let text = if computed.is_running() { text } else { t.waiting };
     empty_state(theme, Icon::Brain, t.analysing, text)
-}
-
-/// Explains what the colours on the board mean for this step.
-fn legend(step: &Step, theme: &Theme, t: &Strings) -> impl IntoElement {
-    let mut items: Vec<(Hsla, &str)> = Vec::new();
-    let has = |role: Role| step.highlights.iter().any(|(_, r)| *r == role);
-    let (primary, secondary) = match step.technique.category() {
-        Category::BasicFish | Category::FinnedFish => (t.fish_body, t.fins),
-        Category::Chains | Category::SingleDigitPatterns => (t.chain_on, t.chain_off),
-        Category::Wings => (t.wing_digit, t.pivot_link),
-        Category::LastResort => (t.conclusion, t.assumption),
-        _ => (t.pattern, t.supporting),
-    };
-    if has(Role::Primary) || !step.placements.is_empty() {
-        items.push((theme.role_primary, primary));
-    }
-    if has(Role::Secondary) {
-        items.push((theme.role_secondary, secondary));
-    }
-    if has(Role::ColorA) {
-        items.push((theme.role_a, t.color_a));
-    }
-    if has(Role::ColorB) {
-        items.push((theme.role_b, t.color_b));
-    }
-    if has(Role::ColorC) {
-        items.push((theme.role_c, t.color_c));
-    }
-    if !step.eliminations.is_empty() {
-        items.push((theme.elimination, t.removed));
-    }
-    let mut row = div().flex().flex_wrap().gap_x_3().gap_y_1();
-    for (color, label) in items {
-        row = row.child(
-            div()
-                .flex()
-                .items_center()
-                .gap_1()
-                .text_xs()
-                .text_color(theme.text_muted)
-                .child(div().size(px(9.)).rounded_full().bg(color))
-                .child(label.to_string()),
-        );
-    }
-    if !step.links.is_empty() {
-        row = row.child(
-            div()
-                .flex()
-                .items_center()
-                .gap_1()
-                .text_xs()
-                .text_color(theme.text_muted)
-                .child(kbd("—", theme))
-                .child(t.strong_link.to_string())
-                .child(kbd("- -", theme))
-                .child(t.weak_link.to_string()),
-        );
-    }
-    row
 }

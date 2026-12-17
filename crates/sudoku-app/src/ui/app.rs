@@ -22,7 +22,6 @@ use sudoku_solver::{Category, Difficulty, SolveResult, Solver, SolverConfig, Ste
 /// Tabs of the side panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Panel {
-    Hint,
     Steps,
     Path,
     Stats,
@@ -307,7 +306,7 @@ impl SudokuApp {
             filter_digit: None,
             hint: None,
             hint_task: None,
-            panel: Panel::Hint,
+            panel: Panel::Steps,
             step_filter: StepFilter::All,
             expanded_step_groups: HashSet::new(),
             path_key_only: false,
@@ -903,7 +902,6 @@ impl SudokuApp {
             return;
         }
         self.preview = None;
-        self.panel = Panel::Hint;
         if let Some(hint) = &mut self.hint {
             hint.reveal = Reveal::Full;
             cx.notify();
@@ -1475,10 +1473,15 @@ impl SudokuApp {
     }
 
     pub(crate) fn restart(&mut self, cx: &mut Context<Self>) {
-        if self.editor.is_none() && self.game.restart() {
+        if self.editor.is_some() {
+            return;
+        }
+        if self.game.restart() {
             self.overlay = None;
             self.paused = false;
             self.edited(cx);
+        } else if self.paused {
+            self.close_menu(cx);
         }
     }
 

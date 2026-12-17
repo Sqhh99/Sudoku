@@ -2,7 +2,7 @@
 //! translation where it has one, and common Chinese Sudoku terms otherwise.
 
 use super::Strings;
-use sudoku_solver::{Category, Difficulty, Technique};
+use sudoku_solver::{Difficulty, Technique};
 
 pub const STRINGS: Strings = Strings {
     app_name: "数独",
@@ -56,7 +56,6 @@ pub const STRINGS: Strings = Strings {
     path_step_label: "解题路径第 {} 步",
     available_step: "可用步骤",
 
-    tab_hint: "提示",
     tab_steps: "步骤",
     tab_path: "路径",
     tab_stats: "统计",
@@ -64,18 +63,8 @@ pub const STRINGS: Strings = Strings {
     editor_title: "输入自己的题目",
     editor_text: "选择格子并输入数字来放置已知数。点击“完成”时会检查题目是否唯一解。",
     thinking: "思考中…",
-    thinking_text: "正在寻找最简单的下一步。",
-    solved_title: "已完成",
-    solved_text: "准备好后就开始新游戏吧。",
-    stuck_title: "卡住了？",
-    stuck_text: "提示会先指出需要观察的区域。再次请求可查看完整的模式，然后应用它。",
     get_hint: "获取提示",
-    quick_tools: "快捷工具",
-    shortcut: "快捷键",
-    hint_stage_area: "观察区域",
-    hint_stage_full: "完整模式",
     restart: "重新开始",
-    fill_candidates: "填充候选数",
     copy_puzzle: "复制题目",
     paste_puzzle: "粘贴题目",
     reveal_solution: "显示答案",
@@ -120,23 +109,6 @@ pub const STRINGS: Strings = Strings {
     hints_used: "已用提示",
     waiting: "等待题目…",
     analysing: "分析中",
-
-    fish_body: "鱼身",
-    fins: "鳍",
-    chain_on: "链：真",
-    chain_off: "链：假",
-    wing_digit: "翼数字",
-    pivot_link: "枢纽 / 链接",
-    conclusion: "结论",
-    assumption: "假设",
-    pattern: "模式",
-    supporting: "辅助",
-    color_a: "颜色 / 集合 A",
-    color_b: "颜色 / 集合 B",
-    color_c: "颜色 / 集合 C",
-    removed: "删除",
-    strong_link: "强链",
-    weak_link: "弱链",
 
     enter_your_own: "自行输入",
     solved_big: "完成！",
@@ -228,7 +200,6 @@ pub const STRINGS: Strings = Strings {
 
     technique,
     technique_summary,
-    category,
     difficulty_name,
     difficulty_blurb,
 };
@@ -250,24 +221,6 @@ fn difficulty_blurb(d: Difficulty) -> &'static str {
         Difficulty::Hard => "鱼、翼、染色与唯一性",
         Difficulty::Unfair => "链与 ALS",
         Difficulty::Extreme => "强制链及更高级技巧",
-    }
-}
-
-fn category(c: Category) -> &'static str {
-    match c {
-        Category::Singles => "唯一数",
-        Category::Intersections => "区块",
-        Category::Subsets => "数组",
-        Category::BasicFish => "基本鱼",
-        Category::FinnedFish => "鳍鱼",
-        Category::SingleDigitPatterns => "单数字模式",
-        Category::Wings => "翼",
-        Category::Uniqueness => "唯一性",
-        Category::Coloring => "染色",
-        Category::Miscellaneous => "其他",
-        Category::Chains => "链与环",
-        Category::AlmostLockedSets => "ALS",
-        Category::LastResort => "最后手段",
     }
 }
 

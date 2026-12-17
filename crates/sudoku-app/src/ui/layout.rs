@@ -225,22 +225,37 @@ impl SudokuApp {
         let panel = self.panel_fraction(window, cx);
         let viewport = window.viewport_size();
         let side = panel * (PANEL_WIDTH + 24.);
-        let banner = self.render_banner(cx);
-        let banner_height = if banner.is_some() { BANNER_HEIGHT } else { 0. };
-        let height = f32::from(viewport.height) - TITLE_BAR_HEIGHT - banner_height - 40.;
+        let base_height = f32::from(viewport.height) - TITLE_BAR_HEIGHT - 40.;
         let width = f32::from(viewport.width) - side - 48.;
         // Pick whichever keypad placement leaves the larger board.
         // The keypad scales with the window so it stays in proportion to the
         // board when the window is zoomed or made full screen.
         let scale = (f32::from(viewport.height) / REFERENCE_HEIGHT).clamp(0.85, 2.0);
-        let below = (height - KEYPAD_HEIGHT * scale - 16.).min(width);
-        let beside = height.min(width - SIDE_KEYPAD_WIDTH * scale - 32. * scale);
-        let placement = if beside > below + 24. {
+        let fixed_banner = self.editor.is_some() || self.preview.is_some();
+        let probe_height = base_height - if fixed_banner { BANNER_HEIGHT } else { 0. };
+        let probe_below = (probe_height - KEYPAD_HEIGHT * scale - 16.).min(width);
+        let probe_beside = probe_height.min(width - SIDE_KEYPAD_WIDTH * scale - 32. * scale);
+        let placement = if probe_beside > probe_below + 24. {
             KeypadPlacement::Beside
         } else {
             KeypadPlacement::Below
         };
-        let board_size = if minimal { height.min(width) } else { below.max(beside) }.max(300.);
+        // Hints sit in the compact card above a side keypad when it is beside
+        // the board, and in the slim banner above the board otherwise.
+        let hint_in_banner = minimal || placement == KeypadPlacement::Below;
+        let banner = self.render_banner(hint_in_banner, cx);
+        let banner_height = if banner.is_some() { BANNER_HEIGHT } else { 0. };
+        let height = base_height - banner_height;
+        let below = (height - KEYPAD_HEIGHT * scale - 16.).min(width);
+        let beside = height.min(width - SIDE_KEYPAD_WIDTH * scale - 32. * scale);
+        let board_size = if minimal {
+            height.min(width)
+        } else if placement == KeypadPlacement::Beside {
+            beside
+        } else {
+            below
+        }
+        .max(300.);
         let geometry = Geometry::for_size(board_size);
 
         // Presses on the board, banner or keypad must not reach the root,
@@ -330,9 +345,10 @@ impl SudokuApp {
             )
     }
 
-    /// Context line above the board while entering a puzzle or previewing a
-    /// step; `None` otherwise so the board can use the space.
-    fn render_banner(&mut self, cx: &mut Context<Self>) -> Option<gpui::Div> {
+    /// Context line above the board while entering a puzzle, previewing a
+    /// step, or showing a hint without a side keypad; `None` otherwise so the
+    /// board can use the space.
+    fn render_banner(&mut self, hint_in_banner: bool, cx: &mut Context<Self>) -> Option<gpui::Div> {
         let theme = Theme::get(cx).clone();
         let t = tr(cx);
         let row = div()
@@ -361,7 +377,7 @@ impl SudokuApp {
                     ),
             );
         }
-        if self.settings.minimal_mode && self.preview.is_none() && (self.hint.is_some() || self.hint_task.is_some()) {
+        if hint_in_banner && self.preview.is_none() && (self.hint.is_some() || self.hint_task.is_some()) {
             return Some(self.render_hint_bar(row, &theme, t, cx));
         }
         let preview = self.preview.as_ref()?;
@@ -392,7 +408,7 @@ impl SudokuApp {
         )
     }
 
-    /// Compact hint card shown with the keypad while the side panel is hidden.
+    /// Compact hint card shown above the side keypad.
     fn render_hint_card_compact(&self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> AnyElement {
         let card = div()
             .flex()
@@ -730,7 +746,7 @@ impl SudokuApp {
         let beside = placement == KeypadPlacement::Beside;
         let notes = self.mode == InputMode::Notes;
 
-        let show_hint_card = !self.settings.panel_open && (self.hint.is_some() || self.hint_task.is_some());
+        let show_hint_card = beside && self.preview.is_none() && (self.hint.is_some() || self.hint_task.is_some());
         let hint_card = show_hint_card.then(|| {
             motion::enter(
                 div().child(self.render_hint_card_compact(&theme, t, cx)),

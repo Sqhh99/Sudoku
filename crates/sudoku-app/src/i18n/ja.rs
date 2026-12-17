@@ -1,7 +1,7 @@
 //! 日本語 (Japanese).
 
 use super::Strings;
-use sudoku_solver::{Category, Difficulty, Technique};
+use sudoku_solver::{Difficulty, Technique};
 
 pub const STRINGS: Strings = Strings {
     app_name: "数独",
@@ -55,7 +55,6 @@ pub const STRINGS: Strings = Strings {
     path_step_label: "解答手順のステップ {}",
     available_step: "使える手",
 
-    tab_hint: "ヒント",
     tab_steps: "手筋",
     tab_path: "手順",
     tab_stats: "統計",
@@ -63,18 +62,8 @@ pub const STRINGS: Strings = Strings {
     editor_title: "問題を入力",
     editor_text: "マスを選んで数字を入力し、ヒント数字を配置します。「完了」を押すと解が一つだけか確認します。",
     thinking: "考え中…",
-    thinking_text: "最も簡単な次の一手を探しています。",
-    solved_title: "クリア",
-    solved_text: "準備ができたら新しいゲームを始めましょう。",
-    stuck_title: "行き詰まりましたか？",
-    stuck_text: "ヒントはまず注目すべき範囲を示します。もう一度押すとパターン全体が表示され、適用できます。",
     get_hint: "ヒントを見る",
-    quick_tools: "クイックツール",
-    shortcut: "ショートカット",
-    hint_stage_area: "注目するエリア",
-    hint_stage_full: "パターン全体",
     restart: "最初から",
-    fill_candidates: "候補を埋める",
     copy_puzzle: "問題をコピー",
     paste_puzzle: "問題を貼り付け",
     reveal_solution: "答えを表示",
@@ -119,23 +108,6 @@ pub const STRINGS: Strings = Strings {
     hints_used: "使ったヒント",
     waiting: "問題を待っています…",
     analysing: "分析中",
-
-    fish_body: "フィッシュ本体",
-    fins: "フィン",
-    chain_on: "チェーン: 真",
-    chain_off: "チェーン: 偽",
-    wing_digit: "ウィングの数字",
-    pivot_link: "ピボット / リンク",
-    conclusion: "結論",
-    assumption: "仮定",
-    pattern: "パターン",
-    supporting: "補助",
-    color_a: "色 / 集合 A",
-    color_b: "色 / 集合 B",
-    color_c: "色 / 集合 C",
-    removed: "除去",
-    strong_link: "強リンク",
-    weak_link: "弱リンク",
 
     enter_your_own: "自分で入力",
     solved_big: "クリア！",
@@ -227,7 +199,6 @@ pub const STRINGS: Strings = Strings {
 
     technique,
     technique_summary,
-    category,
     difficulty_name,
     difficulty_blurb,
 };
@@ -249,24 +220,6 @@ fn difficulty_blurb(d: Difficulty) -> &'static str {
         Difficulty::Hard => "フィッシュ、ウィング、カラーリング、一意性",
         Difficulty::Unfair => "チェーンと ALS",
         Difficulty::Extreme => "フォーシングチェーンなど",
-    }
-}
-
-fn category(c: Category) -> &'static str {
-    match c {
-        Category::Singles => "シングル",
-        Category::Intersections => "交差",
-        Category::Subsets => "サブセット",
-        Category::BasicFish => "基本フィッシュ",
-        Category::FinnedFish => "フィン付きフィッシュ",
-        Category::SingleDigitPatterns => "単一数字パターン",
-        Category::Wings => "ウィング",
-        Category::Uniqueness => "一意性",
-        Category::Coloring => "カラーリング",
-        Category::Miscellaneous => "その他",
-        Category::Chains => "チェーンとループ",
-        Category::AlmostLockedSets => "ALS",
-        Category::LastResort => "最終手段",
     }
 }
 

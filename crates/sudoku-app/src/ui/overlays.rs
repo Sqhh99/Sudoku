@@ -152,33 +152,76 @@ impl SudokuApp {
             .into_any_element()
     }
 
-    /// Status of the current game, continue, and the two entries.
+    /// Status of the current game, continue / restart / copy, and the two entries.
     fn render_menu_main(&self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> impl IntoElement {
         let playable = self.game.validity() == Validity::Unique && !self.game.is_complete();
+        let has_puzzle = !self.game.grid().givens().is_empty();
         let mut col = div()
             .flex()
             .flex_col()
             .child(self.render_menu_header(playable, theme, t));
-        if playable {
-            col = col.child(
+        if playable || has_puzzle {
+            let hover = theme.surface_hover;
+            let secondary = |id: &'static str, ic: Icon, label: &'static str| {
                 div()
-                    .id("menu-continue")
-                    .mt_4()
+                    .id(id)
                     .h(px(44.))
+                    .px_3()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .gap_2()
+                    .gap_1p5()
                     .rounded_xl()
-                    .bg(theme.accent)
-                    .text_color(theme.on_accent)
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .bg(theme.surface_raised)
+                    .border_1()
+                    .border_color(theme.border)
+                    .text_color(theme.text)
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
                     .cursor_pointer()
-                    .hover(|s| s.opacity(0.92))
-                    .on_click(cx.listener(|this, _, _, cx| this.close_menu(cx)))
-                    .child(icon(Icon::Play, px(16.), theme.on_accent))
-                    .child(t.resume),
-            );
+                    .hover(move |s| s.bg(hover))
+                    .child(icon(ic, px(15.), theme.text_muted))
+                    .child(div().min_w_0().truncate().child(label))
+            };
+            let mut actions = div().mt_4().flex().items_center().gap_2();
+            if playable {
+                actions = actions.child(
+                    div()
+                        .id("menu-continue")
+                        .flex_1()
+                        .min_w_0()
+                        .h(px(44.))
+                        .px_3()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap_1p5()
+                        .rounded_xl()
+                        .bg(theme.accent)
+                        .text_color(theme.on_accent)
+                        .text_sm()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .cursor_pointer()
+                        .hover(|s| s.opacity(0.92))
+                        .on_click(cx.listener(|this, _, _, cx| this.close_menu(cx)))
+                        .child(icon(Icon::Play, px(16.), theme.on_accent))
+                        .child(div().min_w_0().truncate().child(t.resume)),
+                );
+            }
+            actions = actions
+                .child(
+                    secondary("menu-restart", Icon::RotateCcw, t.restart)
+                        .when(!playable, |el| el.flex_1().min_w_0())
+                        .when(playable, |el| el.flex_none())
+                        .on_click(cx.listener(|this, _, _, cx| this.restart(cx))),
+                )
+                .child(
+                    secondary("menu-copy", Icon::Copy, t.copy_puzzle)
+                        .when(!playable, |el| el.flex_1().min_w_0())
+                        .when(playable, |el| el.flex_none())
+                        .on_click(cx.listener(|this, _, _, cx| this.copy_puzzle(cx))),
+                );
+            col = col.child(actions);
         }
         let history_count = self.history.len().to_string();
         col.child(
