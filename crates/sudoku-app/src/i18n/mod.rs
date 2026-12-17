@@ -11,7 +11,7 @@ mod zh;
 
 use gpui::{App, Global};
 use std::fmt::Display;
-use sudoku_solver::{Category, Difficulty, Technique};
+use sudoku_solver::{Difficulty, Technique};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Language {
@@ -161,27 +161,16 @@ pub struct Strings {
     pub available_step: &'static str,
 
     // Panel tabs
-    pub tab_hint: &'static str,
     pub tab_steps: &'static str,
     pub tab_path: &'static str,
     pub tab_stats: &'static str,
 
-    // Hint tab
+    // Editor, hints and game actions
     pub editor_title: &'static str,
     pub editor_text: &'static str,
     pub thinking: &'static str,
-    pub thinking_text: &'static str,
-    pub solved_title: &'static str,
-    pub solved_text: &'static str,
-    pub stuck_title: &'static str,
-    pub stuck_text: &'static str,
     pub get_hint: &'static str,
-    pub quick_tools: &'static str,
-    pub shortcut: &'static str,
-    pub hint_stage_area: &'static str,
-    pub hint_stage_full: &'static str,
     pub restart: &'static str,
-    pub fill_candidates: &'static str,
     pub copy_puzzle: &'static str,
     pub paste_puzzle: &'static str,
     pub reveal_solution: &'static str,
@@ -233,24 +222,6 @@ pub struct Strings {
     pub hints_used: &'static str,
     pub waiting: &'static str,
     pub analysing: &'static str,
-
-    // Legend
-    pub fish_body: &'static str,
-    pub fins: &'static str,
-    pub chain_on: &'static str,
-    pub chain_off: &'static str,
-    pub wing_digit: &'static str,
-    pub pivot_link: &'static str,
-    pub conclusion: &'static str,
-    pub assumption: &'static str,
-    pub pattern: &'static str,
-    pub supporting: &'static str,
-    pub color_a: &'static str,
-    pub color_b: &'static str,
-    pub color_c: &'static str,
-    pub removed: &'static str,
-    pub strong_link: &'static str,
-    pub weak_link: &'static str,
 
     // Dialogs
     pub enter_your_own: &'static str,
@@ -334,7 +305,6 @@ pub struct Strings {
 
     pub technique: fn(Technique) -> &'static str,
     pub technique_summary: fn(Technique) -> &'static str,
-    pub category: fn(Category) -> &'static str,
     pub difficulty_name: fn(Difficulty) -> &'static str,
     pub difficulty_blurb: fn(Difficulty) -> &'static str,
 }

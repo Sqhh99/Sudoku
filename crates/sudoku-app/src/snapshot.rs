@@ -6,7 +6,7 @@
 //! `out_dir/shot-N.png`. The app quits when the script ends.
 //!
 //! Commands: `wait`, `now` (capture without settling), `select:<cell>`, `digit:<d>`, `note:<d>`, `hint`,
-//! `apply`, `panel:hint|steps|path|stats`, `preview:<i>`, `previewstep:<i>`,
+//! `apply`, `panel:steps|path|stats`, `preview:<i>`, `previewstep:<i>`,
 //! `stepfilter:all|advanced|singles`, `pathkey` (toggle), `theme`,
 //! `notes`, `menu`, `menupage:new|history|main`, `continue`, `editor`, `overlay:settings|solved`,
 //! `settingspage:appearance|gameplay|shortcuts|general`, `resetsettings`, `pause`, `auto`,
@@ -83,10 +83,9 @@ impl SudokuApp {
             "apply" => self.apply_hint(cx),
             "panel" => {
                 let panel = match arg {
-                    "steps" => Panel::Steps,
                     "path" => Panel::Path,
                     "stats" => Panel::Stats,
-                    _ => Panel::Hint,
+                    _ => Panel::Steps,
                 };
                 self.set_panel(panel, cx);
             }
