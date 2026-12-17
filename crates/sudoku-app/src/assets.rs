@@ -33,6 +33,7 @@ macro_rules! icons {
 icons! {
     Brain => "brain",
     Check => "check",
+    ChevronDown => "chevron-down",
     ChevronLeft => "chevron-left",
     ChevronRight => "chevron-right",
     CircleCheck => "circle-check",

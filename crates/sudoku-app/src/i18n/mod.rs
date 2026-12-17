@@ -188,7 +188,6 @@ pub struct Strings {
     pub previewing_badge: &'static str,
     /// `{}` = count.
     pub steps_count: &'static str,
-    pub steps_hint: &'static str,
     pub no_matching_steps: &'static str,
     pub try_another_filter: &'static str,
     pub solving_path: &'static str,
@@ -255,16 +254,10 @@ pub struct Strings {
     // Settings and new controls
     pub settings_tip: &'static str,
     pub settings_title: &'static str,
-    /// Heading above the sections in the settings navigation rail.
-    pub settings_nav_group: &'static str,
     /// Next to the settings shortcut at the foot of the navigation rail.
     pub settings_open_hint: &'static str,
     pub section_shortcuts: &'static str,
     pub section_general: &'static str,
-    pub appearance_subtitle: &'static str,
-    pub gameplay_subtitle: &'static str,
-    pub shortcuts_subtitle: &'static str,
-    pub general_subtitle: &'static str,
     pub theme: &'static str,
     pub display: &'static str,
     pub board_aids: &'static str,

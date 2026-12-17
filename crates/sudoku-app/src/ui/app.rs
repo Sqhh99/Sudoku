@@ -11,7 +11,7 @@ use crate::ui::board::{CellPress, Flash, Reveal};
 use crate::ui::motion;
 use gpui::{App, ClipboardItem, Context, FocusHandle, Focusable, KeyDownEvent, Task, Window, prelude::*};
 use rand::SeedableRng;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -184,6 +184,8 @@ pub struct SudokuApp {
     pub(crate) panel: Panel,
     /// Steps tab filter (kept for the session only).
     pub(crate) step_filter: StepFilter,
+    /// Technique groups currently expanded in the Steps tab (all collapsed by default).
+    pub(crate) expanded_step_groups: HashSet<Technique>,
     /// Path tab shows only steps harder than singles.
     pub(crate) path_key_only: bool,
     pub(crate) preview: Option<Preview>,
@@ -306,6 +308,7 @@ impl SudokuApp {
             hint_task: None,
             panel: Panel::Steps,
             step_filter: StepFilter::All,
+            expanded_step_groups: HashSet::new(),
             path_key_only: false,
             preview: None,
             overlay: None,
@@ -375,6 +378,7 @@ impl SudokuApp {
         self.hint = None;
         self.hint_task = None;
         self.preview = None;
+        self.expanded_step_groups.clear();
         if !std::mem::take(&mut self.fresh_motion) {
             self.placed = None;
             self.flash = None;
@@ -669,11 +673,13 @@ impl SudokuApp {
         self.hint = None;
         self.hint_task = None;
         self.preview = None;
+        self.expanded_step_groups.clear();
         self.paused = false;
         self.editor = None;
         self.overlay = None;
         self.path = Computed::Idle;
         self.all_steps = Computed::Idle;
+        self.expanded_step_groups.clear();
         self.rating = Computed::Idle;
         if self.game.validity() == Validity::Unique {
             self.game.clock.start();
@@ -832,6 +838,13 @@ impl SudokuApp {
             .is_some_and(|p| p.source == PreviewSource::Available && !filter.accepts(p.step.technique))
         {
             self.preview = None;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_step_group(&mut self, technique: Technique, cx: &mut Context<Self>) {
+        if !self.expanded_step_groups.remove(&technique) {
+            self.expanded_step_groups.insert(technique);
         }
         cx.notify();
     }

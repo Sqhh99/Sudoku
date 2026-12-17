@@ -6,7 +6,7 @@
 //! `out_dir/shot-N.png`. The app quits when the script ends.
 //!
 //! Commands: `wait`, `now` (capture without settling), `select:<cell>`, `digit:<d>`, `note:<d>`, `hint`,
-//! `apply`, `panel:steps|path|stats`, `preview:<i>`, `previewstep:<i>`,
+//! `apply`, `panel:steps|path|stats`, `preview:<i>`, `previewstep:<i>`, `stepgroup:<i>`,
 //! `stepfilter:all|advanced|singles`, `pathkey` (toggle), `theme`,
 //! `notes`, `menu`, `menupage:new|history|main`, `continue`, `editor`, `overlay:settings|solved`,
 //! `settingspage:appearance|gameplay|shortcuts|general`, `resetsettings`, `pause`, `auto`,
@@ -111,6 +111,21 @@ impl SudokuApp {
                     _ => crate::ui::app::StepFilter::All,
                 };
                 self.set_step_filter(filter, cx);
+            }
+            // `stepgroup:<i>` toggles the i-th visible technique group in the Steps tab.
+            "stepgroup" => {
+                let filter = self.step_filter;
+                let idx = arg.parse::<usize>().unwrap_or(0);
+                let tech = self.all_steps.value(self.revision).and_then(|steps| {
+                    let visible: Vec<_> = steps.iter().filter(|s| filter.accepts(s.technique)).collect();
+                    visible
+                        .chunk_by(|a, b| a.technique == b.technique)
+                        .nth(idx)
+                        .map(|g| g[0].technique)
+                });
+                if let Some(tech) = tech {
+                    self.toggle_step_group(tech, cx);
+                }
             }
             "pathkey" => self.toggle_path_key_only(cx),
             "theme" => self.toggle_theme(window, cx),
