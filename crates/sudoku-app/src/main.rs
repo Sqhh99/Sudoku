@@ -27,7 +27,7 @@ fn main() {
         .with_assets(assets::Assets)
         .run(|cx: &mut App| {
             #[cfg(target_os = "macos")]
-            install_dock_icon();
+            install_app_icon();
 
             let settings = Settings::load();
             cx.set_global(Locale(settings.language));
@@ -72,10 +72,14 @@ fn main() {
         });
 }
 
-/// Cargo launches a bare executable. Leave the packaged app's multi-size ICNS to macOS.
+/// Cargo launches a bare executable without an app bundle's `Info.plist`.
+/// Setting `NSApplication.applicationIconImage` updates the Dock tile,
+/// Stage Manager thumbnail badge, Cmd+Tab switcher, and Mission Control.
+/// Leave packaged `.app` bundles to their multi-size ICNS.
 #[cfg(target_os = "macos")]
-fn install_dock_icon() {
-    use objc2_app_kit::{NSApplication, NSImage, NSImageView};
+#[allow(unsafe_code)]
+fn install_app_icon() {
+    use objc2_app_kit::{NSApplication, NSImage};
     use objc2_foundation::{MainThreadMarker, NSBundle, NSData, ns_string};
 
     if NSBundle::mainBundle()
@@ -89,8 +93,11 @@ fn install_dock_icon() {
     let Some(icon) = NSImage::initWithData(mtm.alloc(), &data) else {
         return;
     };
-    let view = NSImageView::imageViewWithImage(&icon, mtm);
-    let tile = NSApplication::sharedApplication(mtm).dockTile();
-    tile.setContentView(Some(&view));
-    tile.display();
+    let app = NSApplication::sharedApplication(mtm);
+    // SAFETY: Called on the main thread (guaranteed by `MainThreadMarker`) with
+    // a valid non-null `NSImage`. `objc2-app-kit` marks `setApplicationIconImage:`
+    // unsafe only because Apple's header omits `_Nullable` for `None`.
+    unsafe {
+        app.setApplicationIconImage(Some(&icon));
+    }
 }
