@@ -1,0 +1,5 @@
+[target.'cfg(target_os = "macos")']
+# Launch `cargo run -p sudoku-app` inside a real `.app` bundle so macOS
+# LaunchServices / Stage Manager / Mission Control see `Info.plist` and
+# `AppIcon.icns`. Test binaries and other tools pass straight through.
+runner = "scripts/macos-run.sh"
