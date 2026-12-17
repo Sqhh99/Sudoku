@@ -23,16 +23,19 @@ sudoku-generator.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", default-features = false, features = [
-    "std", "NSApplication", "NSControl", "NSDockTile", "NSImage", "NSImageView", "NSResponder", "NSView",
-] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSData", "NSString"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
 
-[lints]
-workspace = true
+[lints.rust]
+# Denied crate-wide; overridden solely for the single macOS AppKit
+# `setApplicationIconImage:` FFI call in `src/main.rs`.
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
 
 [features]
 # Compile Metal shaders at runtime so the app builds with only the Command Line
