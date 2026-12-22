@@ -11,7 +11,7 @@ pub struct Settings {
     /// `None` follows the system appearance.
     pub appearance: Option<Appearance>,
     pub color_theme: ColorTheme,
-    /// Window material: solid, or glass that blurs the desktop behind it.
+    /// Window material: solid, or a glass that shows the desktop behind it.
     pub visual_effect: VisualEffect,
     pub panel_open: bool,
     /// Show every logical candidate instead of the player's own notes.

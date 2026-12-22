@@ -2,11 +2,12 @@
 
 use crate::assets::Icon;
 use crate::theme::Theme;
+use crate::ui::liquid::{self, Choice};
 use crate::ui::motion;
 use gpui::{
     AnimationExt, AnyView, App, ClickEvent, Context, ElementId, FontWeight, Hsla, Interpolate, IntoElement,
-    ParentElement, Pixels, Render, RenderOnce, SharedString, SpringAnimation, Styled, Svg, Window, div, prelude::*, px,
-    svg,
+    ParentElement, Pixels, Render, RenderOnce, SharedString, SpringAnimation, Styled, Svg, Window, div,
+    linear_color_stop, linear_gradient, prelude::*, px, svg,
 };
 use std::rc::Rc;
 use sudoku_solver::Difficulty;
@@ -15,6 +16,29 @@ pub type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 pub fn icon(icon: Icon, size: Pixels, color: Hsla) -> Svg {
     svg().path(icon.path()).size(size).flex_none().text_color(color)
+}
+
+/// Makes an element that lies directly on the window a slab of liquid glass.
+/// Does nothing with the other window effects. Goes after the corner radius
+/// and before the content.
+pub fn glass<E: Styled + ParentElement>(el: E, theme: &Theme) -> E {
+    let Some(glass) = &theme.glass else { return el };
+    let [top, bottom] = glass.fill;
+    let el = el.bg(linear_gradient(
+        180.,
+        linear_color_stop(top, 0.),
+        linear_color_stop(bottom, 1.),
+    ));
+    glass_edge(el, theme)
+}
+
+/// Only the lit edge of [`glass`], for things with a fill of their own. Goes
+/// after any `shadow_*` as well, which would replace it.
+pub fn glass_edge<E: Styled + ParentElement>(mut el: E, theme: &Theme) -> E {
+    let Some(glass) = &theme.glass else { return el };
+    el.style().box_shadow.get_or_insert_default().extend(glass.edge(1.));
+    let light = liquid::lit(&mut el, glass);
+    el.child(light)
 }
 
 /// A plain text tooltip.
@@ -70,6 +94,7 @@ pub struct Button {
     full_width: bool,
     grow: bool,
     vertical: bool,
+    choice: Option<Choice>,
     on_click: Option<ClickHandler>,
 }
 
@@ -86,6 +111,7 @@ impl Button {
             full_width: false,
             grow: false,
             vertical: false,
+            choice: None,
             on_click: None,
         }
     }
@@ -131,6 +157,12 @@ impl Button {
         self
     }
 
+    /// Makes it one of several options, of which the active one is chosen.
+    pub fn choice(mut self, group: &'static str, key: u64) -> Self {
+        self.choice = Some(Choice { group, key });
+        self
+    }
+
     /// Share the remaining space of a flex row with sibling buttons.
     pub fn grow(mut self, grow: bool) -> Self {
         self.grow = grow;
@@ -161,7 +193,11 @@ impl RenderOnce for Button {
             .justify_center()
             .gap_1p5()
             .h(px(32.))
-            .rounded_lg()
+            .rounded(if self.vertical && theme.glass.is_some() {
+                px(16.)
+            } else {
+                theme.control_radius(px(8.))
+            })
             .bg(bg)
             .text_color(fg)
             .text_sm()
@@ -175,6 +211,12 @@ impl RenderOnce for Button {
         };
         if self.style == ButtonStyle::Subtle && !self.active {
             el = el.border_1().border_color(theme.border);
+        }
+        if self.style == ButtonStyle::Primary {
+            el = glass_edge(el, &theme);
+        }
+        if let Some(choice) = self.choice.filter(|_| self.active) {
+            el = liquid::marker(el.bg(gpui::transparent_black()), choice, &theme);
         }
         if self.full_width {
             el = el.w_full();
@@ -192,7 +234,7 @@ impl RenderOnce for Button {
         if self.disabled {
             el = el.opacity(0.4);
         } else {
-            el = el.cursor_pointer().hover(move |s| s.bg(hover_bg));
+            el = liquid::hover(el.cursor_pointer(), hover_bg, &theme);
             if let Some(handler) = self.on_click {
                 el = el.on_click(move |e, w, cx| handler(e, w, cx));
             }
@@ -248,7 +290,7 @@ pub fn caption(text: impl Into<SharedString>, theme: &Theme) -> impl IntoElement
 /// A rounded surface with a border.
 pub fn card(theme: &Theme) -> gpui::Div {
     div()
-        .rounded_xl()
+        .rounded(theme.card_radius())
         .bg(theme.surface)
         .border_1()
         .border_color(theme.border)
@@ -343,6 +385,8 @@ impl RenderOnce for Switch {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Theme::get(cx);
         let (off, on) = (theme.border, theme.accent);
+        // A liquid knob gets longer on its way.
+        let stretch = if theme.glass.is_some() { 9. } else { 0. };
         let mut track = div()
             .id("track")
             .flex_none()
@@ -360,11 +404,14 @@ impl RenderOnce for Switch {
             self.id,
             SpringAnimation::new(motion::SNAPPY).to(if self.on { 1.0 } else { 0.0 }),
             move |track, v: f32| {
+                let longer = stretch * (v.clamp(0., 1.) * std::f32::consts::PI).sin();
                 track.bg(Hsla::interpolate(off, on, v.clamp(0.0, 1.0))).child(
                     div()
                         .relative()
-                        .left(px(16. * v))
-                        .size(px(18.))
+                        .left(px(16. * v - longer / 2.))
+                        .flex_none()
+                        .w(px(18. + longer))
+                        .h(px(18.))
                         .rounded_full()
                         .bg(gpui::white())
                         .shadow_sm(),
@@ -380,7 +427,7 @@ pub fn segmented(theme: &Theme) -> gpui::Div {
         .flex()
         .p_0p5()
         .gap_0p5()
-        .rounded_lg()
+        .rounded(theme.control_radius(px(8.)))
         .bg(theme.surface_raised)
         .border_1()
         .border_color(theme.border)

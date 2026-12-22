@@ -1,6 +1,6 @@
 //! Colour themes, each in light and dark, and window materials.
 
-use gpui::{App, Global, Hsla, Rgba, WindowAppearance, WindowBackgroundAppearance, rgb};
+use gpui::{App, BoxShadow, Global, Hsla, Pixels, Rgba, WindowAppearance, WindowBackgroundAppearance, px, rgb};
 use sudoku_solver::{Difficulty, Role};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,9 +90,9 @@ impl ColorTheme {
     }
 }
 
-/// What the window is made of. The glass effects blur whatever is behind the
-/// window; the board, dialogs and pop-ups stay opaque, since GPUI cannot blur
-/// the window's own content behind them.
+/// What the window is made of. The glass effects show whatever is behind the
+/// window, blurred; the board, dialogs and pop-ups stay opaque, since GPUI
+/// cannot blur the window's own content behind them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VisualEffect {
     #[default]
@@ -101,10 +101,14 @@ pub enum VisualEffect {
     Frosted,
     /// Denser and tinted with the accent colour.
     Acrylic,
+    /// A clear window with controls on shiny slabs of glass. The window itself
+    /// is the system's Liquid Glass where there is one, see
+    /// [`WindowGlass`](crate::window_glass::WindowGlass).
+    Liquid,
 }
 
 impl VisualEffect {
-    pub const ALL: [VisualEffect; 3] = [Self::Solid, Self::Frosted, Self::Acrylic];
+    pub const ALL: [VisualEffect; 4] = [Self::Solid, Self::Frosted, Self::Acrylic, Self::Liquid];
 
     /// Name in the settings file.
     pub fn code(self) -> &'static str {
@@ -112,6 +116,7 @@ impl VisualEffect {
             Self::Solid => "solid",
             Self::Frosted => "frosted",
             Self::Acrylic => "acrylic",
+            Self::Liquid => "liquid",
         }
     }
 
@@ -465,6 +470,59 @@ fn mix(a: u32, b: u32, amount: f32) -> Hsla {
     .into()
 }
 
+/// How light plays on a slab of liquid glass.
+#[derive(Clone, Debug)]
+pub struct Glass {
+    /// Fill at the top edge, where the slab catches more light, and at the
+    /// bottom edge.
+    pub fill: [Hsla; 2],
+    /// Reflection along the edge facing the light (top left).
+    pub shine: Hsla,
+    /// Fainter reflection along the opposite edge.
+    pub counter_shine: Hsla,
+    /// Light scattered inside the slab's thick rim.
+    pub glow: Hsla,
+    /// Hairline that sets the slab off from what is around it.
+    pub outline: Hsla,
+    /// A thick rim splits light: the colour seams next to the reflections, on
+    /// the lit side and on the other one.
+    pub fringe: [Hsla; 2],
+
+    /// Fill of the drop that covers what the pointer is on, top and bottom. It
+    /// lies above the text.
+    pub lens: [Hsla; 2],
+    /// Light the drop throws on what is around it.
+    pub cast: Hsla,
+    /// The spot of light in the glass at the pointer, where it is brightest.
+    pub bloom: Hsla,
+    /// What the pointer makes of the rims close to it.
+    pub rim_light: Hsla,
+    /// Rings that run out from a click.
+    pub ripple: Hsla,
+}
+
+impl Glass {
+    /// The lit edge of a piece of glass, at `strength` in `0..=1`. Drawn
+    /// inside it, so it takes no room in the layout. There is no drop shadow:
+    /// it would show through as a dark patch.
+    pub fn edge(&self, strength: f32) -> [BoxShadow; 6] {
+        let edge = |offset: f32, blur: f32, spread: f32, color: Hsla| {
+            BoxShadow::new(px(offset), px(offset), color.opacity(strength))
+                .blur_radius(px(blur))
+                .spread_radius(px(spread))
+                .inset()
+        };
+        [
+            edge(0., 12., 0., self.glow),
+            edge(3.5, 2.5, 0., self.fringe[0]),
+            edge(-3.5, 2.5, 0., self.fringe[1]),
+            edge(1.5, 1., 0., self.shine),
+            edge(-1.5, 1., 0., self.counter_shine),
+            edge(0., 0., 1., self.outline),
+        ]
+    }
+}
+
 /// Every colour the UI uses. Views never hard-code colours.
 #[derive(Clone, Debug)]
 pub struct Theme {
@@ -478,12 +536,18 @@ pub struct Theme {
     /// Fill of controls and sections on a panel or card; translucent with a
     /// glass effect, so not for anything that floats over other content.
     pub surface_raised: Hsla,
+    /// Fill of hovered controls, chips and tracks; a faint veil over whatever
+    /// is below with liquid glass.
+    pub surface_hover: Hsla,
+    /// Set with liquid glass, whose window is too clear for small text: what
+    /// lies directly on it needs a slab, see
+    /// [`glass`](crate::ui::components::glass).
+    pub glass: Option<Glass>,
 
     // Chrome, always opaque
     pub background: Hsla,
     pub surface: Hsla,
     pub tooltip: Hsla,
-    pub surface_hover: Hsla,
     pub border: Hsla,
     pub text: Hsla,
     pub text_muted: Hsla,
@@ -544,18 +608,67 @@ impl Theme {
                 mix(p.surface, p.accent, 0.04).opacity(0.6),
                 c(p.surface_raised).opacity(0.6),
             ),
+            VisualEffect::Liquid => (
+                c(p.background).opacity(0.2),
+                c(p.surface).opacity(0.82),
+                c(p.surface_raised).opacity(0.5),
+            ),
         };
+        let glass = (effect == VisualEffect::Liquid).then(|| {
+            let light = |light: f32, dark_: f32| gpui::white().opacity(if dark { dark_ } else { light });
+            Glass {
+                fill: [panel.opacity(1.1), panel],
+                shine: light(1., 0.55),
+                counter_shine: light(0.75, 0.26),
+                glow: light(0.6, 0.1),
+                outline: if dark {
+                    gpui::white().opacity(0.12)
+                } else {
+                    c(p.text).opacity(0.14)
+                },
+                fringe: [
+                    c(0x22d3ee).opacity(if dark { 0.22 } else { 0.3 }),
+                    c(0xf472b6).opacity(if dark { 0.2 } else { 0.28 }),
+                ],
+                lens: if dark {
+                    [gpui::white().opacity(0.07), accent.opacity(0.1)]
+                } else {
+                    [accent.opacity(0.08), accent.opacity(0.16)]
+                },
+                cast: accent.opacity(if dark { 0.3 } else { 0.22 }),
+                bloom: if dark {
+                    gpui::white().opacity(0.03)
+                } else {
+                    accent.opacity(0.06)
+                },
+                rim_light: if dark {
+                    gpui::white().opacity(0.8)
+                } else {
+                    accent.opacity(0.7)
+                },
+                ripple: accent.opacity(0.7),
+            }
+        });
         Self {
             appearance,
             effect,
             window,
             panel,
             surface_raised,
+            surface_hover: if glass.is_some() {
+                c(p.text).opacity(0.08)
+            } else {
+                c(p.surface_hover)
+            },
             background: c(p.background),
             surface: c(p.surface),
             tooltip: c(p.surface_raised),
-            surface_hover: c(p.surface_hover),
-            border: c(p.border),
+            // An opaque line would vanish where the desktop has its colour.
+            border: if glass.is_some() {
+                c(p.text).opacity(0.17)
+            } else {
+                c(p.border)
+            },
             text: c(p.text),
             text_muted: c(p.text_muted),
             // Faint text would vanish where the desktop shows through.
@@ -587,6 +700,7 @@ impl Theme {
             elimination: c(0xef4444),
             link: danger,
             palette: SWATCHES.map(c),
+            glass,
         }
     }
 
@@ -632,6 +746,29 @@ impl Theme {
             },
             Appearance::Dark => color,
         }
+    }
+
+    /// Fill for something tinted that lies directly on the window. With liquid
+    /// glass the tint colours a slab, so that text on it stays readable.
+    pub fn on_window(&self, tint: Hsla) -> Hsla {
+        match &self.glass {
+            Some(glass) => {
+                let tinted: Hsla = Rgba::from(self.surface).blend(tint.into()).into();
+                tinted.opacity(glass.fill[0].a)
+            }
+            None => tint,
+        }
+    }
+
+    /// Corner radius of a control: `normal`, or a capsule with liquid glass.
+    pub fn control_radius(&self, normal: Pixels) -> Pixels {
+        // Radii are cut down to half the element's height.
+        if self.glass.is_some() { px(999.) } else { normal }
+    }
+
+    /// Corner radius of dialogs and the side panel.
+    pub fn card_radius(&self) -> Pixels {
+        px(if self.glass.is_some() { 22. } else { 12. })
     }
 
     /// Finished, all good.
@@ -741,6 +878,64 @@ mod tests {
                         assert!(ratio >= min, "{name} over {desktop:06x}: {what} {ratio:.2} < {min}");
                     }
                 }
+            }
+        }
+    }
+
+    /// The liquid window is so clear that nothing to read lies directly on it,
+    /// only on slabs. The drop at the pointer lies over the text too.
+    #[test]
+    fn liquid_glass_is_readable_over_any_desktop() {
+        for (name, t) in every_theme(VisualEffect::Liquid) {
+            let glass = t.glass.as_ref().expect("liquid glass has slabs");
+            for desktop in [0x000000, 0xffffff] {
+                let mut checks = Vec::new();
+                for fill in glass.fill {
+                    let slab = over(desktop, &[t.window, fill]);
+                    checks.extend([
+                        ("text", Rgba::from(t.text), slab, 4.5),
+                        ("muted text", t.text_muted.into(), slab, 3.0),
+                        ("faint text", t.text_faint.into(), slab, 2.0),
+                    ]);
+                    for lens in glass.lens {
+                        let below = |color: Hsla| Rgba::from(color).blend(lens.into());
+                        // Both the slab and the drop have a spot of light.
+                        let lit = |color: Rgba| color.blend(glass.bloom.into()).blend(glass.bloom.into());
+                        checks.extend([
+                            ("text under the drop", below(t.text), slab.blend(lens.into()), 4.5),
+                            (
+                                "text in the pointer's light",
+                                lit(below(t.text)),
+                                lit(slab.blend(lens.into())),
+                                4.5,
+                            ),
+                            (
+                                "muted text under the drop",
+                                below(t.text_muted),
+                                slab.blend(lens.into()),
+                                3.0,
+                            ),
+                        ]);
+                    }
+                }
+                for tint in [t.accent_soft, t.cover_unit] {
+                    let slab = over(desktop, &[t.window, t.on_window(tint)]);
+                    checks.push(("text on a tinted slab", t.text.into(), slab, 4.5));
+                }
+                for (what, fg, bg, min) in checks {
+                    let ratio = contrast(fg, bg);
+                    assert!(ratio >= min, "{name} over {desktop:06x}: {what} {ratio:.2} < {min}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn only_liquid_glass_has_slabs() {
+        for effect in VisualEffect::ALL {
+            for (name, t) in every_theme(effect) {
+                assert_eq!(t.glass.is_some(), effect == VisualEffect::Liquid, "{name}");
+                assert_eq!(t.on_window(t.accent_soft) == t.accent_soft, t.glass.is_none(), "{name}");
             }
         }
     }

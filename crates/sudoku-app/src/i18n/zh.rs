@@ -145,7 +145,7 @@ pub const STRINGS: Strings = Strings {
     color_theme: "配色",
     color_theme_names: ["靛蓝", "海洋", "森林", "梅紫", "纸墨", "Nord", "Solarized", "石墨"],
     visual_effect: "窗口效果",
-    visual_effect_names: ["纯色", "毛玻璃", "亚克力"],
+    visual_effect_names: ["纯色", "毛玻璃", "亚克力", "液态玻璃"],
     display: "显示",
     board_aids: "棋盘辅助",
     shortcut_groups: ["棋盘与输入", "解题与辅助", "游戏与视图"],

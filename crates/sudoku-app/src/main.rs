@@ -14,6 +14,7 @@ mod settings;
 mod snapshot;
 mod theme;
 mod ui;
+mod window_glass;
 
 use actions::Quit;
 use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, prelude::*, px, size};
@@ -55,6 +56,7 @@ fn main() {
                     .appearance
                     .unwrap_or(Appearance::from_window(window.appearance()));
                 cx.set_global(Theme::new(settings.color_theme, appearance, settings.visual_effect));
+                cx.set_global(crate::ui::liquid::Liquid::default());
                 cx.new(|cx| SudokuApp::new(settings, persist, window, cx))
             });
             #[cfg(feature = "snapshot")]

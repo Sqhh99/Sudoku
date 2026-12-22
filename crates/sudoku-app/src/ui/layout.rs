@@ -6,7 +6,8 @@ use crate::i18n::{Strings, fill, tr};
 use crate::theme::Theme;
 use crate::ui::app::{PreviewSource, SudokuApp};
 use crate::ui::board::{Board, CellPress, Geometry, Reveal};
-use crate::ui::components::{Button, ButtonStyle, Tooltip, difficulty_label, icon, status_label};
+use crate::ui::components::{Button, ButtonStyle, Tooltip, difficulty_label, glass, glass_edge, icon, status_label};
+use crate::ui::liquid;
 use crate::ui::motion;
 use gpui::{
     Animation, AnimationExt, AnyElement, Context, FontWeight, IntoElement, MouseButton, ParentElement, SpringAnimation,
@@ -30,6 +31,9 @@ const BANNER_HEIGHT: f32 = 44.;
 /// Width of the keypad beside the board, at scale 1.
 const SIDE_KEYPAD_WIDTH: f32 = 232.;
 
+/// Narrowest slab that holds a digit and its count, at scale 1.
+const SLAB_KEY_WIDTH: f32 = 58.;
+
 /// Where the keypad goes relative to the board.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum KeypadPlacement {
@@ -41,6 +45,7 @@ impl SudokuApp {
     pub(crate) fn render_title_bar(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::get(cx).clone();
         let t = tr(cx);
+        let liquid = theme.glass.is_some();
         // Empty stretches of the title bar move the window. macOS needs the
         // mouse handler; Windows ignores it and uses the `Drag` hit-test area
         // instead, which also gives double-click to maximize, Snap and the
@@ -77,6 +82,9 @@ impl SudokuApp {
             .flex_col()
             .items_center()
             .gap_1()
+            .when(liquid, |el| {
+                glass(el.pl_5().pr_3().pt_0p5().pb_1p5().gap_0().rounded_full(), &theme)
+            })
             .child(
                 div()
                     .flex()
@@ -107,7 +115,14 @@ impl SudokuApp {
             ));
 
         let panel_open = self.settings.panel_open;
-        let group = || div().flex_none().flex().items_center().gap_1();
+        let group = || {
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap_1()
+                .when(liquid, |el| glass(el.p_0p5().rounded_full(), &theme))
+        };
         let undo = Button::new("undo")
             .icon(Icon::Undo)
             .tooltip(t.undo_tip)
@@ -155,7 +170,7 @@ impl SudokuApp {
                 .child(
                     side()
                         .child(drag_region())
-                        .children(panel_toggle.map(|toggle| group().pr_2().child(toggle)))
+                        .children(panel_toggle.map(|toggle| div().flex_none().pr_2().child(group().child(toggle))))
                         .child(div().w(px(CAPTION_BUTTON_WIDTH * 3.)).flex_none()),
                 )
         } else {
@@ -178,13 +193,16 @@ impl SudokuApp {
         let theme = Theme::get(cx);
         let t = tr(cx);
         let active = window.is_window_active();
+        // The clear window of liquid glass is too little to see the glyphs on.
+        let strip = div()
+            .id("caption-buttons")
+            .when(theme.glass.is_some(), |el| glass(el.rounded_bl(px(16.)), theme));
         let (max_icon, max_tip) = if window.is_maximized() {
             (Icon::CopyMirrored, t.restore_tip)
         } else {
             (Icon::Square, t.maximize_tip)
         };
-        div()
-            .id("caption-buttons")
+        strip
             .absolute()
             .top_0()
             .right_0()
@@ -261,13 +279,15 @@ impl SudokuApp {
         // Presses on the board, banner or keypad must not reach the root,
         // which deselects on any other click. Only those elements block it,
         // not the space around them.
+        let theme = Theme::get(cx).clone();
         let keep_selection = |el: gpui::Div| el.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         let board_column = div()
             .flex()
             .flex_col()
             .gap_2()
             .children(banner.map(|b| {
-                keep_selection(div().child(motion::enter(b.w(px(geometry.size())), "banner", -6., motion::FAST)))
+                let banner = b.w(px(geometry.size()));
+                keep_selection(div().child(liquid::enter(banner, "banner", -6., motion::FAST, &theme)))
             }))
             .child(keep_selection(
                 div()
@@ -330,7 +350,7 @@ impl SudokuApp {
                     .flex()
                     .justify_end()
                     .overflow_hidden()
-                    .opacity(panel.powf(0.5))
+                    .opacity(panel.min(1.).powf(0.5))
                     .child(
                         div()
                             .w(px(PANEL_WIDTH))
@@ -357,10 +377,11 @@ impl SudokuApp {
             .items_center()
             .gap_2()
             .px_3()
-            .rounded_lg();
+            .rounded(theme.control_radius(px(8.)));
+        let row = glass_edge(row, &theme);
         if self.editor.is_some() {
             return Some(
-                row.bg(theme.accent_soft)
+                row.bg(theme.on_window(theme.accent_soft))
                     .child(icon(Icon::SquarePen, px(16.), theme.accent))
                     .child(div().flex_1().text_sm().truncate().child(t.editor_banner))
                     .child(
@@ -387,7 +408,7 @@ impl SudokuApp {
             PreviewSource::Available => t.available_step.to_string(),
         };
         Some(
-            row.bg(theme.cover_unit)
+            row.bg(theme.on_window(theme.cover_unit))
                 .child(icon(Icon::Eye, px(16.), theme.warning))
                 .child(div().flex_1().text_sm().truncate().child(fill(t.previewing, &[&what])))
                 .children(can_apply.then(|| {
@@ -415,8 +436,9 @@ impl SudokuApp {
             .flex_col()
             .gap_2()
             .p_3()
-            .rounded_xl()
-            .bg(theme.accent_soft)
+            .rounded(theme.card_radius())
+            .bg(theme.on_window(theme.accent_soft))
+            .map(|el| glass_edge(el, theme))
             .child(
                 div()
                     .flex()
@@ -485,7 +507,7 @@ impl SudokuApp {
     /// Hint shown as a slim bar above the board (minimalist mode).
     fn render_hint_bar(&self, row: gpui::Div, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> gpui::Div {
         let row = row
-            .bg(theme.accent_soft)
+            .bg(theme.on_window(theme.accent_soft))
             .child(icon(Icon::Lightbulb, px(16.), theme.accent));
         let Some(hint) = &self.hint else {
             return row.child(div().flex_1().text_sm().child(t.thinking));
@@ -565,7 +587,6 @@ impl SudokuApp {
             }
         };
         let key = |id: (&'static str, u32), content: AnyElement, active: bool| {
-            let hover = theme.surface_hover;
             div()
                 .id(id)
                 .size(px(KEY))
@@ -575,7 +596,7 @@ impl SudokuApp {
                 .rounded_lg()
                 .cursor_pointer()
                 .when(active, |d| d.bg(theme.accent_soft).text_color(theme.accent))
-                .hover(move |s| s.bg(hover))
+                .map(|d| liquid::hover(d, theme.surface_hover, &theme))
                 .child(content)
         };
         let mut keys = div().flex().flex_wrap().gap(px(GAP)).w(px(5. * KEY + 4. * GAP));
@@ -605,32 +626,38 @@ impl SudokuApp {
         // Grows out of the cell it belongs to.
         let from_above = top < g.offset(row);
         let shift = if from_above { 6. } else { -6. };
-        Some(
+        let id = ("popup-enter", popup.cell as u32 * 2 + popup.notes as u32);
+        let keys = glass_edge(div().rounded_xl().shadow_lg(), &theme)
+            .id("digit-popup")
+            .w(px(w))
+            .h(px(h))
+            .p(px(PAD))
+            .bg(theme.surface)
+            .border_1()
+            // Notes pop-ups get an accent outline so the mode is obvious.
+            .border_color(if popup.notes { theme.accent } else { theme.border })
+            .text_color(theme.text)
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .child(keys);
+        Some(if theme.glass.is_some() {
             div()
-                .id("digit-popup")
                 .absolute()
                 .left(px(left))
-                .w(px(w))
-                .h(px(h))
-                .p(px(PAD))
-                .rounded_xl()
-                .bg(theme.surface)
-                .border_1()
-                // Notes pop-ups get an accent outline so the mode is obvious.
-                .border_color(if popup.notes { theme.accent } else { theme.border })
-                .shadow_lg()
-                .text_color(theme.text)
-                .occlude()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                .child(keys)
+                .top(px(top))
+                .child(liquid::pour(keys, id, 3. * shift, motion::FAST, &theme))
+                .into_any_element()
+        } else {
+            keys.absolute()
+                .left(px(left))
                 .with_animation(
-                    ("popup-enter", popup.cell as u32 * 2 + popup.notes as u32),
+                    id,
                     Animation::new(motion::FAST).with_easing(motion::ease_out),
                     move |d, t| d.top(px(top + shift * (1. - t))).opacity(t),
                 )
-                .into_any_element(),
-        )
+                .into_any_element()
+        })
     }
 
     fn render_board(&mut self, geometry: Geometry, cx: &mut Context<Self>) -> impl IntoElement {
@@ -701,7 +728,6 @@ impl SudokuApp {
         };
         for k in 1..=crate::game::PALETTE_SIZE {
             let active = self.active_color == k;
-            let hover = theme.surface_hover;
             grid = grid.child(
                 div()
                     .id(("swatch", k as u32))
@@ -711,8 +737,9 @@ impl SudokuApp {
                     .items_center()
                     .justify_center()
                     .rounded_xl()
+                    .map(|el| glass(el, theme))
                     .cursor_pointer()
-                    .hover(move |s| s.bg(hover))
+                    .map(|el| liquid::hover(el, theme.surface_hover, theme))
                     .on_click(cx.listener(move |this, _, _, cx| this.pick_color(k, cx)))
                     .child(
                         div()
@@ -723,15 +750,15 @@ impl SudokuApp {
                     ),
             );
         }
-        div().flex().flex_col().gap_2().child(grid).child(
-            Button::new("clear-colors")
-                .icon(Icon::Eraser)
-                .label(t.clear_colors)
-                .style(ButtonStyle::Subtle)
-                .full_width()
-                .disabled(self.game.colors().is_empty())
-                .on_click(cx.listener(|this, _, _, cx| this.clear_colors(cx))),
-        )
+        let clear = Button::new("clear-colors")
+            .icon(Icon::Eraser)
+            .label(t.clear_colors)
+            .style(ButtonStyle::Subtle)
+            .full_width()
+            .disabled(self.game.colors().is_empty())
+            .on_click(cx.listener(|this, _, _, cx| this.clear_colors(cx)));
+        let clear = glass(div().rounded(theme.control_radius(px(8.))), theme).child(clear);
+        div().flex().flex_col().gap_2().child(grid).child(clear)
     }
 
     fn render_keypad(
@@ -748,11 +775,12 @@ impl SudokuApp {
 
         let show_hint_card = beside && self.preview.is_none() && (self.hint.is_some() || self.hint_task.is_some());
         let hint_card = show_hint_card.then(|| {
-            motion::enter(
+            liquid::enter(
                 div().child(self.render_hint_card_compact(&theme, t, cx)),
                 "hint-card",
                 8.,
                 motion::FAST,
+                &theme,
             )
         });
 
@@ -760,10 +788,12 @@ impl SudokuApp {
         let tool = |id: &'static str, ic: Icon, label: &'static str| {
             Button::new(id).icon(ic).label(label).vertical().grow(true)
         };
+        let liquid = theme.glass.is_some();
         let tools = div()
             .flex()
             .items_center()
             .gap_0p5()
+            .when(liquid, |el| glass(el.p_0p5().rounded(px(18.)), &theme))
             .child(
                 tool("mode-notes", Icon::Pencil, t.mode_notes)
                     .active(notes)
@@ -788,7 +818,7 @@ impl SudokuApp {
                 .w(px(width))
                 .flex()
                 .flex_col()
-                .gap_3()
+                .gap(px(if liquid { 8. } else { 12. }))
                 .children(hint_card)
                 .child(tools)
                 .child(swatches);
@@ -800,11 +830,18 @@ impl SudokuApp {
         } else {
             [1, 2, 3, 4, 5, 6, 7, 8, 9]
         };
+        // Slabs need some air between them, and a digit has to stay on its own.
+        let key_gap = if liquid { 6. } else { 4. };
+        let glyph_scale = if liquid && !beside {
+            scale.min((width - 8. * key_gap) / 9. / SLAB_KEY_WIDTH)
+        } else {
+            scale
+        };
         let key_height = if beside { 72. } else { 64. } * scale;
         let mut digits = if beside {
-            div().grid().grid_cols(3).gap_1()
+            div().grid().grid_cols(3).gap(px(key_gap))
         } else {
-            div().flex().gap_1()
+            div().flex().gap(px(key_gap))
         };
         for d in order {
             let remaining = if self.editor.is_some() {
@@ -815,7 +852,6 @@ impl SudokuApp {
             let done = remaining == 0;
             let active = self.filter_digit == Some(d);
             let color = if active { theme.accent } else { theme.text };
-            let hover = theme.surface_hover;
             let key = div()
                 .id(("digit", d as u32))
                 .when(!beside, |k| k.flex_1())
@@ -823,10 +859,16 @@ impl SudokuApp {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded_xl()
-                .when(active, |k| k.bg(theme.accent_soft))
+                .map(|k| {
+                    if liquid {
+                        glass(k.rounded(px(18.)), &theme)
+                    } else {
+                        k.rounded_xl()
+                    }
+                })
+                .when(active, |k| k.bg(theme.on_window(theme.accent_soft)))
                 .cursor_pointer()
-                .hover(move |s| s.bg(hover))
+                .map(|k| liquid::hover(k, theme.surface_hover, &theme))
                 .on_click(cx.listener(move |this, _, _, cx| this.enter_digit(d, false, cx)))
                 .child(
                     // Digit with its remaining count as a superscript; it
@@ -835,8 +877,8 @@ impl SudokuApp {
                         .relative()
                         .child(
                             div()
-                                .text_size(px(36. * scale))
-                                .line_height(px(40. * scale))
+                                .text_size(px(36. * glyph_scale))
+                                .line_height(px(40. * glyph_scale))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(color)
                                 .child(d.to_string()),
@@ -845,9 +887,9 @@ impl SudokuApp {
                             w.child(
                                 div()
                                     .absolute()
-                                    .top(px(-4. * scale))
-                                    .right(px(-14. * scale))
-                                    .text_size(px(14. * scale))
+                                    .top(px(-4. * glyph_scale))
+                                    .right(px(-14. * glyph_scale))
+                                    .text_size(px(14. * glyph_scale))
                                     .text_color(theme.text_faint)
                                     .child(remaining.to_string()),
                             )

@@ -3,11 +3,12 @@
 
 use crate::game::{Colors, Notes};
 use crate::theme::Theme;
+use crate::ui::liquid::{self, Choice, MarkerStyle};
 use crate::ui::motion;
 use crate::ui::selection_outline::{outline_loops, paint_selection};
 use gpui::{
     Animation, AnimationExt, App, Bounds, BoxShadow, FontWeight, Hsla, IntoElement, MouseButton, ParentElement,
-    PathBuilder, Pixels, Point, RenderOnce, SpringAnimation, Styled, Window, canvas, div, point, prelude::*, px,
+    PathBuilder, Pixels, Point, RenderOnce, SpringAnimation, Styled, Window, canvas, div, point, prelude::*, px, size,
 };
 use std::f32::consts::PI;
 use std::rc::Rc;
@@ -72,6 +73,9 @@ impl Flash {
     }
 }
 
+/// Corner radius of a cell's outline with liquid glass, per cell size.
+const LIQUID_RADIUS: f32 = 0.24;
+
 /// Outer corner radius of the board.
 const BOARD_RADIUS: f32 = 12.;
 
@@ -119,6 +123,12 @@ impl Geometry {
         let x = self.offset(col_of(c.cell)) + (i % 3.0) * slot + slot / 2.0;
         let y = self.offset(row_of(c.cell)) + (i / 3.0).floor() * slot + slot / 2.0;
         (x, y)
+    }
+
+    /// Where the outline of a selected cell belongs, relative to the board.
+    fn selected(&self, cell: Cell) -> Bounds<Pixels> {
+        let (x, y) = (self.offset(col_of(cell)), self.offset(row_of(cell)));
+        Bounds::new(point(px(x), px(y)), size(px(self.cell), px(self.cell))).dilate(px(1.5))
     }
 
     /// Radius that makes an inner layer follow the board's rounded frame.
@@ -348,6 +358,9 @@ impl Board {
             }
             return el;
         }
+        if theme.glass.is_some() {
+            el = el.child(liquid::target(px(g.cell * LIQUID_RADIUS), 0.6));
+        }
 
         if let Some(flash) = self.flash.filter(|f| f.cells.contains(cell)) {
             let color = theme.accent;
@@ -409,6 +422,14 @@ impl Board {
                             d.left(px(dx)).right(px(-dx))
                         },
                     ))
+                }
+                Some(serial) if theme.glass.is_some() => {
+                    el.child(
+                        digit.with_animation(("pop", serial), Animation::new(motion::SWING), move |d, t| {
+                            d.text_size(px(size * (0.3 + 0.7 * motion::wobble(t, 4.))))
+                                .opacity((t * 6.0).min(1.0))
+                        }),
+                    )
                 }
                 Some(serial) => el.child(digit.with_animation(
                     ("pop", serial),
@@ -528,7 +549,31 @@ impl RenderOnce for Board {
         for cell in 0..81u8 {
             board = board.child(self.render_cell(cell, &theme));
         }
-        if !self.hidden
+        if theme.glass.is_some() && !self.hidden && self.selection.len() == 1 {
+            // Flows from cell to cell.
+            let cell = self.selection.iter().next().expect("one cell is selected");
+            let choice = Choice {
+                group: "selected-cell",
+                key: cell as u64,
+            };
+            let style = MarkerStyle {
+                fill: theme.accent.opacity(0.13),
+                radius: g.cell * LIQUID_RADIUS,
+                outline: (2.5, theme.accent),
+                slack: g.cell * 0.2,
+            };
+            board = board.child(
+                canvas(
+                    |_, _, _| {},
+                    move |board, _, window, cx| {
+                        let rest = g.selected(cell) + board.origin;
+                        liquid::paint_marker(choice, rest, style, window, cx)
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            );
+        } else if !self.hidden
             && let Some(anchor) = self
                 .cursor
                 .filter(|c| self.selection.contains(*c))

@@ -153,7 +153,7 @@ pub const STRINGS: Strings = Strings {
         "グラファイト",
     ],
     visual_effect: "ウィンドウ効果",
-    visual_effect_names: ["単色", "すりガラス", "アクリル"],
+    visual_effect_names: ["単色", "すりガラス", "アクリル", "リキッドガラス"],
     display: "表示",
     board_aids: "盤面の補助",
     shortcut_groups: ["盤面と入力", "解法と補助", "ゲームと表示"],
