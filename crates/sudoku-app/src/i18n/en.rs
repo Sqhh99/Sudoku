@@ -153,7 +153,7 @@ pub const STRINGS: Strings = Strings {
         "Graphite",
     ],
     visual_effect: "Window effect",
-    visual_effect_names: ["Solid", "Frosted glass", "Acrylic"],
+    visual_effect_names: ["Solid", "Frosted glass", "Acrylic", "Liquid glass"],
     display: "Display",
     board_aids: "Board aids",
     shortcut_groups: ["Board & input", "Solving & aids", "Game & view"],

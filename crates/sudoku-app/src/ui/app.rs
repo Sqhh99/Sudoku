@@ -8,7 +8,8 @@ use crate::persistence;
 use crate::settings::Settings;
 use crate::theme::{Appearance, ColorTheme, Theme, VisualEffect};
 use crate::ui::board::{CellPress, Flash, Reveal};
-use crate::ui::motion;
+use crate::ui::{liquid, motion};
+use crate::window_glass::WindowGlass;
 use gpui::{App, ClipboardItem, Context, FocusHandle, Focusable, KeyDownEvent, Task, Window, prelude::*};
 use rand::SeedableRng;
 use std::collections::{HashMap, HashSet};
@@ -224,6 +225,8 @@ pub struct SudokuApp {
     /// [`Self::edited`] keeps the animation it started.
     fresh_motion: bool,
     panel_motion: Option<PanelMotion>,
+    /// The system's glass behind the window, with the liquid glass effect.
+    window_glass: Option<WindowGlass>,
     _ticker: Task<()>,
     _subscriptions: Vec<gpui::Subscription>,
 }
@@ -282,6 +285,9 @@ impl SudokuApp {
             }
         });
 
+        let window_glass = (settings.visual_effect == VisualEffect::Liquid)
+            .then(|| WindowGlass::new(window, cx))
+            .flatten();
         let mut app = Self {
             focus,
             game: Game::new(Grid::empty()),
@@ -329,6 +335,7 @@ impl SudokuApp {
             motion_serial: 0,
             fresh_motion: false,
             panel_motion: None,
+            window_glass,
             _ticker: ticker,
             _subscriptions: vec![activation, appearance],
         };
@@ -445,7 +452,8 @@ impl SudokuApp {
         self.fresh_motion = true;
     }
 
-    /// How far open the side panel is (`0..=1`), mid-slide or at rest.
+    /// How far open the side panel is, mid-slide or at rest. `0..=1`, and with
+    /// liquid glass a bit more when it swings open.
     fn panel_position(&self) -> (f32, bool) {
         let target = if self.settings.panel_open && !self.settings.minimal_mode {
             1.0
@@ -455,11 +463,18 @@ impl SudokuApp {
         let Some(m) = self.panel_motion else {
             return (target, true);
         };
-        let t = m.start.elapsed().as_secs_f32() / motion::PANEL.as_secs_f32();
+        let liquid = self.settings.visual_effect == VisualEffect::Liquid;
+        let duration = if liquid { motion::SWING } else { motion::PANEL };
+        let t = m.start.elapsed().as_secs_f32() / duration.as_secs_f32();
         if t >= 1.0 {
             return (target, true);
         }
-        (m.from + (target - m.from) * gpui::ease_in_out(t), false)
+        let way = if liquid {
+            motion::wobble(t, 7.0)
+        } else {
+            gpui::ease_in_out(t)
+        };
+        ((m.from + (target - m.from) * way).max(0.0), false)
     }
 
     /// Side panel openness for this frame; keeps frames coming while it
@@ -1412,6 +1427,9 @@ impl SudokuApp {
         let appearance = appearance.unwrap_or(Appearance::from_window(window.appearance()));
         if Theme::get(cx).effect != visual_effect {
             window.set_background_appearance(visual_effect.window_background());
+            self.window_glass = (visual_effect == VisualEffect::Liquid)
+                .then(|| WindowGlass::new(window, cx))
+                .flatten();
         }
         cx.set_global(Theme::new(color_theme, appearance, visual_effect));
         cx.notify();
@@ -1561,7 +1579,12 @@ impl SudokuApp {
 impl Render for SudokuApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::get(cx).clone();
-        gpui::div()
+        let fullscreen = window.is_fullscreen();
+        let window_glass = self.window_glass.as_mut().map(|glass| {
+            glass.sync(theme.appearance, fullscreen);
+            gpui::div().absolute().inset_0().child(glass.element())
+        });
+        let content = gpui::div()
             .id("sudoku")
             .key_context(CONTEXT)
             .track_focus(&self.focus)
@@ -1634,6 +1657,11 @@ impl Render for SudokuApp {
             .children(self.render_toast(cx))
             // Last, so the caption buttons stay usable above any dialog.
             .children(self.windows_chrome.then(|| self.render_caption_buttons(window, cx)))
+            // The drop that follows the pointer flows over everything.
+            .children(liquid::surface(&theme))
+            // Keeps the mouse from the glass below.
+            .when(window_glass.is_some(), |el| el.occlude());
+        gpui::div().size_full().relative().children(window_glass).child(content)
     }
 }
 

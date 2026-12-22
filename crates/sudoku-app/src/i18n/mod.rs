@@ -264,7 +264,7 @@ pub struct Strings {
     pub color_theme_names: [&'static str; 8],
     pub visual_effect: &'static str,
     /// Names of [`crate::theme::VisualEffect::ALL`], in the same order.
-    pub visual_effect_names: [&'static str; 3],
+    pub visual_effect_names: [&'static str; 4],
     pub display: &'static str,
     pub board_aids: &'static str,
     /// Headings of [`crate::actions::SHORTCUT_GROUPS`], in the same order.

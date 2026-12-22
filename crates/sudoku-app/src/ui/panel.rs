@@ -6,7 +6,8 @@ use crate::game::Validity;
 use crate::i18n::{Strings, fill, tr};
 use crate::theme::Theme;
 use crate::ui::app::{Computed, Panel, PreviewSource, StepFilter, SudokuApp};
-use crate::ui::components::{caption, card, difficulty_meter, icon, segmented};
+use crate::ui::components::{caption, card, difficulty_meter, glass, icon, segmented};
+use crate::ui::liquid::{self, Choice};
 use crate::ui::motion;
 use gpui::{
     AnyElement, Context, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
@@ -25,7 +26,7 @@ impl SudokuApp {
             .gap_0p5()
             .p_0p5()
             .m_2()
-            .rounded_lg()
+            .rounded(theme.control_radius(px(8.)))
             .bg(theme.surface_raised)
             .border_1()
             .border_color(theme.border);
@@ -35,7 +36,7 @@ impl SudokuApp {
             ("tab-stats", Panel::Stats, Icon::Gauge, t.tab_stats),
         ] {
             tabs = tabs.child(
-                tab_button(id, ic, label, self.panel == panel, &theme)
+                tab_button(id, ic, label, panel as u64, self.panel == panel, &theme)
                     .on_click(cx.listener(move |this, _, _, cx| this.set_panel(panel, cx))),
             );
         }
@@ -50,7 +51,7 @@ impl SudokuApp {
             }
         };
 
-        card(&theme)
+        let slab = card(&theme)
             .size_full()
             .flex()
             .flex_col()
@@ -58,22 +59,23 @@ impl SudokuApp {
             .bg(theme.panel)
             // A shadow would show through glass as a dark patch.
             .when(!theme.effect.is_glass(), |el| el.shadow_sm())
-            .child(tabs)
-            .child(hairline(&theme))
-            .child(
-                div()
-                    .id("panel-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .p_4()
-                    .child(motion::enter(
-                        div().min_h_full().flex().flex_col().child(content),
-                        ("panel-tab", self.panel as u32),
-                        6.,
-                        motion::FAST,
-                    )),
-            )
+            // A slab of liquid glass has an outline of its own.
+            .when(theme.glass.is_some(), |el| el.border_color(gpui::transparent_black()));
+        glass(slab, &theme).child(tabs).child(hairline(&theme)).child(
+            div()
+                .id("panel-scroll")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .p_4()
+                .child(liquid::enter(
+                    div().min_h_full().flex().flex_col().child(content),
+                    ("panel-tab", self.panel as u32),
+                    6.,
+                    motion::FAST,
+                    &theme,
+                )),
+        )
     }
 
     // ----------------------------------------------------------------- steps
@@ -100,8 +102,17 @@ impl SudokuApp {
                 StepFilter::Singles => t.filter_singles,
             };
             pills = pills.child(
-                pill(("step-filter", f as u32), label, filter == f, theme)
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_step_filter(f, cx))),
+                pill(
+                    ("step-filter", f as u32),
+                    label,
+                    Some(Choice {
+                        group: "step-filter",
+                        key: f as u64,
+                    }),
+                    filter == f,
+                    theme,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.set_step_filter(f, cx))),
             );
         }
         let mut col = div().flex().flex_col().gap_3().child(
@@ -134,7 +145,6 @@ impl SudokuApp {
             .as_ref()
             .filter(|p| p.source == PreviewSource::Available)
             .map(|p| p.step.to_string());
-        let hover = theme.surface_hover;
         for (group_idx, group) in visible.chunk_by(|a, b| a.1.technique == b.1.technique).enumerate() {
             let tech = group[0].1.technique;
             let expanded = self.expanded_step_groups.contains(&tech);
@@ -150,7 +160,7 @@ impl SudokuApp {
                 .px_3()
                 .py_2()
                 .cursor_pointer()
-                .hover(move |s| s.bg(hover))
+                .map(|el| liquid::hover(el, theme.surface_hover, theme))
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_step_group(tech, cx)))
                 .child(icon(
                     if expanded {
@@ -537,15 +547,11 @@ fn tab_button(
     id: &'static str,
     ic: Icon,
     label: &'static str,
+    key: u64,
     active: bool,
     theme: &Theme,
 ) -> gpui::Stateful<gpui::Div> {
-    let (bg, fg) = if active {
-        (theme.accent_soft, theme.accent)
-    } else {
-        (gpui::transparent_black(), theme.text_muted)
-    };
-    let hover = theme.surface_hover;
+    let fg = if active { theme.accent } else { theme.text_muted };
     div()
         .id(id)
         .flex_1()
@@ -556,33 +562,42 @@ fn tab_button(
         .justify_center()
         .gap_1()
         .px_1()
-        .rounded_md()
-        .bg(bg)
+        .rounded(theme.control_radius(px(6.)))
         .text_color(fg)
         .text_sm()
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
-        .when(!active, |el| el.hover(move |s| s.bg(hover)))
+        .map(|el| match active {
+            true => liquid::marker(el, Choice { group: "tabs", key }, theme),
+            false => liquid::hover(el, theme.surface_hover, theme),
+        })
         .child(icon(ic, px(15.), fg))
         .child(div().truncate().child(label))
 }
 
 /// A small toggle button, inside a [`segmented`] row or on its own.
-fn pill(id: impl Into<gpui::ElementId>, label: &'static str, active: bool, theme: &Theme) -> gpui::Stateful<gpui::Div> {
-    let hover = theme.surface_hover;
+fn pill(
+    id: impl Into<gpui::ElementId>,
+    label: &'static str,
+    choice: Option<Choice>,
+    active: bool,
+    theme: &Theme,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex()
         .items_center()
         .px_2()
         .h(px(22.))
-        .rounded_md()
+        .rounded(theme.control_radius(px(6.)))
         .text_xs()
         .font_weight(FontWeight::MEDIUM)
         .cursor_pointer()
-        .when(active, |el| el.bg(theme.accent_soft).text_color(theme.accent))
-        .when(!active, |el| {
-            el.text_color(theme.text_muted).hover(move |s| s.bg(hover))
+        .text_color(if active { theme.accent } else { theme.text_muted })
+        .map(|el| match choice {
+            Some(choice) if active => liquid::marker(el, choice, theme),
+            _ if active => el.bg(theme.accent_soft),
+            _ => liquid::hover(el, theme.surface_hover, theme),
         })
         .child(label)
 }
@@ -590,7 +605,7 @@ fn pill(id: impl Into<gpui::ElementId>, label: &'static str, active: bool, theme
 /// A [`pill`] that stands alone, with a funnel to say it filters.
 fn filter_toggle(id: &'static str, label: &'static str, active: bool, theme: &Theme) -> gpui::Stateful<gpui::Div> {
     let fg = if active { theme.accent } else { theme.text_muted };
-    pill(id, label, active, theme)
+    pill(id, label, None, active, theme)
         .gap_1()
         .border_1()
         .border_color(if active {
@@ -692,7 +707,6 @@ fn step_row(
     theme: &Theme,
     t: &Strings,
 ) -> gpui::Stateful<gpui::Div> {
-    let hover = theme.surface_hover;
     div()
         .id(id)
         .relative()
@@ -706,7 +720,7 @@ fn step_row(
             el.bg(theme.accent_soft)
                 .child(div().absolute().left_0().top_0().bottom_0().w(px(3.)).bg(theme.accent))
         })
-        .when(!selected, |el| el.hover(move |s| s.bg(hover)))
+        .when(!selected, |el| liquid::hover(el, theme.surface_hover, theme))
         .child(
             div()
                 .flex()
@@ -742,7 +756,6 @@ fn step_row(
 /// One entry of the solution path timeline; the selected one expands.
 fn path_row(index: usize, step: &Step, selected: bool, theme: &Theme, t: &Strings) -> gpui::Stateful<gpui::Div> {
     let tech = step.technique;
-    let hover = theme.surface_hover;
     let color = theme.difficulty(tech.difficulty());
     let node = div()
         .size(px(12.))
@@ -818,7 +831,7 @@ fn path_row(index: usize, step: &Step, selected: bool, theme: &Theme, t: &String
         .rounded_lg()
         .cursor_pointer()
         .when(selected, |el| el.bg(theme.accent_soft))
-        .when(!selected, |el| el.hover(move |s| s.bg(hover)))
+        .when(!selected, |el| liquid::hover(el, theme.surface_hover, theme))
         .child(
             div()
                 .flex_none()

@@ -8,9 +8,10 @@ use crate::i18n::{Language, Strings, fill, tr};
 use crate::theme::{Appearance, ColorTheme, Theme, VisualEffect};
 use crate::ui::app::{MenuPage, Overlay, SettingsPage, SudokuApp};
 use crate::ui::components::{
-    Button, ButtonStyle, Switch, badge, caption, card, difficulty_label, difficulty_meter, difficulty_tag, icon, kbd,
-    segmented,
+    Button, ButtonStyle, Switch, badge, caption, card, difficulty_label, difficulty_meter, difficulty_tag, glass_edge,
+    icon, kbd, segmented,
 };
+use crate::ui::liquid::{self, Choice};
 use crate::ui::motion;
 use gpui::{
     Animation, AnimationExt, AnyElement, Bounds, Context, Corners, FontWeight, IntoElement, MouseButton, ParentElement,
@@ -32,9 +33,8 @@ impl SudokuApp {
             this.overlay = None;
             cx.notify();
         });
-        let dialog = card(&theme)
+        let dialog = glass_edge(card(&theme).shadow_2xl(), &theme)
             .id("dialog")
-            .shadow_2xl()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         let dialog = match overlay {
             // Fixed size, kept inside the window.
@@ -59,11 +59,12 @@ impl SudokuApp {
                 .justify_center()
                 .occlude()
                 .on_mouse_down(MouseButton::Left, close)
-                .child(motion::enter(
+                .child(liquid::pour(
                     dialog,
                     ("dialog-enter", overlay as u32),
                     16.,
                     motion::NORMAL,
+                    &theme,
                 ))
                 .with_animation(
                     ("overlay-fade", overlay as u32),
@@ -83,11 +84,10 @@ impl SudokuApp {
     pub(crate) fn render_game_menu(&mut self, side_panel_width: Option<f32>, cx: &mut Context<Self>) -> AnyElement {
         let theme = Theme::get(cx).clone();
         let t = tr(cx);
-        let card = card(&theme)
+        let card = glass_edge(card(&theme).shadow_2xl(), &theme)
             .id("game-menu")
             .w(px(400.))
             .p_4()
-            .shadow_2xl()
             .flex()
             .flex_col()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
@@ -119,11 +119,21 @@ impl SudokuApp {
             };
             // Deeper pages come in from the right, the main page from the left.
             let from = if page == MenuPage::Main { -14. } else { 14. };
-            card.child(div().flex().flex_col().child(content).with_animation(
-                ("menu-page", page as u32),
-                Animation::new(motion::FAST).with_easing(motion::ease_out),
-                move |d, t| d.opacity(t).relative().left(px(from * (1. - t))),
-            ))
+            let content = div().flex().flex_col().child(content);
+            let id = ("menu-page", page as u32);
+            if theme.glass.is_some() {
+                card.child(content.with_animation(id, Animation::new(motion::SWING), move |d, t| {
+                    d.opacity((t * 5.).min(1.))
+                        .relative()
+                        .left(px(2. * from * (1. - motion::wobble(t, 5.))))
+                }))
+            } else {
+                card.child(content.with_animation(
+                    id,
+                    Animation::new(motion::FAST).with_easing(motion::ease_out),
+                    move |d, t| d.opacity(t).relative().left(px(from * (1. - t))),
+                ))
+            }
         };
 
         let backdrop = theme.background;
@@ -143,7 +153,7 @@ impl SudokuApp {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(motion::enter(card, "game-menu-enter", 16., motion::NORMAL)),
+                    .child(liquid::pour(card, "game-menu-enter", 16., motion::NORMAL, &theme)),
             )
             .children(side_panel_width.map(|w| div().w(px(w)).flex_none()))
             .with_animation("game-menu-fade", Animation::new(motion::FAST), move |d, t| {
@@ -161,7 +171,6 @@ impl SudokuApp {
             .flex_col()
             .child(self.render_menu_header(playable, theme, t));
         if playable || has_puzzle {
-            let hover = theme.surface_hover;
             let secondary = |id: &'static str, ic: Icon, label: &'static str| {
                 div()
                     .id(id)
@@ -179,7 +188,7 @@ impl SudokuApp {
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
                     .cursor_pointer()
-                    .hover(move |s| s.bg(hover))
+                    .map(|el| liquid::hover(el, theme.surface_hover, theme))
                     .child(icon(ic, px(15.), theme.text_muted))
                     .child(div().min_w_0().truncate().child(label))
             };
@@ -202,7 +211,10 @@ impl SudokuApp {
                         .text_sm()
                         .font_weight(FontWeight::SEMIBOLD)
                         .cursor_pointer()
-                        .hover(|s| s.opacity(0.92))
+                        .map(|el| match theme.glass {
+                            Some(_) => liquid::hover(el, theme.accent, theme),
+                            None => el.hover(|s| s.opacity(0.92)),
+                        })
                         .on_click(cx.listener(|this, _, _, cx| this.close_menu(cx)))
                         .child(icon(Icon::Play, px(16.), theme.on_accent))
                         .child(div().min_w_0().truncate().child(t.resume)),
@@ -444,12 +456,15 @@ impl SudokuApp {
     pub(crate) fn render_toast(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let toast = self.toast.as_ref()?;
         let theme = Theme::get(cx);
+        let liquid = theme.glass.is_some();
         // Rises in, stays, and fades out just before it is removed.
-        let phases = vec![
-            Animation::new(Duration::from_millis(220)).with_easing(ease_out_quint()),
-            Animation::new(Duration::from_millis(2140)),
-            Animation::new(Duration::from_millis(220)),
-        ];
+        let rise = if liquid {
+            Animation::new(motion::SWING)
+        } else {
+            Animation::new(Duration::from_millis(220)).with_easing(ease_out_quint())
+        };
+        let stay = Animation::new(Duration::from_millis(2360) - rise.duration);
+        let phases = vec![rise, stay, Animation::new(Duration::from_millis(220))];
         Some(
             div()
                 .absolute()
@@ -472,13 +487,15 @@ impl SudokuApp {
                         .shadow_lg()
                         .child(icon(Icon::Info, px(15.), theme.background))
                         .child(toast.text.clone())
-                        .with_animations(("toast", toast.id as u32), phases, |d, phase, t| {
+                        .with_animations(("toast", toast.id as u32), phases, move |d, phase, t| {
                             let shown = match phase {
+                                0 if liquid => motion::wobble(t, 5.),
                                 0 => t,
                                 1 => 1.0,
                                 _ => 1.0 - t,
                             };
-                            d.opacity(shown).relative().top(px(12. * (1.0 - shown)))
+                            let rise = if liquid { 30. } else { 12. };
+                            d.opacity(shown.min(1.)).relative().top(px(rise * (1.0 - shown)))
                         }),
                 )
                 .into_any_element(),
@@ -530,7 +547,7 @@ impl SudokuApp {
             .flex_col()
             .p_3()
             // Follow the dialog's corners: its clip is rectangular.
-            .rounded_l_xl()
+            .rounded_l(theme.card_radius())
             .bg(theme.surface_raised)
             .border_r_1()
             .border_color(theme.border)
@@ -639,6 +656,7 @@ impl SudokuApp {
                     .icon(ic)
                     .label(label)
                     .active(appearance == value)
+                    .choice("appearance", value.map_or(0, |v| v as u64 + 1))
                     .grow(true)
                     .on_click(cx.listener(move |this, _, window, cx| this.set_appearance(value, window, cx)))
             };
@@ -678,6 +696,7 @@ impl SudokuApp {
                 Button::new(("effect", effect as u32))
                     .label(name)
                     .active(self.settings.visual_effect == effect)
+                    .choice("effect", effect as u64)
                     .grow(true)
                     .on_click(cx.listener(move |this, _, window, cx| this.set_visual_effect(effect, window, cx))),
             );
@@ -742,6 +761,7 @@ impl SudokuApp {
                 Button::new(("lang", lang as u32))
                     .label(lang.native_name())
                     .active(self.settings.language == lang)
+                    .choice("language", lang as u64)
                     .grow(true)
                     .on_click(cx.listener(move |this, _, window, cx| this.set_language(lang, window, cx))),
             );
@@ -781,7 +801,6 @@ fn settings_nav_item(
     active: bool,
     theme: &Theme,
 ) -> gpui::Stateful<gpui::Div> {
-    let hover = theme.surface_hover;
     let item = div()
         .id(("settings-nav", page as u32))
         .h(px(34.))
@@ -798,9 +817,13 @@ fn settings_nav_item(
         (theme.text_faint, theme.text_muted)
     };
     let item = if active {
-        item.bg(theme.accent_soft).font_weight(FontWeight::SEMIBOLD)
+        let choice = Choice {
+            group: "settings-nav",
+            key: page as u64,
+        };
+        liquid::marker(item.font_weight(FontWeight::SEMIBOLD), choice, theme)
     } else {
-        item.font_weight(FontWeight::MEDIUM).hover(move |s| s.bg(hover))
+        liquid::hover(item.font_weight(FontWeight::MEDIUM), theme.surface_hover, theme)
     };
     item.child(icon(ic, px(16.), icon_color))
         .child(div().flex_1().min_w_0().truncate().text_color(text_color).child(label))
@@ -839,7 +862,6 @@ fn color_theme_tile(color: ColorTheme, name: &'static str, selected: bool, theme
                 .child(cell(look.cell_same_digit, "3", look.value_text))
                 .child(cell(look.accent, "8", look.on_accent)),
         );
-    let hover = theme.surface_hover;
     div()
         .id(("color-theme", color as u32))
         .min_w_0()
@@ -851,7 +873,7 @@ fn color_theme_tile(color: ColorTheme, name: &'static str, selected: bool, theme
         .border_2()
         .border_color(if selected { theme.accent } else { theme.border })
         .cursor_pointer()
-        .when(!selected, |el| el.hover(move |s| s.bg(hover)))
+        .when(!selected, |el| liquid::hover(el, theme.surface_hover, theme))
         .child(preview)
         .child(
             div()
@@ -967,7 +989,6 @@ fn menu_row(
     title: &str,
     detail: &str,
 ) -> gpui::Stateful<gpui::Div> {
-    let hover = theme.surface_hover;
     div()
         .id(id)
         .h(px(42.))
@@ -977,7 +998,7 @@ fn menu_row(
         .gap_3()
         .rounded_lg()
         .cursor_pointer()
-        .hover(move |s| s.bg(hover))
+        .map(|el| liquid::hover(el, theme.surface_hover, theme))
         .child(div().w(px(22.)).flex().justify_center().child(lead))
         .child(
             div()
@@ -1019,7 +1040,6 @@ fn history_card(
     };
     let when = relative_day(game.last_played, today, t);
     let id = game.id;
-    let hover = theme.surface_hover;
     let row = div()
         .id(("history", id))
         .flex()
@@ -1103,8 +1123,7 @@ fn history_card(
                 .child(icon(Icon::CircleCheck, px(18.), status_color)),
         );
     }
-    row.cursor_pointer()
-        .hover(move |s| s.bg(hover))
+    liquid::hover(row.cursor_pointer(), theme.surface_hover, theme)
         .on_click(cx.listener(move |this, _, _, cx| this.resume_history(id, cx)))
         .child(
             div()

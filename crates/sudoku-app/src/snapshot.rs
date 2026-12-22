@@ -14,7 +14,7 @@
 //! `lang:en|ja|zh`, `sidepanel` (toggle), `resize:<w>x<h>`, `color`,
 //! `paint:<1-6>`, `paintnote:<cell>.<digit>`, `pairs`, `singles`, `solvenext`,
 //! `minimal`, `chrome:windows|mac`, `click:<cell>`, `rclick:<cell>`, `popdigit:<d>`,
-//! `puzzle:<81 chars>`, `colortheme:<code>`, `effect:solid|frosted|acrylic`.
+//! `puzzle:<81 chars>`, `colortheme:<code>`, `effect:solid|frosted|acrylic|liquid`.
 
 use crate::i18n::Language;
 use crate::ui::app::{Overlay, Panel, SudokuApp};

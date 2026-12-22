@@ -73,9 +73,12 @@ installed you can build with `--no-default-features` to precompile them.
   buttons, with undo, redo and settings on the left and the side-panel toggle on
   the right; dragging, double-click to maximize and Snap work as usual.
 * Eight colour themes (Indigo, Ocean, Forest, Plum, Sepia, Nord, Solarized,
-  Graphite), each in light and dark, and three window effects: solid, frosted
-  glass and acrylic. The glass effects blur the desktop behind the window; the
-  board and dialogs stay opaque so they are easy to read.
+  Graphite), each in light and dark, and four window effects: solid, frosted
+  glass, acrylic and liquid glass. The glass effects blur the desktop behind the
+  window; the board and dialogs stay opaque so they are easy to read. Liquid
+  glass puts the controls on shiny slabs, and uses the system's own Liquid Glass
+  for the window on macOS 26 and later. A drop of glass flows to whatever the
+  pointer is on, and selections, dialogs and panels move like a liquid too.
 * A settings dialog (gear icon, `⌘,`) with a section rail: Appearance (system /
   light / dark, colour theme, window effect, minimalist mode, animations), Gameplay (candidates, conflicts),
   Shortcuts (grouped keyboard commands) and General (language, reset to defaults).

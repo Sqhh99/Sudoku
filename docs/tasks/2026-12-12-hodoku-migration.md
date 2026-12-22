@@ -116,6 +116,7 @@ these aligns puzzle ratings and solution paths closely with HoDoKu.
 - [ ] **P3-06** Theme Palette & Font Customization — `in-progress` · `P2`
   - **HoDoKu ref:** `ConfigColorPanel.java`, `MyFontChooser.java` — user-configurable overrides for `theme.rs` colors and board fonts.
   - **Done (2026-12-17, [work log](../work-logs/2026-12-17-color-themes-and-window-effects.md)):** eight built-in colour themes and window effects (frosted glass, acrylic).
+  - **Done (2026-12-22, [work log](../work-logs/2026-12-22-liquid-glass.md)):** liquid glass window effect, with liquid hover and motion.
   - **Remaining:** user-defined colour overrides and board font selection.
 
 ---
