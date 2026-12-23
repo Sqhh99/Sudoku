@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 sudoku-solver.workspace = true
 roxmltree = "0.21"
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+sudoku-core.workspace = true
 
 [lints]
 workspace = true
