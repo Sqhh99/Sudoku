@@ -9,7 +9,7 @@ use rand::rngs::StdRng;
 use std::collections::BTreeMap;
 use sudoku_core::Grid;
 use sudoku_generator::{Symmetry, minimal_puzzle};
-use sudoku_solver::{Solver, Step, Technique};
+use sudoku_solver::{Solver, SolverConfig, Step, Technique};
 
 fn check_step(step: &Step, solution: &[u8; 81], grid: &Grid) {
     for p in &step.placements {
@@ -34,10 +34,18 @@ fn check_step(step: &Step, solution: &[u8; 81], grid: &Grid) {
     }
 }
 
+/// The techniques that are off by default are slow, so they only see one state
+/// in this many.
+const EXPERT_INTERVAL: u64 = 4;
+
 /// Checks every step on the way through each seed's puzzle; returns how many
 /// steps each technique reported.
 fn check_seeds(seeds: impl Iterator<Item = u64>) -> BTreeMap<Technique, usize> {
     let solver = Solver::default();
+    let everything = Solver::new(SolverConfig {
+        listed: Technique::ALL.to_vec(),
+        ..SolverConfig::default()
+    });
     let mut usage = BTreeMap::new();
     for seed in seeds {
         let mut rng = StdRng::seed_from_u64(seed);
@@ -48,8 +56,16 @@ fn check_seeds(seeds: impl Iterator<Item = u64>) -> BTreeMap<Technique, usize> {
         };
         let (puzzle, solution) = minimal_puzzle(symmetry, &mut rng);
         let mut grid = Grid::from_values(&puzzle);
-        while grid.unsolved_count() > 0 {
-            for step in solver.all_steps(&grid) {
+        for state in seed.. {
+            if grid.unsolved_count() == 0 {
+                break;
+            }
+            let lister = if state % EXPERT_INTERVAL == 0 {
+                &everything
+            } else {
+                &solver
+            };
+            for step in lister.all_steps(&grid) {
                 check_step(&step, &solution, &grid);
                 *usage.entry(step.technique).or_default() += 1;
             }

@@ -127,6 +127,11 @@ loops), ALS-XZ (incl. doubly linked), ALS-XY-Wing, ALS-XY-Chain, Forcing
 Chains/Nets (contradiction and verity) and Brute Force.
 Scores and levels follow HoDoKu's defaults.
 
+Off by default, as in HoDoKu: Dual 2-String Kite, Dual Empty Rectangle,
+Squirmbag/Whale/Leviathan (basic, finned and sashimi), Franken fish of size
+4–7, mutant fish of size 2–7, Kraken Fish types 1/2, Template Set/Delete and
+Death Blossom (which the list of all steps does include).
+
 Adding a technique: add a row to the `techniques!` table in
 `sudoku-solver/src/technique.rs`, write a finder in `src/techniques/`, and route
 it in `techniques/mod.rs`. The randomized soundness test picks it up
@@ -159,6 +164,5 @@ write settings or saved games.
 
 ## Not (yet) ported from HoDoKu
 
-Franken Jellyfish, mutant/kraken fish, Death Blossom, templates, the booklet
-printer, ColorKu mode and training mode. See
+The booklet printer, ColorKu mode and training mode. See
 `docs/tasks/2026-12-12-hodoku-migration.md` for the full list.

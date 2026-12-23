@@ -255,11 +255,16 @@ fn technique(t: Technique) -> &'static str {
         XWing => "X-ウィング",
         Swordfish => "ソードフィッシュ",
         Jellyfish => "ジェリーフィッシュ",
+        Squirmbag => "スクワームバッグ",
+        Whale => "ホエール",
+        Leviathan => "リヴァイアサン",
         RemotePair => "リモートペア",
         BugPlusOne => "BUG+1",
         Skyscraper => "スカイスクレイパー",
+        DualTwoStringKite => "デュアル2ストリングカイト",
         TwoStringKite => "2ストリングカイト",
         TurbotFish => "ターボットフィッシュ",
+        DualEmptyRectangle => "デュアルエンプティレクタングル",
         EmptyRectangle => "エンプティレクタングル",
         WWing => "W-ウィング",
         XyWing => "XY-ウィング",
@@ -280,6 +285,12 @@ fn technique(t: Technique) -> &'static str {
         SashimiSwordfish => "サシミソードフィッシュ",
         FinnedJellyfish => "フィン付きジェリーフィッシュ",
         SashimiJellyfish => "サシミジェリーフィッシュ",
+        FinnedSquirmbag => "フィン付きスクワームバッグ",
+        SashimiSquirmbag => "サシミスクワームバッグ",
+        FinnedWhale => "フィン付きホエール",
+        SashimiWhale => "サシミホエール",
+        FinnedLeviathan => "フィン付きリヴァイアサン",
+        SashimiLeviathan => "サシミリヴァイアサン",
         SimpleColors => "シンプルカラー",
         MultiColors => "マルチカラー",
         XChain => "X-チェーン",
@@ -289,12 +300,37 @@ fn technique(t: Technique) -> &'static str {
         AlsXz => "ALS-XZ",
         AlsXyWing => "ALS-XY-ウィング",
         AlsXyChain => "ALS-XY-チェーン",
+        DeathBlossom => "デスブロッサム",
         FrankenXWing => "フランケン X-ウィング",
         FrankenSwordfish => "フランケンソードフィッシュ",
+        FrankenJellyfish => "フランケンジェリーフィッシュ",
+        FrankenSquirmbag => "フランケンスクワームバッグ",
+        FrankenWhale => "フランケンホエール",
+        FrankenLeviathan => "フランケンリヴァイアサン",
         FinnedFrankenXWing => "フィン付きフランケン X-ウィング",
         FinnedFrankenSwordfish => "フィン付きフランケンソードフィッシュ",
+        FinnedFrankenJellyfish => "フィン付きフランケンジェリーフィッシュ",
+        FinnedFrankenSquirmbag => "フィン付きフランケンスクワームバッグ",
+        FinnedFrankenWhale => "フィン付きフランケンホエール",
+        FinnedFrankenLeviathan => "フィン付きフランケンリヴァイアサン",
+        MutantXWing => "ミュータント X-ウィング",
+        MutantSwordfish => "ミュータントソードフィッシュ",
+        MutantJellyfish => "ミュータントジェリーフィッシュ",
+        MutantSquirmbag => "ミュータントスクワームバッグ",
+        MutantWhale => "ミュータントホエール",
+        MutantLeviathan => "ミュータントリヴァイアサン",
+        FinnedMutantXWing => "フィン付きミュータント X-ウィング",
+        FinnedMutantSwordfish => "フィン付きミュータントソードフィッシュ",
+        FinnedMutantJellyfish => "フィン付きミュータントジェリーフィッシュ",
+        FinnedMutantSquirmbag => "フィン付きミュータントスクワームバッグ",
+        FinnedMutantWhale => "フィン付きミュータントホエール",
+        FinnedMutantLeviathan => "フィン付きミュータントリヴァイアサン",
+        KrakenFish1 => "クラーケンフィッシュ タイプ1",
+        KrakenFish2 => "クラーケンフィッシュ タイプ2",
         ForcingChain => "フォーシングチェーン",
         ForcingNet => "フォーシングネット",
+        TemplateSet => "テンプレート（配置）",
+        TemplateDelete => "テンプレート（除去）",
         BruteForce => "総当たり",
     }
 }
@@ -318,10 +354,11 @@ fn technique_summary(t: Technique) -> &'static str {
         HiddenPair | HiddenTriple | HiddenQuadruple => {
             "N 種類の数字がハウス内の N マスにしか入りません。それらのマスには他の数字は入りません。"
         }
-        XWing | Swordfish | Jellyfish => {
+        XWing | Swordfish | Jellyfish | Squirmbag | Whale | Leviathan => {
             "N 本の線にある数字が N 本の交差する線に限られるため、交差する線の他の場所から除去できます。"
         }
-        FinnedXWing | FinnedSwordfish | FinnedJellyfish | SashimiXWing | SashimiSwordfish | SashimiJellyfish => {
+        FinnedXWing | FinnedSwordfish | FinnedJellyfish | SashimiXWing | SashimiSwordfish | SashimiJellyfish
+        | FinnedSquirmbag | SashimiSquirmbag | FinnedWhale | SashimiWhale | FinnedLeviathan | SashimiLeviathan => {
             "余分な「フィン」を持つフィッシュです。フィッシュとフィンの両方を見るマスからその数字を除去できます。"
         }
         RemotePair => "同じ二候補マスの連鎖では数字が交互に入ります。両端を見るマスから両方の数字を除去できます。",
@@ -329,6 +366,10 @@ fn technique_summary(t: Technique) -> &'static str {
         Skyscraper | TwoStringKite | TurbotFish => {
             "弱リンクでつながった二つの強リンクです。どちらかの端が真なので、両端を見るマスから除去できます。"
         }
+        DualTwoStringKite => {
+            "ブロック内の同じ二つのマスを通る二つの2ストリングカイトで、それぞれ別の候補を除去します。"
+        }
+        DualEmptyRectangle => "同じブロックにある二つのエンプティレクタングルで、それぞれ別の候補を除去します。",
         EmptyRectangle => "ブロック内の候補が十字形を作り、強リンクと組み合わせて一つのマスを除外します。",
         WWing => "強リンクでつながった同じ二候補マスのペアです。どちらかにもう一方の数字が入ります。",
         XyWing => "ピボットと二つのピンサーです。ピボットがどちらでも、どちらかのピンサーに共通の数字が入ります。",
@@ -359,15 +400,44 @@ fn technique_summary(t: Technique) -> &'static str {
         AlsXz => "制限共通数字でつながった二つの ALS が、共通の数字を固定します。",
         AlsXyWing => "二つの制限共通数字でつながった三つの ALS です。",
         AlsXyChain => "ALS をつないだチェーンです。最初か最後の ALS が固定されるため、共通の数字が固定されます。",
-        FrankenXWing | FrankenSwordfish => {
+        DeathBlossom => {
+            "あるマスの各候補が、それぞれ別の ALS にある同じ数字のマスをすべて見ています。どの候補が真でも ALS の一つが固定されるため、すべての ALS に共通する数字は、その数字のマスをすべて見るマスから除去できます。"
+        }
+        FrankenXWing | FrankenSwordfish | FrankenJellyfish | FrankenSquirmbag | FrankenWhale | FrankenLeviathan => {
             "行や列に加えてブロックも使うフィッシュです。各カバー側のハウスの数字はベース側から入るため、他の候補を除去できます。"
         }
-        FinnedFrankenXWing | FinnedFrankenSwordfish => {
+        FinnedFrankenXWing
+        | FinnedFrankenSwordfish
+        | FinnedFrankenJellyfish
+        | FinnedFrankenSquirmbag
+        | FinnedFrankenWhale
+        | FinnedFrankenLeviathan => {
             "ブロックも使う「フィン」付きのフィッシュです。フィッシュかフィンのどちらかが真なので、どちらの場合も入らないマスからその数字を除去できます。"
+        }
+        MutantXWing | MutantSwordfish | MutantJellyfish | MutantSquirmbag | MutantWhale | MutantLeviathan => {
+            "行と列（場合によってはブロックも）を混ぜて使うフィッシュです。各カバー側のハウスの数字はベース側から入るため、他の候補を除去できます。"
+        }
+        FinnedMutantXWing
+        | FinnedMutantSwordfish
+        | FinnedMutantJellyfish
+        | FinnedMutantSquirmbag
+        | FinnedMutantWhale
+        | FinnedMutantLeviathan => {
+            "「フィン」付きのミュータントフィッシュです。フィッシュかフィンのどちらかが真なので、どちらの場合も入らないマスからその数字を除去できます。"
+        }
+        KrakenFish1 => "フィン付きフィッシュで、すべてのフィンから、フィッシュ自身と同じ除去へチェーンがつながります。",
+        KrakenFish2 => {
+            "一つのカバー側のハウスの数字は、フィッシュかフィンのどこかに入ります。そのすべての場所から同じ除去へチェーンがつながります。"
         }
         ForcingChain => "仮定からチェーンをたどると矛盾に行き着くか、考えられるすべての場合が同じ結果になります。",
         ForcingNet => {
             "フォーシングチェーンに似ていますが、いくつかの結論を組み合わせて次の結論を導くため、チェーンが枝分かれし、合流します。"
+        }
+        TemplateSet => {
+            "テンプレートとは、一つの数字を盤面全体に配置する方法です。残っているすべてのテンプレートに含まれるマスには、その数字が入ります。"
+        }
+        TemplateDelete => {
+            "テンプレートとは、一つの数字を盤面全体に配置する方法です。残っているどのテンプレートにも含まれない候補を除去できます。"
         }
         BruteForce => "論理的な手筋が見つからないため、答えの数字を直接配置します。",
     }
