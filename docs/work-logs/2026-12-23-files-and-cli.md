@@ -67,3 +67,8 @@ Japanese and Chinese texts by a native speaker.
 ## 6. Open items
 - Backdoors that mix digits and eliminations are not searched for.
 - Text files with candidates do not tell givens from other digits, so all digits become givens.
+
+## 7. Follow-up: Windows CI
+Two tests of `sudoku-formats` failed on Windows only, because Git changed the line endings of the
+test data on checkout. `.gitattributes` now excludes that data from the conversion. The code did
+not change.
