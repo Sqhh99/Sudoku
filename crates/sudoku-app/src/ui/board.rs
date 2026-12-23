@@ -359,7 +359,7 @@ impl Board {
             return el;
         }
         if theme.glass.is_some() {
-            el = el.child(liquid::target(px(g.cell * LIQUID_RADIUS), 0.6));
+            el = el.child(liquid::target(px(g.cell * LIQUID_RADIUS), 0.6, false));
         }
 
         if let Some(flash) = self.flash.filter(|f| f.cells.contains(cell)) {
@@ -422,14 +422,6 @@ impl Board {
                             d.left(px(dx)).right(px(-dx))
                         },
                     ))
-                }
-                Some(serial) if theme.glass.is_some() => {
-                    el.child(
-                        digit.with_animation(("pop", serial), Animation::new(motion::SWING), move |d, t| {
-                            d.text_size(px(size * (0.3 + 0.7 * motion::wobble(t, 4.))))
-                                .opacity((t * 6.0).min(1.0))
-                        }),
-                    )
                 }
                 Some(serial) => el.child(digit.with_animation(
                     ("pop", serial),

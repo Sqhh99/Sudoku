@@ -14,6 +14,8 @@
 //! entrances. Without animations the drop is simply where it belongs.
 
 use crate::theme::{Glass, Theme};
+use crate::ui::components::glass_edge;
+use crate::ui::glass::paint_rim;
 use crate::ui::motion::{self, SWING, wobble};
 use gpui::{
     AbsoluteLength, Animation, AnimationExt, AnyElement, App, BorderStyle, Bounds, BoxShadow, ContentMask, Corners,
@@ -42,8 +44,6 @@ const REACH: f32 = 280.;
 const BEAD: f32 = 9.;
 /// Longest time step, so that a hiccup does not skip the motion.
 const MAX_STEP: f32 = 0.05;
-
-const RIPPLE: Duration = Duration::from_millis(620);
 
 // ----------------------------------------------------------------- blob
 
@@ -197,6 +197,8 @@ struct Spot {
     /// What it is clipped to, such as a scroll area.
     mask: Bounds<Pixels>,
     strength: f32,
+    /// Whether the drop gets flatter there when pressed.
+    yields: bool,
 }
 
 struct Droplet {
@@ -208,7 +210,6 @@ struct Droplet {
     press: SpringState,
     pressed: bool,
     mask: Option<Bounds<Pixels>>,
-    ripples: Vec<Ripple>,
     updated: Option<Instant>,
 }
 
@@ -221,18 +222,9 @@ impl Default for Droplet {
             press: at_rest(0.),
             pressed: false,
             mask: None,
-            ripples: Vec::new(),
             updated: None,
         }
     }
-}
-
-#[derive(Clone, Copy)]
-struct Ripple {
-    at: Point<Pixels>,
-    reach: f32,
-    start: Instant,
-    mask: Bounds<Pixels>,
 }
 
 #[derive(Clone, Copy)]
@@ -268,7 +260,7 @@ fn step_since(updated: Option<Instant>, now: Instant) -> f32 {
 // ---------------------------------------------------------------- hover
 
 /// The corner radii `el` was given so far.
-fn corners_of(el: &mut impl Styled) -> Corners<AbsoluteLength> {
+pub fn corners_of(el: &mut impl Styled) -> Corners<AbsoluteLength> {
     let radii = &el.style().corner_radii;
     let or_square = |radius: Option<AbsoluteLength>| radius.unwrap_or(px(0.).into());
     Corners {
@@ -281,17 +273,27 @@ fn corners_of(el: &mut impl Styled) -> Corners<AbsoluteLength> {
 
 /// Hover feedback for a control that has its corners set already: the drop
 /// with liquid glass, `fill` as the background otherwise.
-pub fn hover(mut el: Stateful<Div>, fill: Hsla, theme: &Theme) -> Stateful<Div> {
+pub fn hover(el: Stateful<Div>, fill: Hsla, theme: &Theme) -> Stateful<Div> {
+    hover_with(el, fill, true, theme)
+}
+
+/// [`hover`] for the keys of digits, on which nothing moves when they are
+/// clicked: they are clicked all the time, and it distracts from the board.
+pub fn hover_digit(el: Stateful<Div>, fill: Hsla, theme: &Theme) -> Stateful<Div> {
+    hover_with(el, fill, false, theme)
+}
+
+fn hover_with(mut el: Stateful<Div>, fill: Hsla, yields: bool, theme: &Theme) -> Stateful<Div> {
     if theme.glass.is_none() {
         return el.hover(move |s| s.bg(fill));
     }
     let radius = corners_of(&mut el).top_left;
-    el.child(target(radius, 1.))
+    el.child(target(radius, 1., yields))
 }
 
 /// Makes the element it is a child of attract the drop, which shows there at
-/// `strength` in `0..=1`.
-pub fn target(radius: impl Into<AbsoluteLength>, strength: f32) -> impl IntoElement {
+/// `strength` in `0..=1`, and gets flatter when pressed if it `yields`.
+pub fn target(radius: impl Into<AbsoluteLength>, strength: f32, yields: bool) -> impl IntoElement {
     let radius = radius.into();
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
@@ -312,6 +314,7 @@ pub fn target(radius: impl Into<AbsoluteLength>, strength: f32) -> impl IntoElem
                 radius,
                 mask,
                 strength,
+                yields,
             }));
         },
     )
@@ -351,8 +354,7 @@ fn listen(window: &mut Window) {
     });
     window.on_mouse_event(move |e: &MouseDownEvent, phase, _, cx| {
         if phase == DispatchPhase::Capture && e.button == MouseButton::Left {
-            let still = cx.reduce_motion();
-            cx.global::<Liquid>().press(e.position, still);
+            cx.global::<Liquid>().drop.borrow_mut().pressed = true;
             cx.notify(view);
         }
     });
@@ -362,27 +364,6 @@ fn listen(window: &mut Window) {
             cx.notify(view);
         }
     });
-}
-
-impl Liquid {
-    /// The mouse button went down: flattens the drop, and sends out ripples.
-    fn press(&self, at: Point<Pixels>, still: bool) {
-        let mut drop = self.drop.borrow_mut();
-        let (Some(blob), Some(mask)) = (drop.blob, drop.mask) else {
-            return;
-        };
-        if still || drop.presence.position < 0.3 {
-            return;
-        }
-        drop.pressed = true;
-        let [l, t, r, b] = blob.target;
-        drop.ripples.push(Ripple {
-            at,
-            reach: ((r - l).max(b - t) * 0.9).clamp(36., 110.),
-            start: Instant::now(),
-            mask,
-        });
-    }
 }
 
 fn paint_drop(glass: &Glass, window: &mut Window, cx: &mut App) {
@@ -413,7 +394,11 @@ fn paint_drop(glass: &Glass, window: &mut Window, cx: &mut App) {
     }
     blob.aim(aim);
     let presence = spot.map_or(0., |s| s.strength);
-    let press = if drop.pressed && spot.is_some() { 1. } else { 0. };
+    let press = if drop.pressed && spot.is_some_and(|s| s.yields) {
+        1.
+    } else {
+        0.
+    };
     let radius = spot.map_or(BEAD, |s| {
         s.radius
             .min(f32::from(s.bounds.size.width.min(s.bounds.size.height)) / 2.)
@@ -436,14 +421,12 @@ fn paint_drop(glass: &Glass, window: &mut Window, cx: &mut App) {
         drop.radius = at_rest(radius);
         drop.presence = at_rest(presence);
         drop.press = at_rest(0.);
-        drop.ripples.clear();
         light = Light::default();
     } else {
         blob.step(dt);
         drop.radius = LEAD.step(drop.radius, radius, dt);
         drop.presence = FADE.step(drop.presence, presence, dt);
         drop.press = PRESS.step(drop.press, press, dt);
-        drop.ripples.retain(|r| now - r.start < RIPPLE);
         if light.strength.position < 0.02 {
             (light.x, light.y) = (at_rest(x), at_rest(y));
         }
@@ -460,8 +443,7 @@ fn paint_drop(glass: &Glass, window: &mut Window, cx: &mut App) {
             || !LEAD.is_settled(drop.radius, radius, 0.1)
             || !LIGHT.is_settled(light.x, x, 0.3)
             || !LIGHT.is_settled(light.y, y, 0.3)
-            || !FADE.is_settled(light.strength, strength, 0.01)
-            || !drop.ripples.is_empty());
+            || !FADE.is_settled(light.strength, strength, 0.01));
     drop.blob = Some(blob);
     drop.updated = moving.then_some(now);
     if moving {
@@ -469,11 +451,6 @@ fn paint_drop(glass: &Glass, window: &mut Window, cx: &mut App) {
     }
 
     let mask = drop.mask.map(|bounds| ContentMask { bounds });
-    for ripple in &drop.ripples {
-        window.with_content_mask(Some(ContentMask { bounds: ripple.mask }), |window| {
-            paint_ripple(ripple, now, glass, window)
-        });
-    }
     let presence = drop.presence.position.clamp(0., 1.);
     if presence > 0.01 {
         // Pressed flat: a little smaller all around.
@@ -497,7 +474,7 @@ fn paint_lens(
     window: &mut Window,
 ) {
     let short = f32::from(shape.size.width.min(shape.size.height));
-    let radii = px(radius.clamp(0., short / 2.)).into();
+    let radii: Corners<Pixels> = px(radius.clamp(0., short / 2.)).into();
     let [top, bottom] = glass.lens.map(|c| c.opacity(presence));
     window.paint_drop_shadows(
         shape,
@@ -518,7 +495,7 @@ fn paint_lens(
             paint_bloom(pointer, short * 0.4, glass.bloom.opacity(presence), window)
         });
     }
-    window.paint_inset_shadows(shape, radii, &glass.edge(presence));
+    paint_rim(shape, radii, &glass.lens_rim, presence, window);
 }
 
 /// A soft spot of light, of `color` at its centre.
@@ -532,27 +509,6 @@ fn paint_bloom(at: Point<Pixels>, blur: f32, color: Hsla, window: &mut Window) {
         px(blur / 2.).into(),
         &[BoxShadow::new(px(0.), px(0.), color).blur_radius(px(blur))],
     );
-}
-
-/// Two rings that run outwards, one after the other.
-fn paint_ripple(ripple: &Ripple, now: Instant, glass: &Glass, window: &mut Window) {
-    let t = (now - ripple.start).as_secs_f32() / RIPPLE.as_secs_f32();
-    for (delay, strength) in [(0., 1.), (0.18, 0.55)] {
-        let t = ((t - delay) / (1. - delay)).clamp(0., 1.);
-        if t == 0. {
-            continue;
-        }
-        let r = ripple.reach * motion::ease_out(t);
-        let ring = Bounds::centered_at(ripple.at, size(px(2. * r), px(2. * r)));
-        window.paint_quad(quad(
-            ring,
-            px(r),
-            transparent_black(),
-            px(1. + 2. * (1. - t)),
-            glass.ripple.opacity(strength * (1. - t)),
-            BorderStyle::Solid,
-        ));
-    }
 }
 
 // ---------------------------------------------------------------- light
@@ -727,6 +683,7 @@ pub fn pour(
     to.border_color = from.border_color.replace(transparent_black());
     let surface = surface
         .absolute()
+        .map(|surface| glass_edge(surface, theme))
         .with_animation("surface", Animation::new(SWING), |surface, t| {
             surface.inset(px(26. * (1. - wobble(t, 5.))))
         });

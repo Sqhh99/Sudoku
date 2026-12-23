@@ -14,11 +14,15 @@
 //! `lang:en|ja|zh`, `sidepanel` (toggle), `resize:<w>x<h>`, `color`,
 //! `paint:<1-6>`, `paintnote:<cell>.<digit>`, `pairs`, `singles`, `solvenext`,
 //! `minimal`, `chrome:windows|mac`, `click:<cell>`, `rclick:<cell>`, `popdigit:<d>`,
+//! `move:<x>x<y>` (pointer), `mousedown:<x>x<y>`, `mouseup:<x>x<y>`, `sleep:<ms>`,
 //! `puzzle:<81 chars>`, `colortheme:<code>`, `effect:solid|frosted|acrylic|liquid`.
 
 use crate::i18n::Language;
 use crate::ui::app::{Overlay, Panel, SudokuApp};
-use gpui::{App, AppContext as _, AsyncApp, Context, Window, WindowHandle};
+use gpui::{
+    App, AppContext as _, AsyncApp, Context, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    PlatformInput, Window, WindowHandle, point, px,
+};
 use std::time::Duration;
 
 pub fn start(handle: WindowHandle<SudokuApp>, spec: String, cx: &mut App) {
@@ -37,6 +41,16 @@ pub fn start(handle: WindowHandle<SudokuApp>, spec: String, cx: &mut App) {
                 }
                 if cmd == "now" {
                     settle = Duration::ZERO;
+                    continue;
+                }
+                if let Some(ms) = cmd.strip_prefix("sleep:").and_then(|ms| ms.parse().ok()) {
+                    cx.background_executor().timer(Duration::from_millis(ms)).await;
+                    continue;
+                }
+                if let Some(event) = pointer_event(cmd) {
+                    // Outside of `handle.update`, as the views handle it.
+                    let _ = cx.update_window(handle.into(), |_, window, cx| window.dispatch_event(event, cx));
+                    cx.background_executor().timer(Duration::from_millis(20)).await;
                     continue;
                 }
                 let _ = handle.update(cx, |app, window, cx| app.run_command(cmd, window, cx));
@@ -62,6 +76,37 @@ pub fn start(handle: WindowHandle<SudokuApp>, spec: String, cx: &mut App) {
         cx.update(|cx| cx.quit());
     })
     .detach();
+}
+
+/// The event for `move`, `mousedown` or `mouseup` at a point in the window.
+fn pointer_event(cmd: &str) -> Option<PlatformInput> {
+    let (name, at) = cmd.split_once(':')?;
+    if !["move", "mousedown", "mouseup"].contains(&name) {
+        return None;
+    }
+    let (x, y) = at.split_once('x')?;
+    let position = point(px(x.parse().ok()?), px(y.parse().ok()?));
+    let (button, modifiers) = (MouseButton::Left, Modifiers::default());
+    Some(match name {
+        "mousedown" => PlatformInput::MouseDown(MouseDownEvent {
+            button,
+            position,
+            modifiers,
+            click_count: 1,
+            first_mouse: false,
+        }),
+        "mouseup" => PlatformInput::MouseUp(MouseUpEvent {
+            button,
+            position,
+            modifiers,
+            click_count: 1,
+        }),
+        _ => PlatformInput::MouseMove(MouseMoveEvent {
+            position,
+            pressed_button: None,
+            modifiers,
+        }),
+    })
 }
 
 impl SudokuApp {

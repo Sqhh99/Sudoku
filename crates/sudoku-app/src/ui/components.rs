@@ -2,12 +2,13 @@
 
 use crate::assets::Icon;
 use crate::theme::Theme;
+use crate::ui::glass::{paint_core, paint_rim};
 use crate::ui::liquid::{self, Choice};
 use crate::ui::motion;
 use gpui::{
-    AnimationExt, AnyView, App, ClickEvent, Context, ElementId, FontWeight, Hsla, Interpolate, IntoElement,
-    ParentElement, Pixels, Render, RenderOnce, SharedString, SpringAnimation, Styled, Svg, Window, div,
-    linear_color_stop, linear_gradient, prelude::*, px, svg,
+    AbsoluteLength, AnimationExt, AnyView, App, Bounds, ClickEvent, Context, Corners, ElementId, FontWeight, Hsla,
+    Interpolate, IntoElement, ParentElement, Pixels, Render, RenderOnce, SharedString, SpringAnimation, Styled, Svg,
+    Window, canvas, div, prelude::*, px, svg,
 };
 use std::rc::Rc;
 use sudoku_solver::Difficulty;
@@ -22,23 +23,48 @@ pub fn icon(icon: Icon, size: Pixels, color: Hsla) -> Svg {
 /// Does nothing with the other window effects. Goes after the corner radius
 /// and before the content.
 pub fn glass<E: Styled + ParentElement>(el: E, theme: &Theme) -> E {
-    let Some(glass) = &theme.glass else { return el };
-    let [top, bottom] = glass.fill;
-    let el = el.bg(linear_gradient(
-        180.,
-        linear_color_stop(top, 0.),
-        linear_color_stop(bottom, 1.),
-    ));
-    glass_edge(el, theme)
+    glass_tinted(el, gpui::transparent_black(), theme)
 }
 
-/// Only the lit edge of [`glass`], for things with a fill of their own. Goes
-/// after any `shadow_*` as well, which would replace it.
+/// [`glass`] with some colour in it.
+pub fn glass_tinted<E: Styled + ParentElement>(el: E, tint: Hsla, theme: &Theme) -> E {
+    let Some(glass) = &theme.glass else { return el };
+    let mut el = el.bg(glass.clear).shadow(glass.shadow.to_vec());
+    let fill = theme.on_window(tint).alpha(glass.core.a);
+    let core = on_shape(liquid::corners_of(&mut el), move |bounds, radii, window| {
+        paint_core(bounds, radii, fill, window)
+    });
+    glass_edge(el.child(core), theme)
+}
+
+/// Only the rim of [`glass`], for things with a fill of their own.
 pub fn glass_edge<E: Styled + ParentElement>(mut el: E, theme: &Theme) -> E {
     let Some(glass) = &theme.glass else { return el };
-    el.style().box_shadow.get_or_insert_default().extend(glass.edge(1.));
+    let rim = glass.rim.clone();
+    let rim = on_shape(liquid::corners_of(&mut el), move |bounds, radii, window| {
+        paint_rim(bounds, radii, &rim, 1., window)
+    });
     let light = liquid::lit(&mut el, glass);
-    el.child(light)
+    el.child(rim).child(light)
+}
+
+/// Paints on the surface of an element with these corners, below the children
+/// that follow.
+fn on_shape(
+    corners: Corners<AbsoluteLength>,
+    paint: impl Fn(Bounds<Pixels>, Corners<Pixels>, &mut Window) + 'static,
+) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let radii = corners
+                .to_pixels(window.rem_size())
+                .clamp_radii_for_quad_size(bounds.size);
+            paint(bounds, radii, window)
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 /// A plain text tooltip.

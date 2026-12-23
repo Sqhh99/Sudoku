@@ -4,6 +4,7 @@
 pub mod app;
 pub mod board;
 pub mod components;
+pub mod glass;
 mod layout;
 pub mod liquid;
 pub mod motion;

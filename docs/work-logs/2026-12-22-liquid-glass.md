@@ -97,3 +97,41 @@ All of this belongs to the liquid glass effect; the other effects keep their hov
 
 ### Open items
 - The whole window is laid out again for every pointer move. If that ever matters on slower machines, the drop could become a view of its own over a cached one.
+
+## Follow-up (2026-12-23)
+Branch `fix-liquid-glass-clarity` (base: `42bcb38`), [PR record](../pull-requests/2026-12-23-liquid-glass-clarity.md).
+
+### Request
+> https://moerat.dev/liquid-glass, You can refer to the "liquid glass" effect shown on this webpage to help refine the current liquid glass material. Additionally, please remove the click effect applied to the numbers, as it creates a visual distraction. Also, with the current white-themed design, the interface becomes somewhat unclear once the liquid glass effect is enabled.
+
+**The page could not be read** (the fetch tool refused the domain, and a web search did not find it). The material follows the general technique of such effects instead: a thick, rounded rim that bends light, and a reflection that depends on the direction of the light.
+
+### What changed
+- **Material.** A slab is now fairly clear at the rim and dense in the middle, so the colours behind the window gather at its edge while text lies on the dense part. The reflection runs along the rim from the top left, fades, and comes back fainter at the bottom right. The wide cyan and pink glow is down to a thin trace. Slabs cast a soft shadow, except the side panel, whose container would cut it off.
+- **Light themes.** White slabs lay on an almost white window. The window now has a grey tint (50 % instead of 20 %), slabs have a darker hairline, and the drop at the pointer is nearly clear instead of tinting the text below it.
+- **Clicks.** Digit keys, cells and the digit pop-up no longer react to a press. The rings are gone everywhere, because those of the tool buttons ran over the digits as well. Other controls still get slightly flatter when pressed. A placed digit has the short bounce of the other effects instead of the long swing.
+
+### Files changed
+| File | Change & Rationale |
+| --- | --- |
+| `crates/sudoku-app/src/ui/glass.rs` | New. Paints the dense middle and the rim. |
+| `crates/sudoku-app/src/theme.rs` | `Rim`; new values for `Glass`; the window tint of light themes. The contrast test now also covers small print half way into the clear rim. |
+| `crates/sudoku-app/src/ui/components.rs` | `glass`, `glass_edge` use the new painting; `glass_tinted` for the active digit. |
+| `crates/sudoku-app/src/ui/liquid.rs` | Rings removed, `hover_digit`, the rim of dialogs moves with their surface. |
+| `crates/sudoku-app/src/ui/{board,layout,overlays,panel}.rs` | Call sites. |
+| `crates/sudoku-app/src/snapshot.rs` | Commands `move`, `mousedown`, `mouseup` and `sleep`, to check hover and press offscreen. |
+
+### Verification
+- [x] `cargo test --workspace` (run per package) - pass (app 46, core 10, solver 4 + 7 + 13, generator 7 + validity 2)
+- [x] `cargo clippy --workspace --all-targets -- -D warnings` - pass (also `-p sudoku-app --features snapshot`)
+- [x] `cargo fmt --all --check` - pass
+- [x] Offscreen comparison with the previous build, eight screens - solid, frosted and acrylic are pixel-identical apart from the clock
+- [x] A digit key 90 ms and 240 ms after the press - pixel-identical to the hovered key; the previous build shows the rings and the flattened drop
+- [x] On screen on macOS 27.3 - light theme over a white, a black and a coloured desktop; settings, game menu, colour mode, digit pop-up, hint with the keypad beside the board; dark theme over a white and a coloured desktop
+- [x] CPU while the pointer moves without pause, same script for both builds - about 60 % of one core, 51 % before (two runs each; a third gave far lower values for both and was left out)
+- [ ] Presses on board cells and in the digit pop-up - not compared frame by frame; they use the same code as the keys
+- [ ] Windows, and a real macOS version before 26 - not built, not tested
+- [ ] `VALIDITY_PUZZLES=200 ... solver_validity` - not run (no `sudoku-core` or `sudoku-solver` changes)
+
+### Open items
+- Compare with the referenced page once its content is available.
