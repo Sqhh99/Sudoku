@@ -45,6 +45,12 @@ installed you can build with `--no-default-features` to precompile them.
 * Manual colouring: paint cells or individual notes with six swatches
   (three complementary pairs) to work through colouring and chains by hand.
 * Pairs filter: highlight every cell with exactly two notes.
+* Digit filter (`F`): the selected digit marks itself, the cells where it can go
+  (green) or the cells where it cannot (red).
+* Training: pick techniques in the game menu and get puzzles that need one of
+  them. *Learn* starts right before the technique, *Practise* at the givens;
+  `⇧⌘N` starts the next exercise.
+* Savepoints (`⌘D`, list with `⇧⌘D`): positions of a game to return to.
 * Set All Singles (`S`) and Solve to Next Technique (`⇧S`): skip the
   routine singles; each use counts as a hint.
 * Digit highlighting, undo/redo, pause, timer. Digits that repeat in a row,
@@ -62,7 +68,8 @@ installed you can build with `--no-default-features` to precompile them.
   with a difficulty breakdown and a "key techniques only" filter.
 * **Stats** tab: difficulty, score, the techniques the puzzle requires and the
   current game's progress, time, mistakes and hints. It also searches for backdoors: up to
-  three digits or eliminations after which singles solve the rest.
+  three digits or eliminations after which singles solve the rest. *Remaining difficulty*
+  (Settings › Gameplay) rates what is left after every move.
 * Paste / copy puzzles (`⌘V` / `⌘C`, any common one-line or block format) and
   enter your own puzzles.
 * Exchange puzzles with other programs: *Share & export* in the game menu copies the
@@ -85,12 +92,13 @@ installed you can build with `--no-default-features` to precompile them.
   for the window on macOS 26 and later. A drop of glass flows to whatever the
   pointer is on, and selections, dialogs and panels move like a liquid too.
 * A settings dialog (gear icon, `⌘,`) with a section rail: Appearance (system /
-  light / dark, colour theme, window effect, minimalist mode, animations), Gameplay (candidates, conflicts),
-  Solver, Shortcuts (grouped keyboard commands) and General (language, settings files,
+  light / dark, colour theme, window effect, minimalist mode, animations), Gameplay (candidates, conflicts, digit filter),
+  New puzzles, Solver, Shortcuts (grouped keyboard commands) and General (language, settings files,
   reset to defaults).
 * Solver profile (Settings › Solver): choose which techniques solve and which are listed,
   drag them into another order, change their level and score, the highest score per level
   and the search limits. Ratings, hints and new puzzles follow the profile.
+* New puzzles (Settings): eight arrangements of the givens, or your own pattern.
 * Settings can be exported to a file and imported again. HoDoKu's `.hcfg` files work too;
   their solver options are used.
 * Settings and games are remembered between launches
@@ -126,7 +134,7 @@ Inside the app:
 * `ui/app.rs` – root view: state, input handling, background generation and analysis.
 * `ui/board.rs` – the board, candidate highlighting and chain arrows.
 * `ui/layout.rs`, `ui/panel.rs`, `ui/overlays.rs`, `ui/files.rs`, `ui/solver_settings.rs`,
-  `ui/components.rs` – the rest of the UI.
+  `ui/puzzle_settings.rs`, `ui/training.rs`, `ui/savepoints.rs`, `ui/components.rs` – the rest of the UI.
 
 ### Command line
 
@@ -135,6 +143,7 @@ puzzle per line, using all cores:
 
 ```sh
 sudoku-cli generate hard -n 10 --with x-wing     # puzzles that need an X-Wing
+sudoku-cli generate --train skyscraper -n 5      # nothing harder than the technique
 sudoku-cli solve --stats -f puzzles.txt          # rate a collection
 sudoku-cli solve --path <puzzle>                 # every step of the solution
 sudoku-cli filter --level unfair --with xy-chain=2.. -f puzzles.txt
@@ -195,5 +204,5 @@ write settings or saved games.
 
 ## Not (yet) ported from HoDoKu
 
-The booklet printer, ColorKu mode and training mode. See
+The booklet printer and ColorKu mode. See
 `docs/tasks/2026-12-12-hodoku-migration.md` for the full list.
