@@ -14,7 +14,7 @@ related:
 
 # Task List: HoDoKu → Rust/GPUI Migration
 
-- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P3-02`, `P3-03` and `P3-05` on branch `feat-solver-profile`)
+- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P4-06`, `P5-01`, `P5-02` and `P5-05` on branch `feat-files-and-cli`)
 - **Goal:** Track remaining feature parity with the original Java [HoDoKu](../../HoDoKu)
   solver, trainer, and desktop app, alongside Rust/GPUI desktop polish.
 - **Current baseline:** 93 solving techniques (57 on by default) implemented in `sudoku-solver`
@@ -31,14 +31,15 @@ related:
 | Phase 1 — Solver Rating Parity | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | Phase 2 — Trainer & Power-User Aids | 7 | 3 | 0 | 4 | 0 | 0 | 0 |
 | Phase 3 — Solver & Generator Config | 6 | 4 | 1 | 1 | 0 | 0 | 0 |
-| Phase 4 — Expert Techniques & Diagnostics | 8 | 5 | 0 | 3 | 0 | 0 | 0 |
-| Phase 5 — Ecosystem, Export & CLI | 5 | 0 | 0 | 5 | 0 | 0 | 0 |
+| Phase 4 — Expert Techniques & Diagnostics | 8 | 6 | 0 | 2 | 0 | 0 | 0 |
+| Phase 5 — Ecosystem, Export & CLI | 5 | 3 | 0 | 2 | 0 | 0 | 0 |
 | Modernization — Desktop UX & Packaging | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **37** | **23** | **1** | **13** | **0** | **0** | **0** |
+| **Total** | **37** | **27** | **1** | **9** | **0** | **0** | **0** |
 
 ## Next up / Handoff notes
 - **Rating parity is complete.** Measure the effect of a technique with `cargo run --release -p sudoku-generator --example technique_impact -- <Technique,...> 1000`, its cost with the example `technique_cost`.
 - **Recommended next pick (User Value):** `P2-05` (Learning / Practising training modes).
+- **Compare with HoDoKu:** `cargo run --release -p sudoku-cli -- test crates/sudoku-formats/tests/data/steps.txt` checks 425 steps that HoDoKu found; five are known to be missing.
 - **File formats of HoDoKu** go into `crates/sudoku-formats`; the test data there was written by HoDoKu itself.
 - **Resume context:** Migrated from `docs/hodoku-migration-roadmap.md` into the
   `project-task` hybrid format and verified all completed items against `origin/main`
@@ -141,8 +142,9 @@ puzzles and power users.
 - [x] **P4-05** Templates (`TEMPLATE_SET` & `TEMPLATE_DEL`) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-expert-techniques.md))
   - **HoDoKu ref:** `solver/TemplateSolver.java`, `templates.dat` (Extreme, score 10000, off by default) — 46,656 valid single-digit placement bitmasks.
   - Implemented in `techniques/templates.rs`; the templates that fit are built from the grid, so no data file is needed. Off by default.
-- [ ] **P4-06** Backdoor Search — `todo` · `P1`
+- [x] **P4-06** Backdoor Search — `done` (2026-12-23, [work log](../work-logs/2026-12-23-files-and-cli.md))
   - **HoDoKu ref:** `BackdoorSearchDialog.java` — find minimal 1–3 cell/candidate backdoors that collapse the puzzle to singles-only.
+  - Implemented in `crates/sudoku-solver/src/backdoor.rs`, in the Stats tab and as `sudoku-cli backdoors`. Sets that mix digits and eliminations are not searched for.
 - [ ] **P4-07** Active Cell Zoom Panel — `todo` · `P2`
   - **HoDoKu ref:** `CellZoomPanel.java` — enlarged view of the focused cell with direct candidate, value, and color buttons.
 - [ ] **P4-08** ColorKu Display Mode — `todo` · `P2`
@@ -152,17 +154,20 @@ puzzles and power users.
 
 ## Phase 5 — Ecosystem, Export & Batch Tooling
 
-- [ ] **P5-01** Extended Clipboard Export Modes — `todo` · `P1`
+- [x] **P5-01** Extended Clipboard Export Modes — `done` (2026-12-23, [work log](../work-logs/2026-12-23-files-and-cli.md))
   - **HoDoKu ref:** `ClipboardMode.java` — Copy Givens, Placed Values, PM Grid (ASCII), PM Grid + Active Step, HoDoKu Library Format, and SimpleSudoku format.
-- [ ] **P5-02** Rich Puzzle File Import / Export (`.hsol`, `.ss`) — `todo` · `P2`
+  - Implemented in `crates/sudoku-formats/src/{text,library}.rs`; pasting reads all of them. In the app under *Share & export* in the game menu.
+- [x] **P5-02** Rich Puzzle File Import / Export (`.hsol`, `.ss`) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-files-and-cli.md))
   - **HoDoKu ref:** `MainFrame.java`, `SudokuUtil.java` — open/save HoDoKu `.hsol` files and SimpleSudoku `.ss` files.
+  - Implemented in `crates/sudoku-formats/src/puzzle_file.rs` (`⌘O`, `⌘S`). Solution steps, tabs and savepoints of `.hsol` files are neither read nor written.
 - [ ] **P5-03** Export Board as PNG — `todo` · `P2`
   - **HoDoKu ref:** `WriteAsPNGDialog.java` — render the board (with optional active step overlay) to PNG at configurable resolution.
 - [ ] **P5-04** Printing & Booklet Printing (PDF) — `todo` · `P2`
   - **HoDoKu ref:** `PrintSolutionDialog.java`, `ExtendedPrintDialog.java` — cross-platform vector PDF export for single puzzles, solution paths, and multi-puzzle booklets.
-- [ ] **P5-05** Batch CLI & Research Tools (`sudoku-cli`) — `todo` · `P1`
+- [x] **P5-05** Batch CLI & Research Tools (`sudoku-cli`) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-files-and-cli.md))
   - **HoDoKu ref:** `Main.java` (`BatchSolveThread`, `SearchForTypeThread`, `sortPuzzleFile`), `RegressionTester.java`.
   - **Scope:** Expand `crates/sudoku-generator/examples/sudoku_cli.rs` (or add a dedicated `sudoku-cli` crate) for batch solving/timing/stats, continuous technique hunting, collection filtering, and regression runs.
+  - Implemented as the crate `crates/sudoku-cli`, which replaces the example.
 
 ---
 

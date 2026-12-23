@@ -173,6 +173,16 @@ pub struct Strings {
     pub restart: &'static str,
     pub copy_puzzle: &'static str,
     pub paste_puzzle: &'static str,
+    pub open_file: &'static str,
+    pub share: &'static str,
+    pub copy_as: &'static str,
+    pub save_as: &'static str,
+    /// Names of [`sudoku_formats::text::Format::ALL`].
+    pub format_names: [&'static str; 6],
+    /// Names of [`sudoku_formats::puzzle_file::FileKind::ALL`].
+    pub file_names: [&'static str; 3],
+    pub toast_bad_file: &'static str,
+    pub toast_file_saved: &'static str,
     pub reveal_solution: &'static str,
     pub show_pattern: &'static str,
     pub dismiss: &'static str,
@@ -210,6 +220,16 @@ pub struct Strings {
     pub hardest_technique: &'static str,
     pub logical_steps: &'static str,
     pub techniques_needed: &'static str,
+    pub backdoors: &'static str,
+    pub backdoors_text: &'static str,
+    /// Names of the kinds: digits to place, candidates to eliminate.
+    pub backdoor_kinds: [&'static str; 2],
+    pub backdoors_searching: &'static str,
+    /// `{}` = largest size searched for.
+    pub backdoors_none: &'static str,
+    pub backdoors_not_needed: &'static str,
+    /// `{}` = number of further ones.
+    pub backdoors_more: &'static str,
     pub rating: &'static str,
     pub this_game: &'static str,
     /// `{}` filled, `{}` open cells at the start.
@@ -331,7 +351,7 @@ pub struct Strings {
     pub toast_no_step_enabled: &'static str,
 
     /// Descriptions for [`crate::actions::SHORTCUT_KEYS`], in the same order.
-    pub shortcuts: [&'static str; 23],
+    pub shortcuts: [&'static str; 24],
 
     pub technique: fn(Technique) -> &'static str,
     pub technique_summary: fn(Technique) -> &'static str,
@@ -368,6 +388,8 @@ mod tests {
             assert_eq!(s.givens_count.matches("{}").count(), 1, "{lang:?}");
             assert_eq!(s.toast_digit_twice.matches("{}").count(), 2, "{lang:?}");
             assert_eq!(s.toast_wrong_entry.matches("{}").count(), 1, "{lang:?}");
+            assert_eq!(s.backdoors_none.matches("{}").count(), 1, "{lang:?}");
+            assert_eq!(s.backdoors_more.matches("{}").count(), 1, "{lang:?}");
             assert_eq!(s.toast_not_generated.matches("{}").count(), 1, "{lang:?}");
         }
     }

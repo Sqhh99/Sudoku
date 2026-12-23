@@ -23,6 +23,8 @@ pub enum FileKind {
 }
 
 impl FileKind {
+    pub const ALL: [FileKind; 3] = [Self::Hodoku, Self::SimpleSudoku, Self::Text];
+
     pub fn extension(self) -> &'static str {
         match self {
             Self::Hodoku => "hsol",

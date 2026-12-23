@@ -42,8 +42,10 @@ icons! {
     Copy => "copy",
     // Lucide `copy` mirrored: the Windows "restore down" glyph.
     CopyMirrored => "copy-mirrored",
+    Download => "download",
     Eraser => "eraser",
     Eye => "eye",
+    FolderOpen => "folder-open",
     Funnel => "funnel",
     Gauge => "gauge",
     Grid => "grid-3x3",
@@ -66,6 +68,7 @@ icons! {
     Route => "route",
     Settings => "settings",
     SearchCheck => "search-check",
+    Share => "share",
     SlidersHorizontal => "sliders-horizontal",
     Sparkles => "sparkles",
     SquarePen => "square-pen",

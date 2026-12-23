@@ -13,9 +13,12 @@ use gpui::{
     AnyElement, Context, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, Window, div, prelude::*,
     px, relative,
 };
-use sudoku_solver::{Category, Difficulty, Step};
+use sudoku_core::cell_name;
+use sudoku_solver::{BackdoorKind, Category, Difficulty, MAX_BACKDOOR_SIZE, Step};
 
 const MONO: &str = "Menlo";
+/// The rest is only counted.
+const SHOWN_BACKDOORS: usize = 24;
 
 impl SudokuApp {
     pub(crate) fn render_panel(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -47,7 +50,7 @@ impl SudokuApp {
             match self.panel {
                 Panel::Steps => self.render_steps_tab(&theme, t, cx),
                 Panel::Path => self.render_path_tab(&theme, t, cx),
-                Panel::Stats => self.render_stats_tab(&theme, t).into_any_element(),
+                Panel::Stats => self.render_stats_tab(&theme, t, cx).into_any_element(),
             }
         };
 
@@ -368,7 +371,7 @@ impl SudokuApp {
 
     // ----------------------------------------------------------------- stats
 
-    fn render_stats_tab(&mut self, theme: &Theme, t: &'static Strings) -> impl IntoElement {
+    fn render_stats_tab(&mut self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> impl IntoElement {
         let mut col = div().flex().flex_col().gap_3();
         match (&self.rating, self.game.validity()) {
             (_, Validity::Invalid) => {
@@ -549,7 +552,80 @@ impl SudokuApp {
                     .child(kpi(theme, t.mistakes, self.game.mistakes.to_string()))
                     .child(kpi(theme, t.hints_used, self.game.hints_used.to_string())),
             );
+        let searchable = self.game.validity() == Validity::Unique && !self.game.is_complete();
         col.child(game_card)
+            .when(searchable, |col| col.child(self.render_backdoors(theme, t, cx)))
+    }
+
+    /// Starts the search for backdoors and lists what it found. A click on
+    /// one selects its cells.
+    fn render_backdoors(&self, theme: &Theme, t: &'static Strings, cx: &mut Context<Self>) -> gpui::Div {
+        // The search belongs to an earlier position after an edit.
+        let search = self
+            .backdoors
+            .as_ref()
+            .filter(|s| s.found.is_running() || s.found.value(self.revision).is_some());
+        let mut kinds = segmented(theme);
+        for (kind, name) in [BackdoorKind::Cells, BackdoorKind::Candidates]
+            .into_iter()
+            .zip(t.backdoor_kinds)
+        {
+            let active = search.is_some_and(|s| s.kind == kind);
+            kinds = kinds.child(
+                pill(("backdoors", kind as u32), name, None, active, theme)
+                    .on_click(cx.listener(move |this, _, _, cx| this.search_backdoors(kind, cx))),
+            );
+        }
+        let text = |text: String| div().text_xs().text_color(theme.text_muted).child(text);
+        let card = section(theme)
+            .gap_2()
+            .p_3()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(div().flex_1().child(caption(t.backdoors, theme)))
+                    .child(kinds),
+            )
+            .child(text(t.backdoors_text.into()));
+        let Some(search) = search else { return card };
+        let Some(found) = search.found.value(self.revision) else {
+            return card.child(text(t.backdoors_searching.into()));
+        };
+        if found.is_empty() {
+            return card.child(text(fill(t.backdoors_none, &[&MAX_BACKDOOR_SIZE])));
+        }
+        if found[0].is_empty() {
+            return card.child(text(t.backdoors_not_needed.into()));
+        }
+        let sign = if search.kind == BackdoorKind::Cells { "=" } else { "≠" };
+        let mut list = div().flex().flex_wrap().gap_1p5();
+        for (i, backdoor) in found.iter().take(SHOWN_BACKDOORS).enumerate() {
+            let names: Vec<String> = backdoor
+                .iter()
+                .map(|c| format!("{}{sign}{}", cell_name(c.cell), c.digit))
+                .collect();
+            let backdoor = backdoor.clone();
+            list = list.child(
+                div()
+                    .id(("backdoor", i))
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .bg(theme.surface)
+                    .border_1()
+                    .border_color(theme.border)
+                    .text_xs()
+                    .font_family(MONO)
+                    .cursor_pointer()
+                    .map(|el| liquid::hover(el, theme.surface_hover, theme))
+                    .on_click(cx.listener(move |this, _, _, cx| this.select_backdoor(&backdoor, cx)))
+                    .child(names.join(" ")),
+            );
+        }
+        let hidden = found.len().saturating_sub(SHOWN_BACKDOORS);
+        card.child(list)
+            .when(hidden > 0, |card| card.child(text(fill(t.backdoors_more, &[&hidden]))))
     }
 }
 
