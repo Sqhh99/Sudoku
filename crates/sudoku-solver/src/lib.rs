@@ -14,5 +14,5 @@ mod techniques;
 mod util;
 
 pub use solver::{SolveResult, Solver, SolverConfig};
-pub use step::{Collector, Link, Role, Step};
+pub use step::{Collector, Link, Node, Role, Step};
 pub use technique::{Category, Difficulty, Technique};

@@ -14,7 +14,7 @@ use std::f32::consts::PI;
 use std::rc::Rc;
 use std::time::Duration;
 use sudoku_core::{Candidate, Cell, CellSet, DigitSet, Grid, Unit, col_of, peers, row_of};
-use sudoku_solver::{Link, Role, Step};
+use sudoku_solver::{Link, Node, Role, Step};
 
 /// A mouse press on a cell.
 #[derive(Clone, Copy, Debug)]
@@ -123,6 +123,28 @@ impl Geometry {
         let x = self.offset(col_of(c.cell)) + (i % 3.0) * slot + slot / 2.0;
         let y = self.offset(row_of(c.cell)) + (i / 3.0).floor() * slot + slot / 2.0;
         (x, y)
+    }
+
+    /// The two closest candidates of two nodes, where their link is drawn.
+    fn link_ends(&self, link: &Link) -> (Candidate, Candidate) {
+        let distance = |(a, b): &(Candidate, Candidate)| {
+            let ((x1, y1), (x2, y2)) = (self.candidate_center(*a), self.candidate_center(*b));
+            (x2 - x1).hypot(y2 - y1)
+        };
+        link.from
+            .candidates()
+            .flat_map(|a| link.to.candidates().map(move |b| (a, b)))
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .expect("nodes are not empty")
+    }
+
+    /// Outline around the candidates of a group node, relative to the board.
+    fn group_outline(&self, node: Node) -> Bounds<Pixels> {
+        let radius = self.cell / 3.0 * 0.45 + 2.5;
+        let centers = || node.candidates().map(|c| self.candidate_center(c));
+        let (left, top) = centers().fold((f32::MAX, f32::MAX), |a, c| (a.0.min(c.0), a.1.min(c.1)));
+        let (right, bottom) = centers().fold((0f32, 0f32), |a, c| (a.0.max(c.0), a.1.max(c.1)));
+        Bounds::from_corners(point(px(left), px(top)), point(px(right), px(bottom))).dilate(px(radius))
     }
 
     /// Where the outline of a selected cell belongs, relative to the board.
@@ -606,6 +628,34 @@ impl RenderOnce for Board {
                     ),
             );
         }
+        // A capsule around each group node of a chain.
+        let mut groups: Vec<Node> = Vec::new();
+        for node in links.iter().flat_map(|l| [l.from, l.to]) {
+            if node.is_group() && !groups.contains(&node) {
+                groups.push(node);
+            }
+        }
+        for node in groups {
+            let bounds = g.group_outline(node);
+            // Not from `mark`: a candidate of the group may also be eliminated.
+            let role = self
+                .full_step()
+                .and_then(|s| s.highlights.iter().find(|(c, _)| node.candidates().any(|n| n == *c)))
+                .map(|(_, role)| *role);
+            let color = role.map_or(link_color, |role| theme.role(role));
+            board = board.child(
+                div()
+                    .absolute()
+                    .left(bounds.origin.x)
+                    .top(bounds.origin.y)
+                    .w(bounds.size.width)
+                    .h(bounds.size.height)
+                    .rounded_full()
+                    .border_2()
+                    .border_color(color)
+                    .bg(color.opacity(0.18)),
+            );
+        }
         if !links.is_empty() {
             board = board.child(
                 canvas(
@@ -627,8 +677,9 @@ fn paint_links(bounds: Bounds<Pixels>, g: Geometry, links: &[Link], color: Hsla,
     let at = |(x, y): (f32, f32)| -> Point<Pixels> { point(origin.x + px(x), origin.y + px(y)) };
     let radius = g.cell / 3.0 * 0.45;
     for link in links {
-        let (x1, y1) = g.candidate_center(link.from);
-        let (x2, y2) = g.candidate_center(link.to);
+        let (from, to) = g.link_ends(link);
+        let (x1, y1) = g.candidate_center(from);
+        let (x2, y2) = g.candidate_center(to);
         let (dx, dy) = (x2 - x1, y2 - y1);
         let len = (dx * dx + dy * dy).sqrt();
         if len < 1.0 {

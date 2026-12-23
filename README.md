@@ -122,9 +122,9 @@ Pair/Triple, Naked/Hidden Pair/Triple/Quadruple, X-Wing, Swordfish, Jellyfish
 Skyscraper, 2-String Kite, Turbot Fish, Empty Rectangle, W-Wing, XY-Wing,
 XYZ-Wing, Unique Rectangle types 1–6, Hidden Rectangle, Avoidable Rectangle
 types 1/2, BUG+1, Simple Colors, Multi Colors, Sue de Coq, Remote Pair,
-X-Chain, XY-Chain, Nice Loop / AIC (including continuous loops), ALS-XZ (incl.
-doubly linked), ALS-XY-Wing, ALS-XY-Chain, Forcing Chains/Nets (contradiction
-and verity) and Brute Force.
+X-Chain, XY-Chain, Nice Loop / AIC (plain and grouped, including continuous
+loops), ALS-XZ (incl. doubly linked), ALS-XY-Wing, ALS-XY-Chain, Forcing
+Chains/Nets (contradiction and verity) and Brute Force.
 Scores and levels follow HoDoKu's defaults.
 
 Adding a technique: add a row to the `techniques!` table in
@@ -159,7 +159,7 @@ write settings or saved games.
 
 ## Not (yet) ported from HoDoKu
 
-Franken Jellyfish, mutant/kraken fish, Death Blossom, grouped nice loops,
+Franken Jellyfish, mutant/kraken fish, Death Blossom,
 separate Forcing Net rating, templates, the booklet printer, ColorKu mode and
 training mode. See `docs/tasks/2026-12-12-hodoku-migration.md` for the full
 list.
