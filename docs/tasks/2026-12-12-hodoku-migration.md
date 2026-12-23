@@ -14,7 +14,7 @@ related:
 
 # Task List: HoDoKu → Rust/GPUI Migration
 
-- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P5-03` and `P5-04` on branch `feat-print-export`)
+- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (all 37 items merged on `main` for `v0.2.0`)
 - **Goal:** Track remaining feature parity with the original Java [HoDoKu](../../HoDoKu)
   solver, trainer, and desktop app, alongside Rust/GPUI desktop polish.
 - **Current baseline:** 93 solving techniques (57 on by default) implemented in `sudoku-solver`
