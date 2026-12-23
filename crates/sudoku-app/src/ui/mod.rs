@@ -13,6 +13,7 @@ pub mod liquid;
 pub mod motion;
 mod overlays;
 mod panel;
+mod print;
 mod puzzle_settings;
 mod savepoints;
 mod selection_outline;

@@ -65,6 +65,7 @@ icons! {
     Pause => "pause",
     Pencil => "pencil",
     Play => "play",
+    Printer => "printer",
     Plus => "plus",
     Redo => "redo-2",
     RotateCcw => "rotate-ccw",

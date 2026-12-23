@@ -14,6 +14,7 @@ sudoku-core = { path = "crates/sudoku-core" }
 sudoku-solver = { path = "crates/sudoku-solver" }
 sudoku-formats = { path = "crates/sudoku-formats" }
 sudoku-generator = { path = "crates/sudoku-generator" }
+sudoku-print = { path = "crates/sudoku-print" }
 
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["font-kit"] }

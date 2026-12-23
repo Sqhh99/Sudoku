@@ -189,6 +189,25 @@ pub struct Strings {
     pub paste_puzzle: &'static str,
     pub open_file: &'static str,
     pub share: &'static str,
+    pub print: &'static str,
+    pub picture: &'static str,
+    pub save_picture: &'static str,
+    pub document: &'static str,
+    pub this_puzzle: &'static str,
+    pub solution_path: &'static str,
+    pub singles_count: &'static str,
+    pub booklet: &'static str,
+    pub per_page: &'static str,
+    pub print_ratings: &'static str,
+    pub print_candidates: &'static str,
+    pub print_solutions: &'static str,
+    pub print_fold: &'static str,
+    pub solutions: &'static str,
+    pub make_booklet: &'static str,
+    pub making_booklet: &'static str,
+    pub making_booklet_detail: &'static str,
+    pub toast_booklet: &'static str,
+    pub toast_no_booklet: &'static str,
     pub training: &'static str,
     pub training_modes: [&'static str; 2],
     pub training_mode_texts: [&'static str; 2],
@@ -246,7 +265,7 @@ pub struct Strings {
     pub solving_path: &'static str,
     pub nothing_left: &'static str,
     pub grid_complete: &'static str,
-    pub solution_path: &'static str,
+    pub print_solution: &'static str,
     pub steps_left: &'static str,
     pub hardest: &'static str,
     pub key_techniques_only: &'static str,
@@ -431,6 +450,9 @@ mod tests {
             assert_eq!(s.givens_count.matches("{}").count(), 1, "{lang:?}");
             assert_eq!(s.toast_digit_twice.matches("{}").count(), 2, "{lang:?}");
             assert_eq!(s.toast_wrong_entry.matches("{}").count(), 1, "{lang:?}");
+            for text in [s.singles_count, s.make_booklet, s.toast_booklet] {
+                assert_eq!(text.matches("{}").count(), 1, "{lang:?}");
+            }
             assert_eq!(s.toast_exercise.matches("{}").count(), 1, "{lang:?}");
             assert_eq!(s.pattern_impossible.matches("{}").count(), 1, "{lang:?}");
             assert_eq!(s.backdoors_none.matches("{}").count(), 1, "{lang:?}");

@@ -9,6 +9,7 @@ use crate::persistence;
 use crate::settings::{DigitFilter, Settings};
 use crate::theme::{Appearance, ColorTheme, Theme, VisualEffect};
 use crate::ui::board::{CellPress, Flash, Reveal};
+use crate::ui::print::PrintForm;
 use crate::ui::{liquid, motion};
 use crate::window_glass::WindowGlass;
 use gpui::{
@@ -81,6 +82,8 @@ pub enum MenuPage {
     /// Choosing techniques to train.
     Training,
     Savepoints,
+    /// Pictures and documents.
+    Print,
 }
 
 /// What the player is waiting for.
@@ -90,6 +93,8 @@ pub enum Pending {
     Level(Difficulty),
     /// A puzzle for training.
     Exercise,
+    /// The puzzles of a booklet.
+    Booklet,
 }
 
 /// Sections of the settings dialog, in the order of its navigation rail.
@@ -250,6 +255,7 @@ pub struct SudokuApp {
     pub(crate) rating: Computed<SolveResult>,
     /// The last search the player started, if any.
     pub(crate) backdoors: Option<Backdoors>,
+    pub(super) print: PrintForm,
     /// What the palette of the Board settings changes.
     pub(crate) style_part: StylePart,
     /// Installed fonts, once the settings needed them.
@@ -264,8 +270,9 @@ pub struct SudokuApp {
     solver_task: Option<Task<()>>,
     /// Generates new puzzles after the last change to their layout.
     layout_task: Option<Task<()>>,
-    /// Searches for a training puzzle, and the flag to stop them.
-    pub(super) exercise_search: Option<(Vec<Task<()>>, Arc<AtomicBool>)>,
+    /// Searches for a training puzzle or for those of a booklet, and the flag
+    /// to stop them.
+    pub(super) search: Option<(Vec<Task<()>>, Arc<AtomicBool>)>,
     pub(crate) pending: Option<Pending>,
 
     pub(crate) settings: Settings,
@@ -388,6 +395,7 @@ impl SudokuApp {
             all_steps: Computed::Idle,
             rating: Computed::Idle,
             backdoors: None,
+            print: PrintForm::default(),
             style_part: StylePart::Board(BoardPart::Givens),
             fonts: None,
             remaining: Computed::Idle,
@@ -395,7 +403,7 @@ impl SudokuApp {
             refills: HashMap::new(),
             solver_task: None,
             layout_task: None,
-            exercise_search: None,
+            search: None,
             pending: None,
             settings,
             persist_settings: persist,
@@ -706,7 +714,7 @@ impl SudokuApp {
 
     pub(super) fn stop_waiting(&mut self) {
         self.pending = None;
-        if let Some((_, cancel)) = self.exercise_search.take() {
+        if let Some((_, cancel)) = self.search.take() {
             cancel.store(true, Ordering::Relaxed);
         }
     }
@@ -1797,6 +1805,11 @@ impl SudokuApp {
         self.update_settings(|s| s.animations = on);
         cx.set_reduce_motion(!on);
         cx.notify();
+    }
+
+    /// Whether this is a normal run rather than a scripted one.
+    pub(super) fn persists(&self) -> bool {
+        self.persist_settings
     }
 
     pub(super) fn update_settings(&mut self, change: impl FnOnce(&mut Settings)) {

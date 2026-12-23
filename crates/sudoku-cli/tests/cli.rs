@@ -130,3 +130,22 @@ fn errors_are_reported() {
         assert!(!out.status.success() && !out.stderr.is_empty(), "{args:?}");
     }
 }
+
+#[test]
+fn writes_pictures_and_documents() {
+    let folder = std::env::temp_dir().join(format!("sudoku-cli-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = |name: &str| folder.join(name).to_str().unwrap().to_string();
+
+    let (png, pdf) = (path("board.png"), path("booklet.pdf"));
+    output(&["picture", "--step", "--size", "200", "-o", &png, HARD], "");
+    assert!(std::fs::read(&png).unwrap().starts_with(b"\x89PNG"));
+    output(&["print", "--fold", "-o", &pdf, EASY, HARD], "");
+    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF-"));
+    assert!(
+        !run_with_input(&["picture", "-o", &png, EASY, HARD], "")
+            .status
+            .success()
+    );
+    std::fs::remove_dir_all(&folder).unwrap();
+}

@@ -68,7 +68,7 @@ impl SudokuApp {
                 })
             })
             .collect();
-        self.exercise_search = Some((tasks, cancel));
+        self.search = Some((tasks, cancel));
         cx.notify();
     }
 

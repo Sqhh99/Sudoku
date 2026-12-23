@@ -269,6 +269,7 @@ impl SudokuApp {
                     "history" => crate::ui::app::MenuPage::History,
                     "share" => crate::ui::app::MenuPage::Share,
                     "training" => crate::ui::app::MenuPage::Training,
+                    "print" => crate::ui::app::MenuPage::Print,
                     "savepoints" => crate::ui::app::MenuPage::Savepoints,
                     _ => crate::ui::app::MenuPage::Main,
                 }
@@ -313,6 +314,10 @@ impl SudokuApp {
                     self.pick_board_color(Some(palette()[color]), window, cx);
                 }
             }
+            // These write to the given file.
+            "picture" => self.write_picture(arg.into(), cx),
+            "solutionpdf" => self.write_document(arg.into(), true, cx),
+            "booklet" => self.write_booklet(arg.into(), cx),
             "remaining" => self.toggle_remaining_difficulty(cx),
             "openfile" => self.load_file(std::fs::read(arg).ok().as_deref(), cx),
             // `backdoors:cells|candidates`
