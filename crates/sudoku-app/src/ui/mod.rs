@@ -3,6 +3,8 @@
 
 pub mod app;
 pub mod board;
+mod board_settings;
+mod cell_tab;
 pub mod components;
 mod files;
 pub mod glass;

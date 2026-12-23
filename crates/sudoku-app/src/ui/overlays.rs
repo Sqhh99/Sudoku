@@ -678,6 +678,7 @@ impl SudokuApp {
         let body = match page {
             SettingsPage::Appearance => self.render_appearance_settings(theme, t, cx).into_any_element(),
             SettingsPage::Gameplay => self.render_gameplay_settings(theme, t, cx).into_any_element(),
+            SettingsPage::Board => self.render_board_settings(theme, t, cx).into_any_element(),
             SettingsPage::Puzzles => self.render_puzzle_settings(theme, t, cx).into_any_element(),
             SettingsPage::Solver => self.render_solver_settings(theme, t, cx).into_any_element(),
             SettingsPage::Shortcuts => render_shortcuts(theme, t).into_any_element(),
@@ -887,6 +888,7 @@ fn settings_page_text(page: SettingsPage, t: &'static Strings) -> (Icon, &'stati
     match page {
         SettingsPage::Appearance => (Icon::Palette, t.appearance),
         SettingsPage::Gameplay => (Icon::Grid, t.gameplay),
+        SettingsPage::Board => (Icon::Brush, t.section_board),
         SettingsPage::Puzzles => (Icon::Sparkles, t.section_puzzles),
         SettingsPage::Solver => (Icon::Brain, t.section_solver),
         SettingsPage::Shortcuts => (Icon::Keyboard, t.section_shortcuts),

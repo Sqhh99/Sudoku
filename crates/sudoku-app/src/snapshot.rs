@@ -18,6 +18,7 @@
 //! `wheel:<x>x<y>/<pixels>` (scroll down), `importsettings:<path>`, `technique:<code>` (open in the solver settings),
 //! `puzzle:<81 chars>`, `colortheme:<code>`, `effect:solid|frosted|acrylic|liquid`.
 
+use crate::board_style::{BoardPart, StylePart, palette};
 use crate::i18n::Language;
 use crate::ui::app::{Overlay, Panel, SudokuApp};
 use gpui::{
@@ -138,6 +139,7 @@ impl SudokuApp {
                 let panel = match arg {
                     "path" => Panel::Path,
                     "stats" => Panel::Stats,
+                    "cell" => Panel::Cell,
                     _ => Panel::Steps,
                 };
                 self.set_panel(panel, cx);
@@ -198,6 +200,7 @@ impl SudokuApp {
                 self.settings_page = match arg {
                     "gameplay" => SettingsPage::Gameplay,
                     "puzzles" => SettingsPage::Puzzles,
+                    "board" => SettingsPage::Board,
                     "solver" => SettingsPage::Solver,
                     "shortcuts" => SettingsPage::Shortcuts,
                     "general" => SettingsPage::General,
@@ -298,6 +301,17 @@ impl SudokuApp {
             "digitfilter" => {
                 let filter = crate::settings::DigitFilter::ALL[usize::from(num()) % 3];
                 self.set_digit_filter(filter, cx);
+            }
+            "symbols" => self.update_board(|b| b.show_symbols = !b.show_symbols, window, cx),
+            "boardfont" => self.update_board(|b| b.font = Some(arg.to_string().into()), window, cx),
+            // `boardcolor:<part>-<palette index>`, with the parts in order.
+            "boardcolor" => {
+                if let Some((part, color)) = arg.split_once('-')
+                    && let (Ok(part), Ok(color)) = (part.parse::<usize>(), color.parse::<usize>())
+                {
+                    self.style_part = StylePart::Board(BoardPart::ALL[part]);
+                    self.pick_board_color(Some(palette()[color]), window, cx);
+                }
             }
             "remaining" => self.toggle_remaining_difficulty(cx),
             "openfile" => self.load_file(std::fs::read(arg).ok().as_deref(), cx),

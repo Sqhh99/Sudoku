@@ -8,7 +8,7 @@ use crate::theme::Theme;
 use crate::ui::app::{PreviewSource, SudokuApp};
 use crate::ui::board::{Board, CellPress, Geometry, Reveal};
 use crate::ui::components::{
-    Button, ButtonStyle, Tooltip, difficulty_label, glass, glass_edge, glass_tinted, icon, status_label,
+    Button, ButtonStyle, Tooltip, difficulty_label, glass, glass_edge, glass_tinted, icon, status_label, symbol,
 };
 use crate::ui::liquid;
 use crate::ui::motion;
@@ -611,7 +611,10 @@ impl SudokuApp {
                 } else {
                     FontWeight::MEDIUM
                 })
-                .child(d.to_string())
+                .map(|el| match symbol(d, 24., true, &theme) {
+                    Some(circle) => el.child(circle),
+                    None => el.child(d.to_string()),
+                })
                 .into_any_element();
             keys = keys.child(
                 key(("popup-digit", d as u32), label, marked(d))
@@ -861,6 +864,8 @@ impl SudokuApp {
         } else {
             div().flex().gap(px(key_gap))
         };
+        // Circles are wider than digits and need the count closer.
+        let count_shift = if theme.symbols.is_some() { -8. } else { -14. };
         for d in order {
             let remaining = if self.editor.is_some() {
                 9
@@ -899,14 +904,21 @@ impl SudokuApp {
                                 .line_height(px(40. * glyph_scale))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(color)
-                                .child(d.to_string()),
+                                .map(|el| match symbol(d, 34. * glyph_scale, true, &theme) {
+                                    Some(circle) => {
+                                        el.child(circle.when(active, |c| c.border(px(3.)).border_color(theme.accent)))
+                                    }
+                                    None => el
+                                        .when_some(theme.board_font.clone(), |el, font| el.font_family(font))
+                                        .child(d.to_string()),
+                                }),
                         )
                         .when(!done, |w| {
                             w.child(
                                 div()
                                     .absolute()
                                     .top(px(-4. * glyph_scale))
-                                    .right(px(-14. * glyph_scale))
+                                    .right(px(count_shift * glyph_scale))
                                     .text_size(px(14. * glyph_scale))
                                     .text_color(theme.text_faint)
                                     .child(remaining.to_string()),

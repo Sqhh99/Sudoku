@@ -1,6 +1,7 @@
 //! Preferences remembered between launches, stored as `key=value` lines in
 //! the platform config directory (e.g. `~/Library/Application Support/sudoku`).
 
+use crate::board_style::BoardStyle;
 use crate::i18n::Language;
 use crate::theme::{Appearance, ColorTheme, VisualEffect};
 use std::path::PathBuf;
@@ -96,6 +97,7 @@ pub struct Settings {
     pub symmetry: Symmetry,
     pub clue_pattern: CluePattern,
     pub training: Training,
+    pub board: BoardStyle,
     /// Techniques, ratings and search limits of the solver.
     pub solver: SolverConfig,
 }
@@ -117,6 +119,7 @@ impl Default for Settings {
             symmetry: Symmetry::default(),
             clue_pattern: CluePattern::default(),
             training: Training::default(),
+            board: BoardStyle::default(),
             solver: SolverConfig::default(),
         }
     }
@@ -165,7 +168,8 @@ impl Settings {
                 continue;
             };
             let (key, value) = (key.trim(), value.trim());
-            known |= KEYS.contains(&key) || settings.solver.apply_entry(key, value);
+            known |= KEYS.contains(&key) || BoardStyle::KEYS.contains(&key) || settings.solver.apply_entry(key, value);
+            settings.board.apply_entry(key, value);
             match (key, value) {
                 ("language", v) => {
                     if let Some(l) = Language::from_code(v) {
@@ -255,7 +259,11 @@ impl Settings {
                 if self.training.from_givens { "practise" } else { "learn" }.into(),
             ),
         ];
-        let lines: String = entries.iter().map(|(key, value)| format!("{key}={value}\n")).collect();
+        let lines: String = entries
+            .iter()
+            .chain(&self.board.entries())
+            .map(|(key, value)| format!("{key}={value}\n"))
+            .collect();
         lines + &self.solver.to_text()
     }
 
@@ -292,6 +300,7 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board_style::{BoardPart, StylePart};
 
     fn changed_solver() -> SolverConfig {
         let mut solver = SolverConfig::default();
@@ -301,9 +310,9 @@ mod tests {
         solver
     }
 
-    #[test]
-    fn roundtrip() {
-        let s = Settings {
+    /// Settings with nothing left at its default.
+    fn changed() -> Settings {
+        Settings {
             language: Language::Japanese,
             appearance: Some(Appearance::Dark),
             color_theme: ColorTheme::Nord,
@@ -324,37 +333,26 @@ mod tests {
                 techniques: vec![Technique::XWing, Technique::WWing],
                 from_givens: true,
             },
+            board: {
+                let mut board = BoardStyle::default();
+                board.set(StylePart::Board(BoardPart::Cells), Appearance::Dark, Some(0x102030));
+                board.show_symbols = true;
+                board.font = Some("Georgia".into());
+                board
+            },
             solver: changed_solver(),
-        };
+        }
+    }
+
+    #[test]
+    fn roundtrip() {
+        let s = changed();
         assert_eq!(Settings::parse(&s.serialize()), s);
     }
 
     #[test]
     fn reset_restores_preferences_but_keeps_the_panel() {
-        let changed = Settings {
-            language: Language::Japanese,
-            appearance: Some(Appearance::Dark),
-            color_theme: ColorTheme::Nord,
-            visual_effect: VisualEffect::Acrylic,
-            panel_open: false,
-            auto_candidates: true,
-            highlight_conflicts: false,
-            minimal_mode: true,
-            animations: false,
-            digit_filter: DigitFilter::Excluded,
-            remaining_difficulty: true,
-            symmetry: Symmetry::Full,
-            clue_pattern: CluePattern {
-                used: true,
-                cells: (3..40).collect(),
-            },
-            training: Training {
-                techniques: vec![Technique::XWing, Technique::WWing],
-                from_givens: true,
-            },
-            solver: changed_solver(),
-        };
-        let reset = changed.reset();
+        let reset = changed().reset();
         assert!(!reset.panel_open);
         assert_eq!(
             reset,

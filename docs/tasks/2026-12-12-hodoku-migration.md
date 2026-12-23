@@ -14,7 +14,7 @@ related:
 
 # Task List: HoDoKu → Rust/GPUI Migration
 
-- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P2-03`, `P2-05`, `P2-06`, `P2-07` and `P3-04` on branch `feat-training`)
+- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P3-06`, `P4-07` and `P4-08` on branch `feat-board-display`)
 - **Goal:** Track remaining feature parity with the original Java [HoDoKu](../../HoDoKu)
   solver, trainer, and desktop app, alongside Rust/GPUI desktop polish.
 - **Current baseline:** 93 solving techniques (57 on by default) implemented in `sudoku-solver`
@@ -30,11 +30,11 @@ related:
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Phase 1 — Solver Rating Parity | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | Phase 2 — Trainer & Power-User Aids | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
-| Phase 3 — Solver & Generator Config | 6 | 5 | 1 | 0 | 0 | 0 | 0 |
-| Phase 4 — Expert Techniques & Diagnostics | 8 | 6 | 0 | 2 | 0 | 0 | 0 |
+| Phase 3 — Solver & Generator Config | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
+| Phase 4 — Expert Techniques & Diagnostics | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | Phase 5 — Ecosystem, Export & CLI | 5 | 3 | 0 | 2 | 0 | 0 | 0 |
 | Modernization — Desktop UX & Packaging | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **37** | **32** | **1** | **4** | **0** | **0** | **0** |
+| **Total** | **37** | **35** | **0** | **2** | **0** | **0** | **0** |
 
 ## Next up / Handoff notes
 - **Rating parity is complete.** Measure the effect of a technique with `cargo run --release -p sudoku-generator --example technique_impact -- <Technique,...> 1000`, its cost with the example `technique_cost`.
@@ -119,11 +119,11 @@ these aligns puzzle ratings and solution paths closely with HoDoKu.
 - [x] **P3-05** Configuration File Import / Export (`.hcfg`) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-solver-profile.md))
   - **HoDoKu ref:** `Options.java` (`*.hcfg`) — export/import full solver & UI presets.
   - Implemented in *Settings › General*: exports and imports its own text format, and reads the solver part of `.hcfg` files (`crates/sudoku-formats`). Writing `.hcfg` files is not included.
-- [ ] **P3-06** Theme Palette & Font Customization — `in-progress` · `P2`
+- [x] **P3-06** Theme Palette & Font Customization — `done` (2026-12-23, [work log](../work-logs/2026-12-23-board-display.md))
   - **HoDoKu ref:** `ConfigColorPanel.java`, `MyFontChooser.java` — user-configurable overrides for `theme.rs` colors and board fonts.
   - **Done (2026-12-17, [work log](../work-logs/2026-12-17-color-themes-and-window-effects.md)):** eight built-in colour themes and window effects (frosted glass, acrylic).
   - **Done (2026-12-22, [work log](../work-logs/2026-12-22-liquid-glass.md)):** liquid glass window effect, with liquid hover and motion.
-  - **Remaining:** user-defined colour overrides and board font selection.
+  - **Done (2026-12-23):** colour overrides for seven parts of the board and any installed font, in *Settings › Board* (`ui/board_settings.rs`).
 
 ---
 
@@ -150,10 +150,12 @@ puzzles and power users.
 - [x] **P4-06** Backdoor Search — `done` (2026-12-23, [work log](../work-logs/2026-12-23-files-and-cli.md))
   - **HoDoKu ref:** `BackdoorSearchDialog.java` — find minimal 1–3 cell/candidate backdoors that collapse the puzzle to singles-only.
   - Implemented in `crates/sudoku-solver/src/backdoor.rs`, in the Stats tab and as `sudoku-cli backdoors`. Sets that mix digits and eliminations are not searched for.
-- [ ] **P4-07** Active Cell Zoom Panel — `todo` · `P2`
+- [x] **P4-07** Active Cell Zoom Panel — `done` (2026-12-23, [work log](../work-logs/2026-12-23-board-display.md))
   - **HoDoKu ref:** `CellZoomPanel.java` — enlarged view of the focused cell with direct candidate, value, and color buttons.
-- [ ] **P4-08** ColorKu Display Mode — `todo` · `P2`
+  - *Cell* tab of the side panel (`ui/cell_tab.rs`).
+- [x] **P4-08** ColorKu Display Mode — `done` (2026-12-23, [work log](../work-logs/2026-12-23-board-display.md))
   - **HoDoKu ref:** `ColorKuImage.java`, `ConfigColorkuPanel.java` — replace digits 1–9 with 9 distinct colored circles.
+  - *Settings › Board › Shown as* (`board_style.rs`, `symbol` in `ui/components.rs`).
 
 ---
 
