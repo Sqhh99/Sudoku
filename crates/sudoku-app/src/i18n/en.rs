@@ -276,6 +276,9 @@ fn technique_summary(t: Technique) -> &'static str {
         XChain => "A single-digit chain of alternating strong and weak links: one end is true.",
         XyChain => "A chain through bivalue cells: one of its two end candidates is true.",
         NiceLoop => "An alternating inference chain: at least one end is true (or a loop locks every link).",
+        GroupedNiceLoop => {
+            "A chain that also passes through groups: cells in a box and a line that count as one, because one of them holds the digit."
+        }
         AlsXz => "Two almost locked sets linked by a restricted common digit lock their shared digit.",
         AlsXyWing => "Three almost locked sets chained by two restricted commons.",
         AlsXyChain => {
@@ -287,7 +290,12 @@ fn technique_summary(t: Technique) -> &'static str {
         FinnedFrankenXWing | FinnedFrankenSwordfish => {
             "A fish using boxes, with extra 'fin' candidates: either the fish or a fin is true, so cells ruled out by both lose the digit."
         }
-        ForcingChain => "Following the consequences of an assumption leads to a contradiction or a forced value.",
+        ForcingChain => {
+            "Following chains from an assumption leads to a contradiction, or every possible case leads to the same result."
+        }
+        ForcingNet => {
+            "Like a forcing chain, but some conclusions need several earlier ones together, so the chains branch and join."
+        }
         BruteForce => "No logical technique applies; the solution value is placed directly.",
     }
 }

@@ -1,165 +1,530 @@
-//! Forcing chains (last resort) and Brute Force.
+//! Forcing chains and nets, and Brute Force as the last resort.
 //!
-//! Forcing chains assume a candidate and follow the singles it forces:
-//! * a contradiction proves the assumption false;
-//! * when every candidate of a cell (or every place for a digit in a unit)
-//!   forces the same placement, that placement is proven.
+//! Both forcing techniques work with statements: a candidate (or a group of
+//! candidates, see [`Node`]) is on or off. A node that is on turns off all it
+//! sees; the last node left in a cell or unit is turned on. In a chain every
+//! conclusion has a single cause, in a net it may need several.
+//!
+//! For each candidate, a [`Table`] holds all that follows from it being on,
+//! and another all that follows from it being off. They prove a result by
+//! * contradiction: an assumption turns a node both on and off, or leaves a
+//!   cell or unit without a candidate, so the assumption is false;
+//! * verity: all candidates of a cell or unit, or both states of a candidate,
+//!   lead to the same statement, so it is true.
 
-use crate::step::{Collector, Role, Step};
+use super::chains::Graph;
+use crate::step::{Collector, Link, Node, Role, Step, compress_cells, digits_text};
 use crate::technique::Technique;
+use std::collections::HashSet;
 use std::ops::ControlFlow;
-use sudoku_core::{Candidate, Grid, Unit, cell_name};
+use sudoku_core::{Candidate, CellSet, Grid, Unit, cell_name};
 
-/// Result of propagating singles from an assumption.
-enum Outcome {
-    Contradiction,
-    Consistent(Box<Grid>),
+/// A statement: `node * 2`, plus 1 if the node is on.
+type Statement = u16;
+
+fn is_on(s: Statement) -> bool {
+    s % 2 == 1
 }
 
-/// Places `digit` in `cell` and keeps applying naked and hidden singles.
-fn propagate(grid: &Grid, cell: u8, digit: u8) -> Outcome {
-    let mut g = grid.clone();
-    g.set_value(cell, digit);
-    loop {
-        if !g.dead_cells().is_empty() {
-            return Outcome::Contradiction;
+fn opposite(s: Statement) -> Statement {
+    s ^ 1
+}
+
+fn node_of(s: Statement) -> usize {
+    s as usize / 2
+}
+
+/// A cell, or a digit in a unit: one of its candidates is on.
+struct Region {
+    unit: Option<Unit>,
+    /// Node numbers of its candidates.
+    nodes: Vec<u16>,
+}
+
+/// `result` holds once all of `causes` hold.
+struct Rule {
+    causes: Vec<Statement>,
+    result: Statement,
+}
+
+/// Everything that can be concluded from statements in the current grid.
+struct Rules {
+    /// The candidates of the grid, then the groups.
+    nodes: Vec<Node>,
+    /// How many nodes are candidates.
+    candidates: usize,
+    /// Candidates that are alone in a cell or unit: plain singles, which
+    /// need no proof.
+    singles: Vec<u16>,
+    /// The regions with several candidates.
+    regions: Vec<Region>,
+    /// The regions of each node; none for groups.
+    regions_of: Vec<Vec<u16>>,
+    /// What each statement implies on its own.
+    implied: Vec<Vec<Statement>>,
+    /// Rules with several causes; only nets have them.
+    joint: Vec<Rule>,
+    /// The joint rules that each statement is a cause of.
+    joint_of: Vec<Vec<u16>>,
+}
+
+impl Rules {
+    fn new(grid: &Grid, net: bool) -> Self {
+        let mut graph = Graph::build(grid);
+        graph.add_groups(grid);
+        // Renumber the nodes without the candidates that are not in the grid.
+        let kept: Vec<usize> = (0..graph.nodes.len())
+            .filter(|&i| i >= 729 || graph.nodes[i].candidates().all(|c| grid.has_candidate(c.cell, c.digit)))
+            .collect();
+        let mut number = vec![u16::MAX; graph.nodes.len()];
+        for (new, &old) in kept.iter().enumerate() {
+            number[old] = new as u16;
         }
-        let mut progress = false;
-        for c in 0..81u8 {
-            if g.value(c) == 0 && g.candidates(c).len() == 1 {
-                let d = g.candidates(c).first().unwrap_or_default();
-                g.set_value(c, d);
-                progress = true;
-            }
+        let nodes: Vec<Node> = kept.iter().map(|&i| graph.nodes[i]).collect();
+        let candidates = kept.iter().filter(|&&i| i < 729).count();
+        let number_of = |cell, digit| number[Candidate::new(cell, digit).index()];
+
+        let mut implied = Vec::with_capacity(nodes.len() * 2);
+        for &old in &kept {
+            implied.push(graph.strong[old].iter().map(|&n| number[n as usize] * 2 + 1).collect());
+            // Groups first: turning on the rest of a unit then has one cause.
+            let (single, groups): (Vec<u16>, Vec<u16>) = graph.weak[old].iter().partition(|&&n| n < 729);
+            implied.push(groups.iter().chain(&single).map(|&n| number[n as usize] * 2).collect());
+        }
+
+        let mut regions = Vec::new();
+        let mut joint = Vec::new();
+        for cell in 0..81u8 {
+            let nodes: Vec<u16> = grid.candidates(cell).iter().map(|d| number_of(cell, d)).collect();
+            regions.push(Region { unit: None, nodes });
         }
         for unit in Unit::all() {
-            for d in 1..=9u8 {
-                let places = g.positions_in(d, unit);
-                let placed = unit.cells().iter().any(|c| g.value(c) == d);
-                match (places.len(), placed) {
-                    (0, false) => return Outcome::Contradiction,
-                    (1, false) => {
-                        g.set_value(places.first().unwrap_or_default(), d);
-                        progress = true;
+            for digit in 1..=9u8 {
+                let places = grid.positions_in(digit, unit);
+                let nodes = places.iter().map(|c| number_of(c, digit)).collect();
+                regions.push(Region {
+                    unit: Some(unit),
+                    nodes,
+                });
+            }
+        }
+        let singles = regions
+            .iter()
+            .filter(|r| r.nodes.len() == 1)
+            .map(|r| r.nodes[0])
+            .collect();
+        regions.retain(|r| r.nodes.len() > 1);
+        let mut regions_of = vec![Vec::new(); nodes.len()];
+        for (i, region) in regions.iter().enumerate() {
+            for &n in &region.nodes {
+                regions_of[n as usize].push(i as u16);
+            }
+        }
+        if net {
+            for region in &regions {
+                let mut add = |result: usize, in_result: &dyn Fn(u16) -> bool| {
+                    let rest = region.nodes.iter().filter(|&&n| !in_result(n));
+                    let causes: Vec<Statement> = rest.map(|&n| n * 2).collect();
+                    if causes.len() > 1 {
+                        let result = result as Statement * 2 + 1;
+                        joint.push(Rule { causes, result });
                     }
-                    _ => {}
+                };
+                for &n in &region.nodes {
+                    add(n as usize, &|m| m == n);
+                }
+                let Some(unit) = region.unit else { continue };
+                let digit = nodes[region.nodes[0] as usize].digit;
+                for (g, group) in nodes.iter().enumerate().skip(candidates) {
+                    if group.digit == digit && group.cells.is_subset_of(unit.cells()) {
+                        add(g, &|m| nodes[m as usize].cells.is_subset_of(group.cells));
+                    }
                 }
             }
         }
-        if g.first_conflict().is_some() {
-            return Outcome::Contradiction;
-        }
-        if !progress {
-            // Singles are exhausted: let cheap techniques prune candidates,
-            // which turns plain forcing chains into forcing nets.
-            match basic_step(&g) {
-                Some(step) => step.apply(&mut g),
-                None => return Outcome::Consistent(Box::new(g)),
+        let mut joint_of = vec![Vec::new(); nodes.len() * 2];
+        for (i, rule) in joint.iter().enumerate() {
+            for &c in &rule.causes {
+                joint_of[c as usize].push(i as u16);
             }
+        }
+        Self {
+            nodes,
+            candidates,
+            singles,
+            regions,
+            regions_of,
+            implied,
+            joint,
+            joint_of,
+        }
+    }
+
+    fn text(&self, s: Statement) -> String {
+        let node = self.nodes[node_of(s)];
+        let cells: Vec<u8> = node.cells.iter().collect();
+        let sign = if is_on(s) { "=" } else { "<>" };
+        format!("{}{sign}{}", compress_cells(&cells), node.digit)
+    }
+
+    fn region_text(&self, region: &Region) -> String {
+        let nodes = || region.nodes.iter().map(|&n| self.nodes[n as usize]);
+        let digits = digits_text(nodes().map(|n| n.digit));
+        let cells = nodes().fold(CellSet::EMPTY, |acc, n| acc | n.cells);
+        match region.unit {
+            Some(unit) => format!("({}){unit}", self.nodes[region.nodes[0] as usize].digit),
+            None => format!(
+                "({}){}",
+                digits.replace('/', ""),
+                cell_name(cells.first().unwrap_or_default())
+            ),
         }
     }
 }
 
-/// Techniques used inside forcing nets to keep branches short.
-const NET_TECHNIQUES: [Technique; 4] = [
-    Technique::LockedCandidatesPointing,
-    Technique::LockedCandidatesClaiming,
-    Technique::NakedPair,
-    Technique::HiddenPair,
-];
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Cause {
+    /// The statement does not follow.
+    Unknown,
+    Assumed,
+    Single(Statement),
+    Joint(u16),
+}
 
-fn basic_step(grid: &Grid) -> Option<Step> {
-    NET_TECHNIQUES.iter().find_map(|&t| {
-        let mut out = Collector::first();
-        let _ = super::find(t, grid, &mut out);
-        out.into_first()
-    })
+/// Why an assumption is impossible.
+#[derive(Clone, Copy)]
+enum Conflict {
+    /// The node is both on and off.
+    Node(u16),
+    /// All candidates of the region are off.
+    Region(u16),
+}
+
+/// All that follows from one assumption.
+struct Table {
+    /// The statements, causes before results.
+    order: Vec<Statement>,
+    /// Why each statement holds.
+    cause: Vec<Cause>,
+    conflicts: Vec<Conflict>,
+}
+
+impl Table {
+    /// Follows the rules breadth first, so that proofs are short. Once there
+    /// is a conflict, only conclusions just as close are added.
+    fn new(rules: &Rules, assumption: Statement) -> Self {
+        let mut cause = vec![Cause::Unknown; rules.nodes.len() * 2];
+        let mut order = vec![assumption];
+        let mut conflicts = Vec::new();
+        let mut open: Vec<u8> = rules.joint.iter().map(|r| r.causes.len() as u8).collect();
+        let mut left: Vec<u8> = rules.regions.iter().map(|r| r.nodes.len() as u8).collect();
+        cause[assumption as usize] = Cause::Assumed;
+        let mut next = 0;
+        let mut level_end = 1;
+        while next < order.len() {
+            if next == level_end {
+                if !conflicts.is_empty() {
+                    break;
+                }
+                level_end = order.len();
+            }
+            let s = order[next];
+            next += 1;
+            if cause[opposite(s) as usize] != Cause::Unknown && !order[next..].contains(&opposite(s)) {
+                conflicts.push(Conflict::Node(node_of(s) as u16));
+            }
+            if !is_on(s) {
+                for &r in &rules.regions_of[node_of(s)] {
+                    left[r as usize] -= 1;
+                    if left[r as usize] == 0 {
+                        conflicts.push(Conflict::Region(r));
+                    }
+                }
+            }
+            let mut conclude = |result: Statement, why: Cause| {
+                if cause[result as usize] == Cause::Unknown {
+                    cause[result as usize] = why;
+                    order.push(result);
+                }
+            };
+            for &result in &rules.implied[s as usize] {
+                conclude(result, Cause::Single(s));
+            }
+            for &r in &rules.joint_of[s as usize] {
+                open[r as usize] -= 1;
+                if open[r as usize] == 0 {
+                    conclude(rules.joint[r as usize].result, Cause::Joint(r));
+                }
+            }
+        }
+        Self {
+            order,
+            cause,
+            conflicts,
+        }
+    }
+
+    fn holds(&self, s: Statement) -> bool {
+        self.cause[s as usize] != Cause::Unknown
+    }
+
+    fn causes<'a>(&'a self, rules: &'a Rules, s: Statement) -> &'a [Statement] {
+        match &self.cause[s as usize] {
+            Cause::Unknown | Cause::Assumed => &[],
+            Cause::Single(c) => std::slice::from_ref(c),
+            Cause::Joint(r) => &rules.joint[*r as usize].causes,
+        }
+    }
+
+    /// The statements needed to prove `results`, unordered, and the number
+    /// of links between them.
+    fn proof(&self, rules: &Rules, results: &[Statement]) -> (Vec<Statement>, usize) {
+        let mut seen = vec![false; self.cause.len()];
+        let mut needed = Vec::new();
+        let mut links = 0;
+        let mut add = |needed: &mut Vec<Statement>, s: Statement| {
+            if !std::mem::replace(&mut seen[s as usize], true) {
+                needed.push(s);
+            }
+        };
+        results.iter().for_each(|&s| add(&mut needed, s));
+        let mut i = 0;
+        while i < needed.len() {
+            let causes = self.causes(rules, needed[i]);
+            links += causes.len();
+            causes.iter().for_each(|&c| add(&mut needed, c));
+            i += 1;
+        }
+        (needed, links)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Argument {
+    /// Both states of a candidate lead to the result.
+    EitherState(u16),
+    /// All candidates of a region lead to the result.
+    EveryCandidate(u16),
+    /// The opposite of the result leads to a conflict.
+    Contradiction(Conflict),
+}
+
+#[derive(Clone, Copy)]
+struct Proof {
+    links: usize,
+    argument: Argument,
+}
+
+/// The tables of all assumptions, and the shortest proof of each result.
+struct Forcing {
+    rules: Rules,
+    tables: Vec<Table>,
+    proofs: Vec<Option<Proof>>,
+}
+
+impl Forcing {
+    fn new(grid: &Grid, net: bool) -> Self {
+        let rules = Rules::new(grid, net);
+        let assumptions = rules.candidates as Statement * 2;
+        let tables: Vec<Table> = (0..assumptions).map(|s| Table::new(&rules, s)).collect();
+        let proofs = vec![None; tables.len()];
+        let mut forcing = Self { rules, tables, proofs };
+        forcing.find_verities();
+        forcing.find_contradictions();
+        forcing
+    }
+
+    /// Keeps the proof if it is the first or shortest one of `result`.
+    fn offer(&mut self, result: Statement, links: usize, argument: Argument) {
+        if self.rules.singles.contains(&(node_of(result) as u16)) {
+            return;
+        }
+        let best = &mut self.proofs[result as usize];
+        if best.is_none_or(|b| links < b.links) {
+            *best = Some(Proof { links, argument });
+        }
+    }
+
+    fn find_verities(&mut self) {
+        let either = (0..self.rules.candidates as u16).map(|n| (vec![n * 2 + 1, n * 2], Argument::EitherState(n)));
+        let every = self.rules.regions.iter().enumerate().map(|(i, r)| {
+            let cases = r.nodes.iter().map(|n| n * 2 + 1).collect();
+            (cases, Argument::EveryCandidate(i as u16))
+        });
+        let mut lengths: Vec<Vec<Option<usize>>> = vec![Vec::new(); self.tables.len()];
+        for (cases, argument) in either.chain(every).collect::<Vec<_>>() {
+            // An impossible case is a contradiction, which says more.
+            if cases.iter().any(|&c| !self.tables[c as usize].conflicts.is_empty()) {
+                continue;
+            }
+            let Some(&shortest) = cases.iter().min_by_key(|&&c| self.tables[c as usize].order.len()) else {
+                continue;
+            };
+            for i in 0..self.tables[shortest as usize].order.len() {
+                let result = self.tables[shortest as usize].order[i];
+                if node_of(result) >= self.rules.candidates
+                    || cases.iter().any(|&c| node_of(c) == node_of(result))
+                    || !cases.iter().all(|&c| self.tables[c as usize].holds(result))
+                {
+                    continue;
+                }
+                let mut links = 0;
+                for &c in &cases {
+                    let table = &self.tables[c as usize];
+                    let known = &mut lengths[c as usize];
+                    known.resize(table.cause.len(), None);
+                    links += *known[result as usize].get_or_insert_with(|| table.proof(&self.rules, &[result]).1);
+                }
+                self.offer(result, links, argument);
+            }
+        }
+    }
+
+    fn find_contradictions(&mut self) {
+        for assumption in 0..self.tables.len() as Statement {
+            for i in 0..self.tables[assumption as usize].conflicts.len() {
+                let conflict = self.tables[assumption as usize].conflicts[i];
+                let ends = self.conflict_ends(conflict);
+                let links = self.tables[assumption as usize].proof(&self.rules, &ends).1;
+                self.offer(opposite(assumption), links, Argument::Contradiction(conflict));
+            }
+        }
+    }
+
+    fn conflict_ends(&self, conflict: Conflict) -> Vec<Statement> {
+        match conflict {
+            Conflict::Node(n) => vec![n * 2 + 1, n * 2],
+            Conflict::Region(r) => self.rules.regions[r as usize].nodes.iter().map(|n| n * 2).collect(),
+        }
+    }
+
+    /// Reports every proven result that `skip` does not hold, shortest proof
+    /// first.
+    fn report(&self, technique: Technique, skip: &HashSet<Candidate>, out: &mut Collector) -> ControlFlow<()> {
+        let mut results: Vec<(usize, Statement)> = Vec::new();
+        for (s, proof) in self.proofs.iter().enumerate() {
+            let candidate = self.rules.nodes[s / 2].candidates().next();
+            if let Some(proof) = proof
+                && candidate.is_none_or(|c| !skip.contains(&c))
+            {
+                results.push((proof.links, s as Statement));
+            }
+        }
+        // Between equal proofs, a placement is worth more.
+        results.sort_by_key(|&(links, s)| (links, !is_on(s)));
+        for (_, result) in results {
+            if let Some(proof) = self.proofs[result as usize] {
+                out.add(self.step(technique, result, proof.argument))?;
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn step(&self, technique: Technique, result: Statement, argument: Argument) -> Step {
+        let rules = &self.rules;
+        // Each case with the statements it has to lead to.
+        let (title, cases, region) = match argument {
+            Argument::EitherState(n) => {
+                let cases = vec![(n * 2 + 1, vec![result]), (n * 2, vec![result])];
+                let title = format!("{} / {}", rules.text(n * 2 + 1), rules.text(n * 2));
+                (title, cases, None)
+            }
+            Argument::EveryCandidate(r) => {
+                let region = &rules.regions[r as usize];
+                let cases = region.nodes.iter().map(|n| (n * 2 + 1, vec![result])).collect();
+                (rules.region_text(region), cases, Some(region))
+            }
+            Argument::Contradiction(conflict) => {
+                let assumption = opposite(result);
+                let (at, region) = match conflict {
+                    Conflict::Node(n) => (rules.nodes[n as usize].to_string(), None),
+                    Conflict::Region(r) => {
+                        let region = &rules.regions[r as usize];
+                        (rules.region_text(region), Some(region))
+                    }
+                };
+                let title = format!("{} ⇒ ⊥ {at}", rules.text(assumption));
+                (title, vec![(assumption, self.conflict_ends(conflict))], region)
+            }
+        };
+        let mut links: Vec<Link> = Vec::new();
+        let mut statements: Vec<Statement> = Vec::new();
+        let mut branches: Vec<String> = Vec::new();
+        for (assumption, ends) in cases {
+            let table = &self.tables[assumption as usize];
+            let (needed, _) = table.proof(rules, &ends);
+            let ordered: Vec<Statement> = table.order.iter().copied().filter(|s| needed.contains(s)).collect();
+            for &s in &ordered {
+                for &c in table.causes(rules, s) {
+                    let link = Link {
+                        from: rules.nodes[node_of(c)],
+                        to: rules.nodes[node_of(s)],
+                        strong: is_on(s),
+                    };
+                    if !links.contains(&link) {
+                        links.push(link);
+                    }
+                }
+            }
+            if ordered
+                .iter()
+                .any(|&s| matches!(table.cause[s as usize], Cause::Joint(_)))
+            {
+                // Too much to write out: name the assumption and what is
+                // turned on.
+                let mut parts = ordered.iter().filter(|&&s| is_on(s) || s == assumption);
+                let first = parts.next().map(|&s| rules.text(s)).unwrap_or_default();
+                let rest: Vec<String> = parts.map(|&s| rules.text(s)).collect();
+                branches.push(format!("{first} → {}", rest.join(", ")));
+            } else {
+                for end in ends {
+                    let mut path = vec![end];
+                    while let [cause] = table.causes(rules, path[path.len() - 1]) {
+                        path.push(*cause);
+                    }
+                    let path: Vec<String> = path.iter().rev().map(|&s| rules.text(s)).collect();
+                    branches.push(path.join(" → "));
+                }
+            }
+            statements.extend(ordered);
+        }
+
+        let mut step = Step::new(technique).with_description(format!("{title}: {}", branches.join("; ")));
+        // A node can be on in one place and off in another; show it as on.
+        for (on, role) in [(true, Role::Primary), (false, Role::Secondary)] {
+            for &s in statements.iter().filter(|&&s| is_on(s) == on) {
+                for c in rules.nodes[node_of(s)].candidates() {
+                    step.highlight(c.cell, c.digit, role);
+                }
+            }
+        }
+        step.links = links;
+        step.base_units.extend(region.and_then(|r| r.unit));
+        for c in rules.nodes[node_of(result)].candidates() {
+            if is_on(result) {
+                step = step.place(c.cell, c.digit);
+            } else {
+                step.eliminate(c.cell, c.digit);
+            }
+        }
+        step
+    }
+
+    /// The candidates that are placed or eliminated.
+    fn results(&self) -> HashSet<Candidate> {
+        let proven = self.proofs.iter().enumerate().filter(|(_, p)| p.is_some());
+        proven.flat_map(|(s, _)| self.rules.nodes[s / 2].candidates()).collect()
+    }
 }
 
 pub fn forcing_chain(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
-    // Contradiction forcing chains.
-    for cell in 0..81u8 {
-        for digit in grid.candidates(cell).iter() {
-            if let Outcome::Contradiction = propagate(grid, cell, digit) {
-                let mut step =
-                    Step::new(Technique::ForcingChain).with_description(format!("{}={} ⇒ ⊥", cell_name(cell), digit));
-                step.highlight(cell, digit, Role::Secondary);
-                step.eliminate(cell, digit);
-                out.add(step)?;
-            }
-        }
-    }
-    // Cell forcing chains.
-    for cell in 0..81u8 {
-        let cands = grid.candidates(cell);
-        if grid.value(cell) != 0 || !(2..=3).contains(&cands.len()) {
-            continue;
-        }
-        let branches: Vec<(Candidate, Outcome)> = cands
-            .iter()
-            .map(|d| (Candidate::new(cell, d), propagate(grid, cell, d)))
-            .collect();
-        let label = format!(
-            "({}){}",
-            crate::step::digits_text(cands).replace('/', ""),
-            cell_name(cell)
-        );
-        report_verity(grid, &label, &branches, out)?;
-    }
-    // Unit forcing chains.
-    for unit in Unit::all() {
-        for digit in 1..=9u8 {
-            let places = grid.positions_in(digit, unit);
-            if !(2..=3).contains(&places.len()) {
-                continue;
-            }
-            let branches: Vec<(Candidate, Outcome)> = places
-                .iter()
-                .map(|c| (Candidate::new(c, digit), propagate(grid, c, digit)))
-                .collect();
-            let label = format!(
-                "({digit}){} [{unit}]",
-                crate::step::compress_cells(&places.iter().collect::<Vec<_>>())
-            );
-            report_verity(grid, &label, &branches, out)?;
-        }
-    }
-    ControlFlow::Continue(())
+    Forcing::new(grid, false).report(Technique::ForcingChain, &HashSet::new(), out)
 }
 
-/// If every non-contradictory branch places the same value somewhere, that
-/// value is certain.
-fn report_verity(grid: &Grid, label: &str, branches: &[(Candidate, Outcome)], out: &mut Collector) -> ControlFlow<()> {
-    let results: Vec<&Grid> = branches
-        .iter()
-        .filter_map(|(_, o)| match o {
-            Outcome::Consistent(g) => Some(g.as_ref()),
-            Outcome::Contradiction => None,
-        })
-        .collect();
-    if results.len() != branches.len() {
-        return ControlFlow::Continue(()); // contradictions are reported above
-    }
-    for cell in 0..81u8 {
-        if grid.value(cell) != 0 {
-            continue;
-        }
-        let v = results[0].value(cell);
-        if v != 0 && results.iter().all(|g| g.value(cell) == v) {
-            if branches.iter().any(|(c, _)| c.cell == cell) {
-                continue; // the branch cell itself is not a conclusion
-            }
-            let mut step = Step::new(Technique::ForcingChain)
-                .place(cell, v)
-                .with_description(format!("{label} ⇒ {}={}", cell_name(cell), v));
-            for (c, _) in branches {
-                step.highlight(c.cell, c.digit, Role::Secondary);
-            }
-            step.highlight(cell, v, Role::Primary);
-            out.add(step)?;
-        }
-    }
-    ControlFlow::Continue(())
+/// Reports only what no forcing chain can prove.
+pub fn forcing_net(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
+    let chains = Forcing::new(grid, false).results();
+    Forcing::new(grid, true).report(Technique::ForcingNet, &chains, out)
 }
 
 /// Places the solution value in the empty cell with the fewest candidates.

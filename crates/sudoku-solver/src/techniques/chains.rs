@@ -1,17 +1,18 @@
-//! Chains: Remote Pair, X-Chain, XY-Chain and Nice Loops / AICs.
+//! Chains: Remote Pair, X-Chain, XY-Chain, Nice Loops / AICs and their
+//! grouped form.
 //!
-//! All chain techniques share one engine working on the implication graph of
-//! candidates. A chain alternates strong links ("if A is false then B is
-//! true") and weak links ("if B is true then C is false"). Starting from a
-//! candidate assumed false and ending on a candidate proven true shows that
-//! at least one of the two endpoints is true.
+//! Apart from Remote Pair, the chain techniques share one engine working on
+//! the implication graph of nodes: candidates, and for grouped chains also
+//! groups of candidates. A chain alternates strong links ("if A is false then
+//! B is true") and weak links ("if B is true then C is false"). Starting from
+//! a node assumed false and ending on a node proven true shows that at least
+//! one of the two ends is true.
 
-use crate::step::{Collector, Link, Role, Step};
+use crate::step::{Collector, Link, Node, Role, Step};
 use crate::technique::Technique;
 use std::collections::VecDeque;
-use std::fmt::Write as _;
 use std::ops::ControlFlow;
-use sudoku_core::{Candidate, CellSet, DigitSet, Grid, cell_name, peers, sees};
+use sudoku_core::{Candidate, CellSet, DigitSet, Grid, Unit, cell_name, common_units, peers, sees};
 
 /// Restricts which links a chain may use.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,18 +23,23 @@ enum ChainKind {
     Xy,
     /// Any link (Alternating Inference Chain).
     Aic,
+    /// Any link, with at least one group node.
+    GroupedAic,
 }
 
 const MAX_CHAIN_LINKS: usize = 24;
 
 /// Adjacency of the implication graph for the current grid.
-struct Graph {
-    strong: Vec<Vec<u16>>,
-    weak: Vec<Vec<u16>>,
+pub(super) struct Graph {
+    /// Every candidate by [`Candidate::index`] (also those not in the grid,
+    /// which have no links), then the groups.
+    pub nodes: Vec<Node>,
+    pub strong: Vec<Vec<u16>>,
+    pub weak: Vec<Vec<u16>>,
 }
 
 impl Graph {
-    fn build(grid: &Grid) -> Self {
+    pub fn build(grid: &Grid) -> Self {
         let mut strong = vec![Vec::new(); 729];
         let mut weak = vec![Vec::new(); 729];
         for cell in 0..81u8 {
@@ -64,44 +70,122 @@ impl Graph {
                 }
             }
         }
-        Self { strong, weak }
+        let nodes = (0..729).map(|i| Candidate::from_index(i).into()).collect();
+        Self { nodes, strong, weak }
+    }
+
+    /// Adds a node for every group: all candidates of a digit in the
+    /// intersection of a line and a box, if there are at least two.
+    pub fn add_groups(&mut self, grid: &Grid) {
+        for digit in 1..=9u8 {
+            let positions = grid.positions(digit);
+            let first = self.nodes.len();
+            for line in Unit::rows().chain(Unit::cols()) {
+                for bx in Unit::boxes() {
+                    let cells = positions & line.cells() & bx.cells();
+                    if cells.len() > 1 {
+                        self.nodes.push(Node { cells, digit });
+                        self.strong.push(Vec::new());
+                        self.weak.push(Vec::new());
+                    }
+                }
+            }
+            let groups = first..self.nodes.len();
+            for g in groups.clone() {
+                let cells = self.nodes[g].cells;
+                let seen = cells.common_peers() & positions;
+                for c in seen.iter().map(|c| Candidate::new(c, digit).index()) {
+                    self.weak[g].push(c as u16);
+                    self.weak[c].push(g as u16);
+                }
+                for other in groups.clone().filter(|&o| self.nodes[o].cells.is_subset_of(seen)) {
+                    self.weak[g].push(other as u16);
+                }
+                for unit in common_units(cells) {
+                    // The other node must hold every other place in the unit.
+                    let rest = (positions & unit.cells()) - cells;
+                    if let (1, Some(cell)) = (rest.len(), rest.first()) {
+                        let c = Candidate::new(cell, digit).index();
+                        self.strong[g].push(c as u16);
+                        self.strong[c].push(g as u16);
+                    } else if let Some(other) = groups.clone().find(|&o| self.nodes[o].cells == rest) {
+                        self.strong[g].push(other as u16);
+                    }
+                }
+            }
+        }
     }
 }
 
-fn link_allowed(kind: ChainKind, grid: &Grid, from: Candidate, to: Candidate, strong: bool) -> bool {
+fn link_allowed(kind: ChainKind, from: Node, to: Node, strong: bool) -> bool {
     match kind {
         ChainKind::X => from.digit == to.digit,
-        ChainKind::Xy => {
-            if strong {
-                from.cell == to.cell && grid.candidates(from.cell).len() == 2
-            } else {
-                from.cell != to.cell && from.digit == to.digit
-            }
-        }
-        ChainKind::Aic => true,
+        // A strong link within a cell means that the cell is bivalue.
+        ChainKind::Xy => (from.cells == to.cells) == strong,
+        ChainKind::Aic | ChainKind::GroupedAic => true,
     }
 }
 
 /// A chain from `nodes[0]` (assumed false) to `nodes.last()` (then true).
 /// Links alternate strong, weak, strong, ...
 struct Chain {
-    nodes: Vec<Candidate>,
+    nodes: Vec<Node>,
+    /// The cells of all nodes by digit.
+    used: [CellSet; 10],
 }
 
 impl Chain {
-    fn notation(&self) -> String {
-        let mut s = String::new();
-        for (i, n) in self.nodes.iter().enumerate() {
-            if i > 0 {
-                s.push_str(if i % 2 == 1 { " = " } else { " - " });
+    /// Returns `None` if two nodes share a candidate: that is logically fine
+    /// but confusing to read.
+    fn new(nodes: Vec<Node>) -> Option<Self> {
+        let mut used = [CellSet::EMPTY; 10];
+        for n in &nodes {
+            let cells = &mut used[n.digit as usize];
+            if cells.intersects(n.cells) {
+                return None;
             }
-            let _ = write!(s, "({}){}", n.digit, cell_name(n.cell));
+            *cells |= n.cells;
         }
-        s
+        Some(Self { nodes, used })
     }
 
-    fn links(&self) -> Vec<Link> {
-        self.nodes
+    fn first(&self) -> Node {
+        self.nodes[0]
+    }
+
+    fn last(&self) -> Node {
+        self.nodes[self.nodes.len() - 1]
+    }
+
+    /// Whether the ends are weakly linked, which closes the chain to a loop.
+    fn is_loop(&self) -> bool {
+        let (a, b) = (self.last(), self.first());
+        if a.digit == b.digit {
+            b.cells.is_subset_of(a.cells.common_peers())
+        } else {
+            a.cells == b.cells && !a.is_group()
+        }
+    }
+
+    /// Candidates the chain proves false.
+    fn eliminations(&self, grid: &Grid, is_loop: bool) -> Vec<Candidate> {
+        let mut out = Vec::new();
+        either_end_eliminations(grid, self.first(), self.last(), &mut out);
+        if is_loop {
+            // Every weak link of a loop acts as a strong one too, so one of
+            // its two nodes is true.
+            for i in (1..self.nodes.len()).step_by(2) {
+                let next = self.nodes[(i + 1) % self.nodes.len()];
+                either_end_eliminations(grid, self.nodes[i], next, &mut out);
+            }
+            out.retain(|e| !self.used[e.digit as usize].contains(e.cell));
+        }
+        out
+    }
+
+    fn step(&self, technique: Technique, is_loop: bool, eliminations: Vec<Candidate>) -> Step {
+        let mut links: Vec<Link> = self
+            .nodes
             .windows(2)
             .enumerate()
             .map(|(i, w)| Link {
@@ -109,37 +193,74 @@ impl Chain {
                 to: w[1],
                 strong: i % 2 == 0,
             })
-            .collect()
+            .collect();
+        if is_loop {
+            links.push(Link {
+                from: self.last(),
+                to: self.first(),
+                strong: false,
+            });
+        }
+        let mut notation = self.first().to_string();
+        for l in &links {
+            notation.push_str(if l.strong { " = " } else { " - " });
+            notation.push_str(&l.to.to_string());
+        }
+        let mut step = Step::new(technique).with_description(notation);
+        for (i, n) in self.nodes.iter().enumerate() {
+            let role = if i % 2 == 1 { Role::Primary } else { Role::Secondary };
+            for c in n.candidates() {
+                step.highlight(c.cell, c.digit, role);
+            }
+        }
+        step.links = links;
+        for e in eliminations {
+            step.eliminate(e.cell, e.digit);
+        }
+        step
     }
 }
 
-/// Breadth-first search for chains starting at `start` (assumed false).
-/// Calls `found` for every reachable "true" endpoint.
-fn search(grid: &Grid, graph: &Graph, kind: ChainKind, start: Candidate, found: &mut dyn FnMut(Chain)) {
-    // State index: candidate * 2 + (1 if the candidate is "on").
-    let mut parent = vec![u16::MAX; 729 * 2];
-    let mut depth = vec![0u8; 729 * 2];
-    let start_state = start.index() * 2;
+/// Whether a node of the path that led to `state` shares a candidate with
+/// `node`.
+fn on_path(graph: &Graph, parent: &[u16], mut state: usize, node: Node) -> bool {
+    loop {
+        let n = graph.nodes[state / 2];
+        if n.digit == node.digit && n.cells.intersects(node.cells) {
+            return true;
+        }
+        let previous = parent[state] as usize;
+        if previous == state {
+            return false;
+        }
+        state = previous;
+    }
+}
+
+/// Breadth-first search for chains starting at node `start` (assumed false).
+/// Calls `found` for every reachable "true" end.
+fn search(graph: &Graph, kind: ChainKind, start: usize, found: &mut dyn FnMut(Chain)) {
+    // State index: node * 2 + (1 if the node is "on").
+    let states = graph.nodes.len() * 2;
+    let mut parent = vec![u16::MAX; states];
+    let mut depth = vec![0u8; states];
+    let start_state = start * 2;
     parent[start_state] = start_state as u16;
     let mut queue = VecDeque::from([start_state]);
     while let Some(state) = queue.pop_front() {
-        let node = Candidate::from_index(state / 2);
+        let node = state / 2;
         let on = state % 2 == 1;
         if depth[state] as usize >= MAX_CHAIN_LINKS {
             continue;
         }
-        let neighbours = if on {
-            &graph.weak[node.index()]
-        } else {
-            &graph.strong[node.index()]
-        };
+        let neighbours = if on { &graph.weak[node] } else { &graph.strong[node] };
         for &next in neighbours {
-            let next_c = Candidate::from_index(next as usize);
-            if !link_allowed(kind, grid, node, next_c, !on) {
+            let next = next as usize;
+            if !link_allowed(kind, graph.nodes[node], graph.nodes[next], !on) {
                 continue;
             }
-            let next_state = next as usize * 2 + usize::from(!on);
-            if parent[next_state] != u16::MAX {
+            let next_state = next * 2 + usize::from(!on);
+            if parent[next_state] != u16::MAX || on_path(graph, &parent, state, graph.nodes[next]) {
                 continue;
             }
             parent[next_state] = state as u16;
@@ -150,20 +271,15 @@ fn search(grid: &Grid, graph: &Graph, kind: ChainKind, start: Candidate, found: 
                 let mut nodes = Vec::with_capacity(depth[next_state] as usize + 1);
                 let mut s = next_state;
                 loop {
-                    nodes.push(Candidate::from_index(s / 2));
+                    nodes.push(graph.nodes[s / 2]);
                     if s == start_state {
                         break;
                     }
                     s = parent[s] as usize;
                 }
                 nodes.reverse();
-                // Keep only simple chains: a node repeated in both states is
-                // logically fine but confusing to read.
-                let mut uniq: Vec<usize> = nodes.iter().map(|n| n.index()).collect();
-                uniq.sort_unstable();
-                uniq.dedup();
-                if uniq.len() == nodes.len() {
-                    found(Chain { nodes });
+                if let Some(chain) = Chain::new(nodes) {
+                    found(chain);
                 }
             }
         }
@@ -171,111 +287,64 @@ fn search(grid: &Grid, graph: &Graph, kind: ChainKind, start: Candidate, found: 
 }
 
 /// Eliminations implied by "`a` or `b` is true".
-fn endpoint_eliminations(grid: &Grid, a: Candidate, b: Candidate, out: &mut Vec<Candidate>) {
+fn either_end_eliminations(grid: &Grid, a: Node, b: Node, out: &mut Vec<Candidate>) {
     if a.digit == b.digit {
-        let targets = CellSet::from_iter([a.cell, b.cell]).common_peers() & grid.positions(a.digit);
+        let targets = (a.cells | b.cells).common_peers() & grid.positions(a.digit);
         out.extend(targets.iter().map(|c| Candidate::new(c, a.digit)));
-    } else if a.cell == b.cell {
-        for d in grid.candidates(a.cell).iter() {
-            if d != a.digit && d != b.digit {
-                out.push(Candidate::new(a.cell, d));
-            }
-        }
-    } else if sees(a.cell, b.cell) {
-        if grid.has_candidate(a.cell, b.digit) {
-            out.push(Candidate::new(a.cell, b.digit));
-        }
-        if grid.has_candidate(b.cell, a.digit) {
-            out.push(Candidate::new(b.cell, a.digit));
-        }
+        return;
     }
-}
-
-/// For a closed loop every weak link acts as a strong one, which removes the
-/// linked digit from cells seeing both ends (or other digits of a cell).
-fn loop_eliminations(grid: &Grid, nodes: &[Candidate], out: &mut Vec<Candidate>) {
-    let n = nodes.len();
-    for i in (1..n).step_by(2) {
-        let (u, v) = (nodes[i], nodes[(i + 1) % n]);
-        endpoint_eliminations(grid, u, v, out);
+    let single = |n: Node| n.cells.first().filter(|_| !n.is_group());
+    if let (Some(x), Some(y)) = (single(a), single(b))
+        && x == y
+    {
+        let others = grid.candidates(x).iter().filter(|&d| d != a.digit && d != b.digit);
+        out.extend(others.map(|d| Candidate::new(x, d)));
+        return;
     }
-}
-
-fn is_weakly_linked(a: Candidate, b: Candidate) -> bool {
-    (a.cell == b.cell && a.digit != b.digit) || (a.digit == b.digit && sees(a.cell, b.cell))
-}
-
-fn chain_step(grid: &Grid, technique: Technique, chain: &Chain, is_loop: bool) -> Step {
-    let mut elims = Vec::new();
-    let (first, last) = (chain.nodes[0], *chain.nodes.last().unwrap_or(&chain.nodes[0]));
-    endpoint_eliminations(grid, first, last, &mut elims);
-    if is_loop {
-        loop_eliminations(grid, &chain.nodes, &mut elims);
-    }
-    let mut notation = chain.notation();
-    if is_loop {
-        // Close the loop back to the first node.
-        let _ = write!(notation, " - ({}){}", first.digit, cell_name(first.cell));
-    }
-    let mut step = Step::new(technique).with_description(notation);
-    for (i, n) in chain.nodes.iter().enumerate() {
-        step.highlight(
-            n.cell,
-            n.digit,
-            if i % 2 == 1 { Role::Primary } else { Role::Secondary },
-        );
-    }
-    step.links = chain.links();
-    if is_loop {
-        step.links.push(Link {
-            from: last,
-            to: first,
-            strong: false,
-        });
-    }
-    let chain_set: Vec<Candidate> = chain.nodes.clone();
-    for e in elims {
-        if !chain_set.contains(&e) || !is_loop {
-            step.eliminate(e.cell, e.digit);
+    // A cell seeing all of the other node cannot hold that node's digit: it
+    // holds its own if its node is true.
+    for (n, other) in [(a, b), (b, a)] {
+        if let Some(cell) = single(n)
+            && grid.has_candidate(cell, other.digit)
+            && other.cells.common_peers().contains(cell)
+        {
+            out.push(Candidate::new(cell, other.digit));
         }
     }
-    step
 }
 
 fn find_chains(grid: &Grid, kind: ChainKind, technique: Technique, out: &mut Collector) -> ControlFlow<()> {
-    let graph = Graph::build(grid);
+    let mut graph = Graph::build(grid);
+    if kind == ChainKind::GroupedAic {
+        graph.add_groups(grid);
+    }
     let want_all = out.wants_all();
     let mut best_len = usize::MAX;
     let mut steps: Vec<(usize, Step)> = Vec::new();
-    for cell in 0..81u8 {
-        for digit in grid.candidates(cell).iter() {
-            let start = Candidate::new(cell, digit);
-            search(grid, &graph, kind, start, &mut |chain| {
-                let len = chain.nodes.len();
-                // When only the best step is wanted, ignore longer chains.
-                if !want_all && len > best_len {
-                    return;
-                }
-                let last = *chain.nodes.last().unwrap_or(&start);
-                if kind != ChainKind::Aic && last.digit != start.digit {
-                    return;
-                }
-                let is_loop = kind == ChainKind::Aic && is_weakly_linked(last, start);
-                let mut elims = Vec::new();
-                endpoint_eliminations(grid, start, last, &mut elims);
-                if is_loop {
-                    loop_eliminations(grid, &chain.nodes, &mut elims);
-                }
-                if elims.is_empty() {
-                    return;
-                }
-                let step = chain_step(grid, technique, &chain, is_loop);
-                if step.is_productive() {
-                    best_len = best_len.min(len);
-                    steps.push((len, step));
-                }
-            });
-        }
+    let candidates = (0..729).filter(|&i| {
+        let c = Candidate::from_index(i);
+        grid.has_candidate(c.cell, c.digit)
+    });
+    for start in candidates.chain(729..graph.nodes.len()) {
+        search(&graph, kind, start, &mut |chain| {
+            let len = chain.nodes.len();
+            // When only the best step is wanted, ignore longer chains.
+            if !want_all && len > best_len {
+                return;
+            }
+            let is_loop = match kind {
+                ChainKind::X | ChainKind::Xy if chain.first().digit != chain.last().digit => return,
+                ChainKind::X | ChainKind::Xy => false,
+                // The plain technique reports chains without groups.
+                ChainKind::GroupedAic if !chain.nodes.iter().any(Node::is_group) => return,
+                ChainKind::Aic | ChainKind::GroupedAic => chain.is_loop(),
+            };
+            let eliminations = chain.eliminations(grid, is_loop);
+            if !eliminations.is_empty() {
+                best_len = best_len.min(len);
+                steps.push((len, chain.step(technique, is_loop, eliminations)));
+            }
+        });
     }
     // Prefer short chains: they are easier to follow.
     steps.sort_by_key(|(len, step)| (*len, std::cmp::Reverse(step.eliminations.len())));
@@ -295,6 +364,10 @@ pub fn xy_chain(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
 
 pub fn nice_loop(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
     find_chains(grid, ChainKind::Aic, Technique::NiceLoop, out)
+}
+
+pub fn grouped_nice_loop(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
+    find_chains(grid, ChainKind::GroupedAic, Technique::GroupedNiceLoop, out)
 }
 
 /// Remote Pair: a chain of cells with the same two candidates where each cell
@@ -356,8 +429,8 @@ pub fn remote_pair(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
                 }
                 for w in path.windows(2) {
                     step.links.push(Link {
-                        from: Candidate::new(w[0], digits[0]),
-                        to: Candidate::new(w[1], digits[0]),
+                        from: Candidate::new(w[0], digits[0]).into(),
+                        to: Candidate::new(w[1], digits[0]).into(),
                         strong: false,
                     });
                 }

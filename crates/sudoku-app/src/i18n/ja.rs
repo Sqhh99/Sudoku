@@ -285,6 +285,7 @@ fn technique(t: Technique) -> &'static str {
         XChain => "X-チェーン",
         XyChain => "XY-チェーン",
         NiceLoop => "ナイスループ / AIC",
+        GroupedNiceLoop => "グループ化ナイスループ / AIC",
         AlsXz => "ALS-XZ",
         AlsXyWing => "ALS-XY-ウィング",
         AlsXyChain => "ALS-XY-チェーン",
@@ -293,6 +294,7 @@ fn technique(t: Technique) -> &'static str {
         FinnedFrankenXWing => "フィン付きフランケン X-ウィング",
         FinnedFrankenSwordfish => "フィン付きフランケンソードフィッシュ",
         ForcingChain => "フォーシングチェーン",
+        ForcingNet => "フォーシングネット",
         BruteForce => "総当たり",
     }
 }
@@ -351,6 +353,9 @@ fn technique_summary(t: Technique) -> &'static str {
         NiceLoop => {
             "交互推論チェーン（AIC）です。少なくとも一方の端が真です（ループならすべてのリンクが固定されます）。"
         }
+        GroupedNiceLoop => {
+            "グループも通るチェーンです。グループとは、ブロックと行（列）の交差部分で同じ数字の候補を持つマスをまとめて一つと数えたものです。"
+        }
         AlsXz => "制限共通数字でつながった二つの ALS が、共通の数字を固定します。",
         AlsXyWing => "二つの制限共通数字でつながった三つの ALS です。",
         AlsXyChain => "ALS をつないだチェーンです。最初か最後の ALS が固定されるため、共通の数字が固定されます。",
@@ -360,7 +365,10 @@ fn technique_summary(t: Technique) -> &'static str {
         FinnedFrankenXWing | FinnedFrankenSwordfish => {
             "ブロックも使う「フィン」付きのフィッシュです。フィッシュかフィンのどちらかが真なので、どちらの場合も入らないマスからその数字を除去できます。"
         }
-        ForcingChain => "仮定から結果をたどると、矛盾または確定する数字に行き着きます。",
+        ForcingChain => "仮定からチェーンをたどると矛盾に行き着くか、考えられるすべての場合が同じ結果になります。",
+        ForcingNet => {
+            "フォーシングチェーンに似ていますが、いくつかの結論を組み合わせて次の結論を導くため、チェーンが枝分かれし、合流します。"
+        }
         BruteForce => "論理的な手筋が見つからないため、答えの数字を直接配置します。",
     }
 }

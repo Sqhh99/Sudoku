@@ -277,6 +277,7 @@ fn technique(t: Technique) -> &'static str {
         XChain => "X 链",
         XyChain => "XY 链",
         NiceLoop => "环 / AIC",
+        GroupedNiceLoop => "区块环 / 区块 AIC",
         AlsXz => "ALS-XZ",
         AlsXyWing => "ALS-XY 翼",
         AlsXyChain => "ALS-XY 链",
@@ -285,6 +286,7 @@ fn technique(t: Technique) -> &'static str {
         FinnedFrankenXWing => "鳍弗兰肯 X 翼",
         FinnedFrankenSwordfish => "鳍弗兰肯剑鱼",
         ForcingChain => "强制链",
+        ForcingNet => "强制网",
         BruteForce => "暴力猜解",
     }
 }
@@ -329,6 +331,7 @@ fn technique_summary(t: Technique) -> &'static str {
         XChain => "单一数字的强弱交替链：其中一端为真。",
         XyChain => "经过双值格的链：两端的候选数中有一个为真。",
         NiceLoop => "交替推理链（AIC）：至少一端为真（若成环则所有链接都被锁定）。",
+        GroupedNiceLoop => "经过区块的链：宫与行（列）交叉处含同一候选数的几个格子合在一起，当作一个节点。",
         AlsXz => "两个由受限共同数相连的 ALS 锁定它们的共同数字。",
         AlsXyWing => "由两个受限共同数串联起来的三个 ALS。",
         AlsXyChain => "由 ALS 串成的链：首尾的 ALS 之一被锁定，因此它们的共同数字被锁定。",
@@ -338,7 +341,8 @@ fn technique_summary(t: Technique) -> &'static str {
         FinnedFrankenXWing | FinnedFrankenSwordfish => {
             "用到宫且带有额外“鳍”的鱼：鱼成立或某个鳍为真，两种情况下都被排除的格子可删除该数字。"
         }
-        ForcingChain => "沿着某个假设推导下去，会得到矛盾或确定的数字。",
+        ForcingChain => "从某个假设出发沿链推导会得到矛盾，或者所有可能的情况都得到同一个结果。",
+        ForcingNet => "与强制链类似，但有些结论需要由前面的多个结论共同推出，因此链会分叉与汇合。",
         BruteForce => "没有可用的逻辑技巧，直接填入答案数字。",
     }
 }
