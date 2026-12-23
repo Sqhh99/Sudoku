@@ -77,6 +77,9 @@ installed you can build with `--no-default-features` to precompile them.
   position as text (with candidates, with the next step, in HoDoKu's library format or
   for SimpleSudoku), and `⌘O` / `⌘S` open and save HoDoKu's `.hsol`, SimpleSudoku's
   `.ss` and text files.
+* Print & pictures in the game menu: save the board as a PNG picture, and make PDF files
+  of the puzzle, its solution path or a booklet of new puzzles with solutions, whose
+  pages can be arranged for folding.
 * English, Japanese (日本語) and Simplified Chinese (简体中文), including
   technique names and explanations. The system language is used by default;
   switch with the language button or `L`.
@@ -115,6 +118,7 @@ installed you can build with `--no-default-features` to precompile them.
 | `crates/sudoku-solver` | Human-style techniques, `Step` (deduction + highlighting data), `Solver` (hint, all steps, solve and rate). |
 | `crates/sudoku-formats` | Puzzles as text and files (HoDoKu, SimpleSudoku), HoDoKu's settings files. |
 | `crates/sudoku-generator` | Random grids, minimal puzzles and generation for a target difficulty. |
+| `crates/sudoku-print` | Pictures (PNG) and documents (PDF) of puzzles, solutions and booklets. |
 | `crates/sudoku-cli` | Command line tool for puzzles and puzzle collections. |
 | `crates/sudoku-app` | The GPUI desktop app. |
 
@@ -139,7 +143,7 @@ Inside the app:
 * `ui/board.rs` – the board, candidate highlighting and chain arrows.
 * `ui/layout.rs`, `ui/panel.rs`, `ui/overlays.rs`, `ui/files.rs`, `ui/solver_settings.rs`,
   `ui/puzzle_settings.rs`, `ui/training.rs`, `ui/savepoints.rs`,
-  `ui/board_settings.rs`, `ui/cell_tab.rs`, `ui/components.rs` – the rest of the UI.
+  `ui/board_settings.rs`, `ui/cell_tab.rs`, `ui/print.rs`, `ui/components.rs` – the rest of the UI.
 
 ### Command line
 
@@ -147,14 +151,15 @@ Inside the app:
 puzzle per line, using all cores:
 
 ```sh
-sudoku-cli generate hard -n 10 --with x-wing     # puzzles that need an X-Wing
+sudoku-cli generate hard -n 10 --with x-wing     # whose solution uses an X-Wing
 sudoku-cli generate --train skyscraper -n 5      # nothing harder than the technique
 sudoku-cli solve --stats -f puzzles.txt          # rate a collection
+sudoku-cli print -o booklet.pdf -f puzzles.txt   # puzzles and solutions to print
 sudoku-cli solve --path <puzzle>                 # every step of the solution
 sudoku-cli filter --level unfair --with xy-chain=2.. -f puzzles.txt
 ```
 
-There are also `sort`, `steps`, `backdoors`, `convert`, `techniques` and `test`, which checks the
+There are also `sort`, `steps`, `backdoors`, `picture`, `convert`, `techniques` and `test`, which checks the
 solver against a library of steps in HoDoKu's format. `--config` takes a solver profile: exported
 settings or a `.hcfg` file. See `--help`.
 
@@ -207,7 +212,7 @@ SUDOKU_SNAPSHOT="/tmp/shots;wait|select:20,hint|hint|panel:path,preview:3|lang:j
 See `crates/sudoku-app/src/snapshot.rs` for the commands. Snapshot runs never
 write settings or saved games.
 
-## Not (yet) ported from HoDoKu
+## Compared with HoDoKu
 
-The booklet printer. See
-`docs/tasks/2026-12-12-hodoku-migration.md` for the full list.
+Everything in `docs/tasks/2026-12-12-hodoku-migration.md`, the list of HoDoKu features
+to port, is done. The work logs name the small differences that remain.

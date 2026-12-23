@@ -1,7 +1,7 @@
 ---
 date: 2026-12-23
 type: plan
-status: in-progress
+status: done
 branch: feat-print-export
 scope: [sudoku-print, sudoku-cli, sudoku-app]
 related:

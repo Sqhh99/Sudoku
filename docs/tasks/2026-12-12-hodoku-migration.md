@@ -2,7 +2,7 @@
 date: 2026-12-12
 updated: 2026-12-23
 type: task-list
-status: active
+status: completed
 scope: [sudoku-core, sudoku-solver, sudoku-formats, sudoku-generator, sudoku-app]
 related:
   - ../pull-requests/2026-12-14-ui-polish.md
@@ -14,7 +14,7 @@ related:
 
 # Task List: HoDoKu → Rust/GPUI Migration
 
-- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P3-06`, `P4-07` and `P4-08` on branch `feat-board-display`)
+- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P5-03` and `P5-04` on branch `feat-print-export`)
 - **Goal:** Track remaining feature parity with the original Java [HoDoKu](../../HoDoKu)
   solver, trainer, and desktop app, alongside Rust/GPUI desktop polish.
 - **Current baseline:** 93 solving techniques (57 on by default) implemented in `sudoku-solver`
@@ -32,13 +32,13 @@ related:
 | Phase 2 — Trainer & Power-User Aids | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
 | Phase 3 — Solver & Generator Config | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
 | Phase 4 — Expert Techniques & Diagnostics | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
-| Phase 5 — Ecosystem, Export & CLI | 5 | 3 | 0 | 2 | 0 | 0 | 0 |
+| Phase 5 — Ecosystem, Export & CLI | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | Modernization — Desktop UX & Packaging | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **37** | **35** | **0** | **2** | **0** | **0** | **0** |
+| **Total** | **37** | **37** | **0** | **0** | **0** | **0** | **0** |
 
 ## Next up / Handoff notes
 - **Rating parity is complete.** Measure the effect of a technique with `cargo run --release -p sudoku-generator --example technique_impact -- <Technique,...> 1000`, its cost with the example `technique_cost`.
-- **Recommended next pick (User Value):** `P5-04` (PDF printing and booklets) with `P5-03` (PNG export).
+- **All items are done.** Limits that remain are under *Open items* in the work logs, for example one clue pattern instead of several named ones, and no writing of `.hcfg` files.
 - **Compare with HoDoKu:** `cargo run --release -p sudoku-cli -- test crates/sudoku-formats/tests/data/steps.txt` checks 425 steps that HoDoKu found; five are known to be missing.
 - **File formats of HoDoKu** go into `crates/sudoku-formats`; the test data there was written by HoDoKu itself.
 - **Resume context:** Migrated from `docs/hodoku-migration-roadmap.md` into the
@@ -167,10 +167,12 @@ puzzles and power users.
 - [x] **P5-02** Rich Puzzle File Import / Export (`.hsol`, `.ss`) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-files-and-cli.md))
   - **HoDoKu ref:** `MainFrame.java`, `SudokuUtil.java` — open/save HoDoKu `.hsol` files and SimpleSudoku `.ss` files.
   - Implemented in `crates/sudoku-formats/src/puzzle_file.rs` (`⌘O`, `⌘S`). Solution steps, tabs and savepoints of `.hsol` files are neither read nor written.
-- [ ] **P5-03** Export Board as PNG — `todo` · `P2`
+- [x] **P5-03** Export Board as PNG — `done` (2026-12-23, [work log](../work-logs/2026-12-23-print-and-export.md))
   - **HoDoKu ref:** `WriteAsPNGDialog.java` — render the board (with optional active step overlay) to PNG at configurable resolution.
-- [ ] **P5-04** Printing & Booklet Printing (PDF) — `todo` · `P2`
+  - *Print & pictures* in the game menu and `sudoku-cli picture` (`crates/sudoku-print`), 500 to 2000 pixels; any size with the command line tool.
+- [x] **P5-04** Printing & Booklet Printing (PDF) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-print-and-export.md))
   - **HoDoKu ref:** `PrintSolutionDialog.java`, `ExtendedPrintDialog.java` — cross-platform vector PDF export for single puzzles, solution paths, and multi-puzzle booklets.
+  - PDF files of a puzzle, a solution path or a booklet (`crates/sudoku-print/src/document.rs`, `sudoku-cli print`); the system's viewer prints them.
 - [x] **P5-05** Batch CLI & Research Tools (`sudoku-cli`) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-files-and-cli.md))
   - **HoDoKu ref:** `Main.java` (`BatchSolveThread`, `SearchForTypeThread`, `sortPuzzleFile`), `RegressionTester.java`.
   - **Scope:** Expand `crates/sudoku-generator/examples/sudoku_cli.rs` (or add a dedicated `sudoku-cli` crate) for batch solving/timing/stats, continuous technique hunting, collection filtering, and regression runs.
