@@ -47,8 +47,8 @@ installed you can build with `--no-default-features` to precompile them.
 * Pairs filter: highlight every cell with exactly two notes.
 * Digit filter (`F`): the selected digit marks itself, the cells where it can go
   (green) or the cells where it cannot (red).
-* Training: pick techniques in the game menu and get puzzles that need one of
-  them. *Learn* starts right before the technique, *Practise* at the givens;
+* Training: pick techniques in the game menu and get puzzles whose
+  solution uses one of them (there may be another way). *Learn* starts right before the technique, *Practise* at the givens;
   `⇧⌘N` starts the next exercise.
 * Savepoints (`⌘D`, list with `⇧⌘D`): positions of a game to return to.
 * Set All Singles (`S`) and Solve to Next Technique (`⇧S`): skip the

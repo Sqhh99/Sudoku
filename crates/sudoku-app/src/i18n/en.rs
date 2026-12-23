@@ -72,7 +72,7 @@ pub const STRINGS: Strings = Strings {
     training_modes: ["Learn", "Practise"],
     training_mode_texts: [
         "Starts right before a chosen technique, with all candidates filled in.",
-        "Starts at the givens; the solution needs a chosen technique.",
+        "Starts at the givens; a chosen technique helps on the way to the solution.",
     ],
     start_exercise: "Start exercise",
     next_exercise: "Next Exercise",
