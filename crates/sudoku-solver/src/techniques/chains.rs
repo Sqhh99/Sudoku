@@ -8,6 +8,7 @@
 //! a node assumed false and ending on a node proven true shows that at least
 //! one of the two ends is true.
 
+use crate::config::Limits;
 use crate::step::{Collector, Link, Node, Role, Step};
 use crate::technique::Technique;
 use std::collections::VecDeque;
@@ -26,8 +27,6 @@ enum ChainKind {
     /// Any link, with at least one group node.
     GroupedAic,
 }
-
-const MAX_CHAIN_LINKS: usize = 24;
 
 /// Adjacency of the implication graph for the current grid.
 pub(super) struct Graph {
@@ -239,7 +238,7 @@ fn on_path(graph: &Graph, parent: &[u16], mut state: usize, node: Node) -> bool 
 
 /// Breadth-first search for chains starting at node `start` (assumed false).
 /// Calls `found` for every reachable "true" end.
-fn search(graph: &Graph, kind: ChainKind, start: usize, found: &mut dyn FnMut(Chain)) {
+fn search(graph: &Graph, kind: ChainKind, max_links: u8, start: usize, found: &mut dyn FnMut(Chain)) {
     // State index: node * 2 + (1 if the node is "on").
     let states = graph.nodes.len() * 2;
     let mut parent = vec![u16::MAX; states];
@@ -250,7 +249,7 @@ fn search(graph: &Graph, kind: ChainKind, start: usize, found: &mut dyn FnMut(Ch
     while let Some(state) = queue.pop_front() {
         let node = state / 2;
         let on = state % 2 == 1;
-        if depth[state] as usize >= MAX_CHAIN_LINKS {
+        if depth[state] >= max_links {
             continue;
         }
         let neighbours = if on { &graph.weak[node] } else { &graph.strong[node] };
@@ -313,7 +312,13 @@ fn either_end_eliminations(grid: &Grid, a: Node, b: Node, out: &mut Vec<Candidat
     }
 }
 
-fn find_chains(grid: &Grid, kind: ChainKind, technique: Technique, out: &mut Collector) -> ControlFlow<()> {
+fn find_chains(
+    grid: &Grid,
+    kind: ChainKind,
+    technique: Technique,
+    limits: &Limits,
+    out: &mut Collector,
+) -> ControlFlow<()> {
     let mut graph = Graph::build(grid);
     if kind == ChainKind::GroupedAic {
         graph.add_groups(grid);
@@ -326,7 +331,7 @@ fn find_chains(grid: &Grid, kind: ChainKind, technique: Technique, out: &mut Col
         grid.has_candidate(c.cell, c.digit)
     });
     for start in candidates.chain(729..graph.nodes.len()) {
-        search(&graph, kind, start, &mut |chain| {
+        search(&graph, kind, limits.chain_links, start, &mut |chain| {
             let len = chain.nodes.len();
             // When only the best step is wanted, ignore longer chains.
             if !want_all && len > best_len {
@@ -354,20 +359,20 @@ fn find_chains(grid: &Grid, kind: ChainKind, technique: Technique, out: &mut Col
     ControlFlow::Continue(())
 }
 
-pub fn x_chain(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
-    find_chains(grid, ChainKind::X, Technique::XChain, out)
+pub fn x_chain(grid: &Grid, limits: &Limits, out: &mut Collector) -> ControlFlow<()> {
+    find_chains(grid, ChainKind::X, Technique::XChain, limits, out)
 }
 
-pub fn xy_chain(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
-    find_chains(grid, ChainKind::Xy, Technique::XyChain, out)
+pub fn xy_chain(grid: &Grid, limits: &Limits, out: &mut Collector) -> ControlFlow<()> {
+    find_chains(grid, ChainKind::Xy, Technique::XyChain, limits, out)
 }
 
-pub fn nice_loop(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
-    find_chains(grid, ChainKind::Aic, Technique::NiceLoop, out)
+pub fn nice_loop(grid: &Grid, limits: &Limits, out: &mut Collector) -> ControlFlow<()> {
+    find_chains(grid, ChainKind::Aic, Technique::NiceLoop, limits, out)
 }
 
-pub fn grouped_nice_loop(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
-    find_chains(grid, ChainKind::GroupedAic, Technique::GroupedNiceLoop, out)
+pub fn grouped_nice_loop(grid: &Grid, limits: &Limits, out: &mut Collector) -> ControlFlow<()> {
+    find_chains(grid, ChainKind::GroupedAic, Technique::GroupedNiceLoop, limits, out)
 }
 
 /// Remote Pair: a chain of cells with the same two candidates where each cell

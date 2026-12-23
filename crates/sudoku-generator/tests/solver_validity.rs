@@ -9,7 +9,7 @@ use rand::rngs::StdRng;
 use std::collections::BTreeMap;
 use sudoku_core::Grid;
 use sudoku_generator::{Symmetry, minimal_puzzle};
-use sudoku_solver::{Solver, SolverConfig, Step, Technique};
+use sudoku_solver::{Limit, Solver, SolverConfig, Step, Technique};
 
 fn check_step(step: &Step, solution: &[u8; 81], grid: &Grid) {
     for p in &step.placements {
@@ -38,14 +38,38 @@ fn check_step(step: &Step, solution: &[u8; 81], grid: &Grid) {
 /// in this many.
 const EXPERT_INTERVAL: u64 = 4;
 
+/// And one state in this many is searched without the usual limits.
+const WIDE_INTERVAL: u64 = 16;
+
+/// The techniques whose search has limits, with all limits at their highest.
+fn widest() -> SolverConfig {
+    let mut config = SolverConfig::only(vec![
+        Technique::XChain,
+        Technique::XyChain,
+        Technique::NiceLoop,
+        Technique::GroupedNiceLoop,
+        Technique::AlsXz,
+        Technique::AlsXyWing,
+        Technique::AlsXyChain,
+        Technique::DeathBlossom,
+        Technique::FinnedFrankenSwordfish,
+        Technique::FinnedMutantSwordfish,
+        Technique::KrakenFish1,
+        Technique::KrakenFish2,
+    ]);
+    for limit in Limit::ALL {
+        limit.set(&mut config.limits, u8::MAX);
+    }
+    config.limits.als_overlap = true;
+    config
+}
+
 /// Checks every step on the way through each seed's puzzle; returns how many
 /// steps each technique reported.
 fn check_seeds(seeds: impl Iterator<Item = u64>) -> BTreeMap<Technique, usize> {
     let solver = Solver::default();
-    let everything = Solver::new(SolverConfig {
-        listed: Technique::ALL.to_vec(),
-        ..SolverConfig::default()
-    });
+    let everything = Solver::new(SolverConfig::default().listing_all());
+    let widest = Solver::new(widest());
     let mut usage = BTreeMap::new();
     for seed in seeds {
         let mut rng = StdRng::seed_from_u64(seed);
@@ -60,7 +84,9 @@ fn check_seeds(seeds: impl Iterator<Item = u64>) -> BTreeMap<Technique, usize> {
             if grid.unsolved_count() == 0 {
                 break;
             }
-            let lister = if state % EXPERT_INTERVAL == 0 {
+            let lister = if state % WIDE_INTERVAL == 1 {
+                &widest
+            } else if state % EXPERT_INTERVAL == 0 {
                 &everything
             } else {
                 &solver

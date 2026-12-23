@@ -81,7 +81,13 @@ installed you can build with `--no-default-features` to precompile them.
   pointer is on, and selections, dialogs and panels move like a liquid too.
 * A settings dialog (gear icon, `⌘,`) with a section rail: Appearance (system /
   light / dark, colour theme, window effect, minimalist mode, animations), Gameplay (candidates, conflicts),
-  Shortcuts (grouped keyboard commands) and General (language, reset to defaults).
+  Solver, Shortcuts (grouped keyboard commands) and General (language, settings files,
+  reset to defaults).
+* Solver profile (Settings › Solver): choose which techniques solve and which are listed,
+  drag them into another order, change their level and score, the highest score per level
+  and the search limits. Ratings, hints and new puzzles follow the profile.
+* Settings can be exported to a file and imported again. HoDoKu's `.hcfg` files work too;
+  their solver options are used.
 * Settings and games are remembered between launches
   (`~/Library/Application Support/sudoku/settings.txt` on macOS).
 
@@ -91,6 +97,7 @@ installed you can build with `--no-default-features` to precompile them.
 | --- | --- |
 | `crates/sudoku-core` | Grid model: bit sets, units/peers, `Grid` (values, givens, candidates), parsing and a fast brute-force solver. |
 | `crates/sudoku-solver` | Human-style techniques, `Step` (deduction + highlighting data), `Solver` (hint, all steps, solve and rate). |
+| `crates/sudoku-formats` | Reading HoDoKu's file formats. |
 | `crates/sudoku-generator` | Random grids, minimal puzzles and generation for a target difficulty; `examples/sudoku_cli.rs` CLI. |
 | `crates/sudoku-app` | The GPUI desktop app. |
 
@@ -112,7 +119,8 @@ Inside the app:
 * `assets.rs` – embedded icons.
 * `ui/app.rs` – root view: state, input handling, background generation and analysis.
 * `ui/board.rs` – the board, candidate highlighting and chain arrows.
-* `ui/layout.rs`, `ui/panel.rs`, `ui/overlays.rs`, `ui/components.rs` – the rest of the UI.
+* `ui/layout.rs`, `ui/panel.rs`, `ui/overlays.rs`, `ui/solver_settings.rs`,
+  `ui/components.rs` – the rest of the UI.
 
 ### Techniques
 
@@ -130,7 +138,8 @@ Scores and levels follow HoDoKu's defaults.
 Off by default, as in HoDoKu: Dual 2-String Kite, Dual Empty Rectangle,
 Squirmbag/Whale/Leviathan (basic, finned and sashimi), Franken fish of size
 4–7, mutant fish of size 2–7, Kraken Fish types 1/2, Template Set/Delete and
-Death Blossom (which the list of all steps does include).
+Death Blossom (which the list of all steps does include). Switch them on in
+Settings › Solver.
 
 Adding a technique: add a row to the `techniques!` table in
 `sudoku-solver/src/technique.rs`, write a finder in `src/techniques/`, and route

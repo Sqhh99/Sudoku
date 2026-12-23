@@ -4739,6 +4739,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "rand 0.9.5",
  "sudoku-core",
+ "sudoku-formats",
  "sudoku-generator",
  "sudoku-solver",
  "sys-locale",
@@ -4750,6 +4751,14 @@ name = "sudoku-core"
 version = "0.1.5"
 dependencies = [
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sudoku-formats"
+version = "0.1.5"
+dependencies = [
+ "roxmltree",
+ "sudoku-solver",
 ]
 
 [[package]]

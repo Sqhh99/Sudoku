@@ -2,6 +2,7 @@
 //! variants, and Franken and mutant fish, whose base and cover sets may
 //! include boxes or mix rows and columns.
 
+use crate::config::Limits;
 use crate::step::{Collector, Role, Step};
 use crate::technique::Technique;
 use crate::util::for_each_combination;
@@ -184,10 +185,6 @@ fn build(
     step
 }
 
-/// Most fins a fish may have, endo fins included (HoDoKu's default).
-const MAX_FINS: u32 = 5;
-/// Most endo fins a fish may have (HoDoKu's default).
-const MAX_ENDO_FINS: u32 = 2;
 /// Bound on the work for one technique, so that the largest fish cannot stall
 /// the solver. Fish up to size 3 and Franken fish of size 4 stay far below it.
 const MAX_EXPANSIONS: usize = 3_000_000;
@@ -319,13 +316,14 @@ impl Fish<'_> {
     }
 }
 
-/// Franken and mutant fish of one size, with or without fins.
+/// Franken and mutant fish of one size: with fins up to the limits, or
+/// without fins.
 pub fn find_complex(
     grid: &Grid,
     technique: Technique,
     shape: Shape,
     size: usize,
-    finned: bool,
+    fins: Option<&Limits>,
     out: &mut Collector,
 ) -> ControlFlow<()> {
     let mut budget = MAX_EXPANSIONS;
@@ -334,9 +332,9 @@ pub fn find_complex(
             digit,
             shape,
             size,
-            min_fins: u32::from(finned),
-            max_fins: if finned { MAX_FINS } else { 0 },
-            max_endo_fins: if finned { MAX_ENDO_FINS } else { 0 },
+            min_fins: u32::from(fins.is_some()),
+            max_fins: fins.map_or(0, |l| l.fins.into()),
+            max_endo_fins: fins.map_or(0, |l| l.endo_fins.min(l.fins).into()),
             reach: Reach::Peers,
         };
         for_each_fish(grid, &query, &mut budget, &mut |fish| {
@@ -649,6 +647,7 @@ mod tests {
             .filter(|&(_, n)| n > 60)
             .min_by_key(|&(_, n)| n)
             .map_or(0, |(i, _)| i);
+        let limits = Limits::default();
         let mut total = 0;
         for (i, grid) in grids.iter().enumerate() {
             for (technique, shape, size, finned) in cases {
@@ -656,7 +655,7 @@ mod tests {
                     continue;
                 }
                 let mut out = Collector::all();
-                let _ = find_complex(grid, technique, shape, size, finned, &mut out);
+                let _ = find_complex(grid, technique, shape, size, finned.then_some(&limits), &mut out);
                 let found: BTreeSet<Vec<Candidate>> = out
                     .into_steps()
                     .into_iter()

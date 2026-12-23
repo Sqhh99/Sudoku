@@ -625,6 +625,7 @@ impl SudokuApp {
         let body = match page {
             SettingsPage::Appearance => self.render_appearance_settings(theme, t, cx).into_any_element(),
             SettingsPage::Gameplay => self.render_gameplay_settings(theme, t, cx).into_any_element(),
+            SettingsPage::Solver => self.render_solver_settings(theme, t, cx).into_any_element(),
             SettingsPage::Shortcuts => render_shortcuts(theme, t).into_any_element(),
             SettingsPage::General => self.render_general_settings(theme, t, cx).into_any_element(),
         };
@@ -779,8 +780,29 @@ impl SudokuApp {
                 ),
             ),
         );
+        let file = grouped_card(theme).child(
+            settings_row(t.settings_file, t.settings_file_desc, theme).child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .gap_2()
+                    .child(
+                        Button::new("import-settings")
+                            .label(t.load_file)
+                            .style(ButtonStyle::Subtle)
+                            .on_click(cx.listener(|this, _, window, cx| this.import_settings(window, cx))),
+                    )
+                    .child(
+                        Button::new("export-settings")
+                            .label(t.save_file)
+                            .style(ButtonStyle::Subtle)
+                            .on_click(cx.listener(|this, _, window, cx| this.export_settings(window, cx))),
+                    ),
+            ),
+        );
         settings_sections()
             .child(settings_group(t.language, languages, theme))
+            .child(file)
             .child(reset)
     }
 }
@@ -790,6 +812,7 @@ fn settings_page_text(page: SettingsPage, t: &'static Strings) -> (Icon, &'stati
     match page {
         SettingsPage::Appearance => (Icon::Palette, t.appearance),
         SettingsPage::Gameplay => (Icon::Grid, t.gameplay),
+        SettingsPage::Solver => (Icon::Brain, t.section_solver),
         SettingsPage::Shortcuts => (Icon::Keyboard, t.section_shortcuts),
         SettingsPage::General => (Icon::SlidersHorizontal, t.section_general),
     }
@@ -889,12 +912,12 @@ fn color_theme_tile(color: ColorTheme, name: &'static str, selected: bool, theme
 }
 
 /// The column of groups that makes up a settings section.
-fn settings_sections() -> gpui::Div {
+pub(super) fn settings_sections() -> gpui::Div {
     div().flex().flex_col().gap_6()
 }
 
 /// A caption over a group of settings.
-fn settings_group(title: &'static str, content: impl IntoElement, theme: &Theme) -> gpui::Div {
+pub(super) fn settings_group(title: &'static str, content: impl IntoElement, theme: &Theme) -> gpui::Div {
     div()
         .flex()
         .flex_col()
@@ -904,7 +927,7 @@ fn settings_group(title: &'static str, content: impl IntoElement, theme: &Theme)
 }
 
 /// A bordered card for rows of settings; separate rows with [`hairline`].
-fn grouped_card(theme: &Theme) -> gpui::Div {
+pub(super) fn grouped_card(theme: &Theme) -> gpui::Div {
     div()
         .flex()
         .flex_col()
@@ -914,13 +937,13 @@ fn grouped_card(theme: &Theme) -> gpui::Div {
         .bg(theme.surface)
 }
 
-fn hairline(theme: &Theme) -> impl IntoElement {
+pub(super) fn hairline(theme: &Theme) -> impl IntoElement {
     div().h(px(1.)).bg(theme.border)
 }
 
 /// A row of a [`grouped_card`]: a title over a description; add the control
 /// as the last child.
-fn settings_row(title: &'static str, desc: &'static str, theme: &Theme) -> gpui::Div {
+pub(super) fn settings_row(title: &'static str, desc: &'static str, theme: &Theme) -> gpui::Div {
     div().flex().items_center().gap_4().px_4().py_3().child(
         // `min_w_0` lets long descriptions wrap instead of pushing the
         // control out of the dialog.
@@ -935,7 +958,7 @@ fn settings_row(title: &'static str, desc: &'static str, theme: &Theme) -> gpui:
     )
 }
 
-fn toggle_row(title: &'static str, desc: &'static str, switch: Switch, theme: &Theme) -> gpui::Div {
+pub(super) fn toggle_row(title: &'static str, desc: &'static str, switch: Switch, theme: &Theme) -> gpui::Div {
     settings_row(title, desc, theme).child(div().flex_none().child(switch))
 }
 

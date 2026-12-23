@@ -299,6 +299,37 @@ pub struct Strings {
     pub toast_singles_placed: &'static str,
     pub toast_no_singles: &'static str,
 
+    // Solver settings and settings files
+    pub section_solver: &'static str,
+    pub solver_techniques: &'static str,
+    pub solver_techniques_hint: &'static str,
+    pub use_to_solve: &'static str,
+    pub use_to_list: &'static str,
+    pub move_up: &'static str,
+    pub move_down: &'static str,
+    pub uniqueness_rules: &'static str,
+    pub uniqueness_rules_desc: &'static str,
+    pub level_limits: &'static str,
+    pub level_limits_desc: &'static str,
+    pub search_limits: &'static str,
+    /// Names of [`sudoku_solver::Limit::ALL`], in the same order.
+    pub limit_names: [&'static str; 6],
+    pub als_overlap: &'static str,
+    pub als_overlap_desc: &'static str,
+    pub reset_solver: &'static str,
+    pub reset_solver_desc: &'static str,
+    pub settings_file: &'static str,
+    pub settings_file_desc: &'static str,
+    pub load_file: &'static str,
+    pub save_file: &'static str,
+    pub toast_settings_imported: &'static str,
+    pub toast_settings_exported: &'static str,
+    pub toast_bad_settings: &'static str,
+    pub toast_not_written: &'static str,
+    /// `{}` = difficulty.
+    pub toast_not_generated: &'static str,
+    pub toast_no_step_enabled: &'static str,
+
     /// Descriptions for [`crate::actions::SHORTCUT_KEYS`], in the same order.
     pub shortcuts: [&'static str; 23],
 
@@ -337,6 +368,7 @@ mod tests {
             assert_eq!(s.givens_count.matches("{}").count(), 1, "{lang:?}");
             assert_eq!(s.toast_digit_twice.matches("{}").count(), 2, "{lang:?}");
             assert_eq!(s.toast_wrong_entry.matches("{}").count(), 1, "{lang:?}");
+            assert_eq!(s.toast_not_generated.matches("{}").count(), 1, "{lang:?}");
         }
     }
 

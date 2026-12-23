@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 sudoku-core = { path = "crates/sudoku-core" }
 sudoku-solver = { path = "crates/sudoku-solver" }
+sudoku-formats = { path = "crates/sudoku-formats" }
 sudoku-generator = { path = "crates/sudoku-generator" }
 
 gpui = "0.3.0"

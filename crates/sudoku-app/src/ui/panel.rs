@@ -173,7 +173,10 @@ impl SudokuApp {
                     px(14.),
                     theme.text_faint,
                 ))
-                .child(difficulty_dot(theme.difficulty(tech.difficulty()), 8.))
+                .child(difficulty_dot(
+                    theme.difficulty(self.settings.solver.difficulty(tech)),
+                    8.,
+                ))
                 .child(
                     div()
                         .flex_1()
@@ -233,15 +236,16 @@ impl SudokuApp {
         if entries.is_empty() {
             return empty_state(theme, Icon::CircleCheck, t.nothing_left, t.grid_complete).into_any_element();
         }
-        let score: u32 = entries.iter().map(|e| e.step.technique.score()).sum();
+        let solver = &self.settings.solver;
+        let score: u32 = entries.iter().map(|e| solver.score(e.step.technique)).sum();
         let hardest = entries
             .iter()
-            .map(|e| e.step.technique.difficulty())
+            .map(|e| solver.difficulty(e.step.technique))
             .max()
             .unwrap_or(Difficulty::Easy);
         let mut per_level = [0usize; Difficulty::ALL.len()];
         for e in entries {
-            per_level[e.step.technique.difficulty() as usize] += 1;
+            per_level[solver.difficulty(e.step.technique) as usize] += 1;
         }
 
         // Composition of the remaining path by difficulty.
@@ -333,8 +337,15 @@ impl SudokuApp {
             shown += 1;
             let is_selected = selected == Some(PreviewSource::Path(i));
             timeline = timeline.child(
-                path_row(i, &entry.step, is_selected, theme, t)
-                    .on_click(cx.listener(move |this, _, _, cx| this.preview_path_step(i, cx))),
+                path_row(
+                    i,
+                    &entry.step,
+                    solver.difficulty(entry.step.technique),
+                    is_selected,
+                    theme,
+                    t,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.preview_path_step(i, cx))),
             );
         }
         if skipped > 0 {
@@ -440,7 +451,7 @@ impl SudokuApp {
                     .p_3()
                     .child(div().pb_1().child(caption(t.techniques_needed, theme)));
                 for (tech, n) in counts {
-                    let color = theme.difficulty(tech.difficulty());
+                    let color = theme.difficulty(self.settings.solver.difficulty(tech));
                     techniques = techniques.child(
                         div()
                             .flex()
@@ -756,9 +767,16 @@ fn step_row(
 }
 
 /// One entry of the solution path timeline; the selected one expands.
-fn path_row(index: usize, step: &Step, selected: bool, theme: &Theme, t: &Strings) -> gpui::Stateful<gpui::Div> {
+fn path_row(
+    index: usize,
+    step: &Step,
+    level: Difficulty,
+    selected: bool,
+    theme: &Theme,
+    t: &Strings,
+) -> gpui::Stateful<gpui::Div> {
     let tech = step.technique;
-    let color = theme.difficulty(tech.difficulty());
+    let color = theme.difficulty(level);
     let node = div()
         .size(px(12.))
         .rounded_full()

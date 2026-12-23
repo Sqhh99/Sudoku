@@ -5,6 +5,7 @@
 //! every `x` in one sees every `x` in the other: then `x` can be true in at
 //! most one of them, which locks the remaining digits of the other.
 
+use crate::config::Limits;
 use crate::step::{Collector, Link, Role, Step, compress_cells, digits_text};
 use crate::technique::Technique;
 use std::ops::ControlFlow;
@@ -66,16 +67,17 @@ fn collect_als(grid: &Grid) -> Vec<Als> {
     out
 }
 
-/// Restricted common candidates between two non-overlapping ALS.
-fn rccs(a: &Als, b: &Als) -> DigitSet {
-    if a.cells.intersects(b.cells) {
+/// Restricted common candidates between two ALS. `overlap` allows them to
+/// share cells, but none that holds a restricted common.
+fn rccs(a: &Als, b: &Als, overlap: bool) -> DigitSet {
+    if !overlap && a.cells.intersects(b.cells) {
         return DigitSet::EMPTY;
     }
     let mut out = DigitSet::EMPTY;
     for d in a.digits.intersection(b.digits).iter() {
         let (pa, pb) = (a.positions[d as usize], b.positions[d as usize]);
         // Every d in A must see every d in B, and no d may lie in the overlap
-        // region of both (already excluded by disjointness).
+        // region of both (a cell is no peer of itself).
         if pb.is_subset_of(pa.common_peers()) {
             out.insert(d);
         }
@@ -102,11 +104,11 @@ fn highlight_als(step: &mut Step, grid: &Grid, als: &Als, role: Role) {
     }
 }
 
-pub fn als_xz(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
+pub fn als_xz(grid: &Grid, limits: &Limits, out: &mut Collector) -> ControlFlow<()> {
     let all = collect_als(grid);
     for (i, a) in all.iter().enumerate() {
         for b in &all[i + 1..] {
-            let rcc = rccs(a, b);
+            let rcc = rccs(a, b, limits.als_overlap);
             if rcc.is_empty() {
                 continue;
             }
@@ -149,13 +151,13 @@ pub fn als_xz(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
     ControlFlow::Continue(())
 }
 
-pub fn als_xy_wing(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
+pub fn als_xy_wing(grid: &Grid, limits: &Limits, out: &mut Collector) -> ControlFlow<()> {
     let all = collect_als(grid);
     // Pre-compute RCC partners for every ALS.
     let mut partners: Vec<Vec<(usize, DigitSet)>> = vec![Vec::new(); all.len()];
     for i in 0..all.len() {
         for j in i + 1..all.len() {
-            let r = rccs(&all[i], &all[j]);
+            let r = rccs(&all[i], &all[j], limits.als_overlap);
             if !r.is_empty() {
                 partners[i].push((j, r));
                 partners[j].push((i, r));
@@ -167,7 +169,7 @@ pub fn als_xy_wing(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
         for (k, &(ai, rx)) in list.iter().enumerate() {
             for &(bi, ry) in &list[k + 1..] {
                 let (a, b) = (&all[ai], &all[bi]);
-                if a.cells.intersects(b.cells) {
+                if !limits.als_overlap && a.cells.intersects(b.cells) {
                     continue;
                 }
                 for x in rx.iter() {
@@ -209,8 +211,6 @@ pub fn als_xy_wing(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
     ControlFlow::Continue(())
 }
 
-/// Longest ALS-XY-Chain searched (number of ALS).
-const MAX_CHAIN_ALS: usize = 6;
 /// Bound on search work so a crowded grid cannot stall the solver.
 const MAX_CHAIN_EXPANSIONS: usize = 100_000;
 
@@ -218,12 +218,12 @@ const MAX_CHAIN_EXPANSIONS: usize = 100_000;
 /// consecutive links use different digits. Either the first or the last ALS
 /// is then locked, so a digit `z` they share (other than the first and last
 /// link digits) leaves every cell seeing all of its places in both.
-pub fn als_xy_chain(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
+pub fn als_xy_chain(grid: &Grid, limits: &Limits, out: &mut Collector) -> ControlFlow<()> {
     let all = collect_als(grid);
     let mut partners: Vec<Vec<(usize, DigitSet)>> = vec![Vec::new(); all.len()];
     for i in 0..all.len() {
         for j in i + 1..all.len() {
-            let r = rccs(&all[i], &all[j]);
+            let r = rccs(&all[i], &all[j], limits.als_overlap);
             if !r.is_empty() {
                 partners[i].push((j, r));
                 partners[j].push((i, r));
@@ -234,7 +234,7 @@ pub fn als_xy_chain(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
     for start in 0..all.len() {
         let mut path = vec![start];
         let mut links: Vec<u8> = Vec::new();
-        extend_chain(grid, &all, &partners, &mut path, &mut links, &mut budget, out)?;
+        extend_chain(grid, limits, &all, &partners, &mut path, &mut links, &mut budget, out)?;
         if budget == 0 {
             break;
         }
@@ -242,8 +242,10 @@ pub fn als_xy_chain(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
     ControlFlow::Continue(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn extend_chain(
     grid: &Grid,
+    limits: &Limits,
     all: &[Als],
     partners: &[Vec<(usize, DigitSet)>],
     path: &mut Vec<usize>,
@@ -259,13 +261,13 @@ fn extend_chain(
     if path.len() >= 4 {
         report_chain(grid, all, path, links, out)?;
     }
-    if path.len() >= MAX_CHAIN_ALS {
+    if path.len() >= limits.als_chain.into() {
         return ControlFlow::Continue(());
     }
     let last = *path.last().unwrap_or(&0);
     let used = path.iter().fold(CellSet::EMPTY, |acc, &i| acc | all[i].cells);
     for &(next, rcc) in &partners[last] {
-        if path.contains(&next) || all[next].cells.intersects(used) {
+        if path.contains(&next) || (!limits.als_overlap && all[next].cells.intersects(used)) {
             continue;
         }
         for x in rcc.iter() {
@@ -274,7 +276,7 @@ fn extend_chain(
             }
             path.push(next);
             links.push(x);
-            let flow = extend_chain(grid, all, partners, path, links, budget, out);
+            let flow = extend_chain(grid, limits, all, partners, path, links, budget, out);
             path.pop();
             links.pop();
             flow?;
@@ -321,7 +323,7 @@ const MAX_BLOSSOM_EXPANSIONS: usize = 500_000;
 /// digit the stem takes, its petal loses that digit and is locked. A digit `z`
 /// that all petals have is then in one of them, so cells seeing all of its
 /// places in every petal lose it.
-pub fn death_blossom(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
+pub fn death_blossom(grid: &Grid, limits: &Limits, out: &mut Collector) -> ControlFlow<()> {
     let all = collect_als(grid);
     let mut budget = MAX_BLOSSOM_EXPANSIONS;
     for stem in grid.empty_cells().iter() {
@@ -346,6 +348,7 @@ pub fn death_blossom(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
             stem,
             digits: &digits,
             petals: &petals,
+            overlap: limits.als_overlap,
             chosen: Vec::new(),
             budget: &mut budget,
             grid,
@@ -366,6 +369,8 @@ struct Blossom<'a> {
     digits: &'a [u8],
     /// The possible petals of each stem digit.
     petals: &'a [Vec<&'a Als>],
+    /// Whether petals may share cells.
+    overlap: bool,
     chosen: Vec<&'a Als>,
     budget: &'a mut usize,
     grid: &'a Grid,
@@ -382,7 +387,7 @@ impl Blossom<'_> {
                 return ControlFlow::Continue(());
             }
             *self.budget -= 1;
-            if als.cells.intersects(used) {
+            if !self.overlap && als.cells.intersects(used) {
                 continue;
             }
             let mut left = [CellSet::EMPTY; 10];

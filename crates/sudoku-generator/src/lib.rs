@@ -14,7 +14,7 @@ use rand::Rng;
 use rand::seq::SliceRandom;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sudoku_core::{Grid, brute_force};
-use sudoku_solver::{Difficulty, SolveResult, Solver};
+use sudoku_solver::{Difficulty, SolveResult, Solver, SolverConfig};
 
 /// Clue layout of generated puzzles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -31,6 +31,8 @@ pub struct GeneratorOptions {
     pub symmetry: Symmetry,
     /// Upper bound on candidate puzzles tried before giving up.
     pub max_attempts: usize,
+    /// The profile that rates the puzzles.
+    pub solver: SolverConfig,
 }
 
 impl GeneratorOptions {
@@ -39,6 +41,7 @@ impl GeneratorOptions {
             difficulty,
             symmetry: Symmetry::Rotational,
             max_attempts: 5_000,
+            solver: SolverConfig::default(),
         }
     }
 }
@@ -106,7 +109,7 @@ pub fn minimal_puzzle(symmetry: Symmetry, rng: &mut impl Rng) -> ([u8; 81], [u8;
 /// Generates a puzzle of the requested difficulty. Returns `None` when
 /// `cancel` is set or `max_attempts` is exhausted.
 pub fn generate(options: &GeneratorOptions, rng: &mut impl Rng, cancel: &AtomicBool) -> Option<Generated> {
-    let solver = Solver::default();
+    let solver = Solver::new(options.solver.clone());
     let target = options.difficulty;
     for _ in 0..options.max_attempts {
         if cancel.load(Ordering::Relaxed) {
@@ -143,6 +146,7 @@ mod tests {
     use super::*;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
+    use sudoku_solver::Technique;
 
     #[test]
     fn full_grid_is_valid() {
@@ -231,6 +235,26 @@ mod tests {
         };
         assert_eq!(make(9), make(9));
         assert_ne!(make(9), make(10));
+    }
+
+    /// The level is the one of the profile, not the default one.
+    #[test]
+    fn rates_with_the_given_profile() {
+        let mut solver = SolverConfig::singles_only();
+        solver.rule_mut(Technique::HiddenSingle).unwrap().difficulty = Difficulty::Hard;
+        let options = GeneratorOptions {
+            solver: solver.clone(),
+            ..GeneratorOptions::new(Difficulty::Hard)
+        };
+        let g = generate(&options, &mut StdRng::seed_from_u64(2), &AtomicBool::new(false)).expect("puzzle");
+        assert!(
+            g.rating
+                .steps
+                .iter()
+                .all(|s| solver.techniques().contains(&s.technique))
+        );
+        assert_eq!(g.rating.difficulty, Difficulty::Hard);
+        assert!(Solver::default().solve(&g.puzzle).difficulty < Difficulty::Hard);
     }
 
     #[test]

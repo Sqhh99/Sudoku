@@ -4,6 +4,21 @@
 use crate::i18n::Language;
 use crate::theme::{Appearance, ColorTheme, VisualEffect};
 use std::path::PathBuf;
+use sudoku_formats::hcfg;
+use sudoku_solver::SolverConfig;
+
+/// The keys of a settings file, besides those of the solver profile.
+const KEYS: [&str; 9] = [
+    "language",
+    "appearance",
+    "color_theme",
+    "visual_effect",
+    "panel_open",
+    "auto_candidates",
+    "highlight_conflicts",
+    "minimal_mode",
+    "animations",
+];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -22,6 +37,8 @@ pub struct Settings {
     pub minimal_mode: bool,
     /// Animate interface transitions (off: reduce motion).
     pub animations: bool,
+    /// Techniques, ratings and search limits of the solver.
+    pub solver: SolverConfig,
 }
 
 impl Default for Settings {
@@ -36,6 +53,7 @@ impl Default for Settings {
             highlight_conflicts: true,
             minimal_mode: false,
             animations: true,
+            solver: SolverConfig::default(),
         }
     }
 }
@@ -53,12 +71,38 @@ impl Settings {
     }
 
     fn parse(text: &str) -> Self {
+        Self::parse_known(text).unwrap_or_default()
+    }
+
+    /// The settings after importing a file: one written by
+    /// [`Self::export`], or a configuration of HoDoKu, which changes the
+    /// solver only. `None` if the text is neither.
+    pub fn import(&self, text: &str) -> Option<Self> {
+        if let Some(solver) = hcfg::read(text) {
+            return Some(Self { solver, ..self.clone() });
+        }
+        Some(Self {
+            panel_open: self.panel_open,
+            ..Self::parse_known(text)?
+        })
+    }
+
+    /// The text of a settings file.
+    pub fn export(&self) -> String {
+        self.serialize()
+    }
+
+    /// Like [`Self::parse`], but `None` without a single known key.
+    fn parse_known(text: &str) -> Option<Self> {
         let mut settings = Self::default();
+        let mut known = false;
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
-            match (key.trim(), value.trim()) {
+            let (key, value) = (key.trim(), value.trim());
+            known |= KEYS.contains(&key) || settings.solver.apply_entry(key, value);
+            match (key, value) {
                 ("language", v) => {
                     if let Some(l) = Language::from_code(v) {
                         settings.language = l;
@@ -84,7 +128,7 @@ impl Settings {
                 _ => {}
             }
         }
-        settings
+        known.then_some(settings)
     }
 
     fn serialize(&self) -> String {
@@ -94,7 +138,7 @@ impl Settings {
             None => "system",
         };
         format!(
-            "language={}\nappearance={}\ncolor_theme={}\nvisual_effect={}\npanel_open={}\nauto_candidates={}\nhighlight_conflicts={}\nminimal_mode={}\nanimations={}\n",
+            "language={}\nappearance={}\ncolor_theme={}\nvisual_effect={}\npanel_open={}\nauto_candidates={}\nhighlight_conflicts={}\nminimal_mode={}\nanimations={}\n{}",
             self.language.code(),
             appearance,
             self.color_theme.code(),
@@ -103,7 +147,8 @@ impl Settings {
             self.auto_candidates,
             self.highlight_conflicts,
             self.minimal_mode,
-            self.animations
+            self.animations,
+            self.solver.to_text()
         )
     }
 
@@ -129,6 +174,15 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sudoku_solver::Technique;
+
+    fn changed_solver() -> SolverConfig {
+        let mut solver = SolverConfig::default();
+        solver.rule_mut(Technique::Swordfish).unwrap().solve = false;
+        solver.shift(Technique::XWing, true);
+        solver.limits.als_overlap = true;
+        solver
+    }
 
     #[test]
     fn roundtrip() {
@@ -142,6 +196,7 @@ mod tests {
             highlight_conflicts: false,
             minimal_mode: true,
             animations: false,
+            solver: changed_solver(),
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
     }
@@ -158,6 +213,7 @@ mod tests {
             highlight_conflicts: false,
             minimal_mode: true,
             animations: false,
+            solver: changed_solver(),
         };
         let reset = changed.reset();
         assert!(!reset.panel_open);
@@ -211,6 +267,53 @@ mod tests {
             assert_eq!(s.appearance, Some(Appearance::Dark));
             assert_eq!(s.color_theme, ColorTheme::Indigo);
             assert_eq!(s.visual_effect, VisualEffect::Solid);
+        }
+    }
+
+    #[test]
+    fn exported_files_can_be_imported() {
+        let mut changed = Settings {
+            color_theme: ColorTheme::Nord,
+            panel_open: false,
+            ..Settings::default()
+        };
+        changed.solver.rule_mut(Technique::XWing).unwrap().score = 1;
+        let current = Settings::default();
+        let imported = current.import(&changed.export()).unwrap();
+        let expected = Settings {
+            panel_open: current.panel_open,
+            ..changed
+        };
+        assert_eq!(imported, expected);
+        // Every key the export uses counts as known.
+        for line in expected.export().lines() {
+            assert!(current.import(line).is_some(), "{line}");
+        }
+    }
+
+    #[test]
+    fn hodoku_files_change_the_solver_only() {
+        let current = Settings {
+            color_theme: ColorTheme::Nord,
+            ..Settings::default()
+        };
+        let file =
+            r#"<java><object class="sudoku.Options"><void property="maxFins"><int>3</int></void></object></java>"#;
+        let imported = current.import(file).unwrap();
+        assert_eq!(imported.solver.limits.fins, 3);
+        assert_eq!(
+            Settings {
+                solver: SolverConfig::default(),
+                ..imported
+            },
+            current
+        );
+    }
+
+    #[test]
+    fn unrelated_files_are_refused() {
+        for text in ["", "hello", "a=b\nc=d", "<html></html>"] {
+            assert_eq!(Settings::default().import(text), None, "{text}");
         }
     }
 

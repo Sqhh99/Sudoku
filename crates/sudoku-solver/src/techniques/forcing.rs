@@ -14,6 +14,7 @@
 
 use super::chains::Graph;
 use super::fish::{self, Fish, Query, Reach, Shape};
+use crate::config::Limits;
 use crate::step::{Collector, Link, Node, Role, Step, compress_cells, digits_text};
 use crate::technique::Technique;
 use std::collections::HashSet;
@@ -529,9 +530,6 @@ pub fn forcing_net(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
     Forcing::new(grid, true).report(Technique::ForcingNet, &chains, out)
 }
 
-/// Largest Kraken fish, and the most fins it may have (HoDoKu's defaults).
-const KRAKEN_SIZE: usize = 4;
-const KRAKEN_FINS: u32 = 2;
 /// Bound on the search for Kraken fish of one digit, size and shape.
 const KRAKEN_EXPANSIONS: usize = 100_000;
 
@@ -539,11 +537,11 @@ const KRAKEN_EXPANSIONS: usize = 100_000;
 /// * Type 1: a chain leads from every fin to the elimination.
 /// * Type 2: the digit of one cover set is in the fish or in a fin, and a
 ///   chain leads from each of these places to the same elimination.
-pub fn kraken_fish(grid: &Grid, technique: Technique, out: &mut Collector) -> ControlFlow<()> {
+pub fn kraken_fish(grid: &Grid, technique: Technique, limits: &Limits, out: &mut Collector) -> ControlFlow<()> {
     let kraken = Kraken::new(grid);
     // The first, smallest fish for each elimination is enough.
     let mut found = HashSet::new();
-    for size in 2..=KRAKEN_SIZE {
+    for size in 2..=limits.kraken_size.into() {
         for shape in [Shape::Basic, Shape::Franken] {
             for digit in 1..=9u8 {
                 let mut budget = KRAKEN_EXPANSIONS;
@@ -552,7 +550,7 @@ pub fn kraken_fish(grid: &Grid, technique: Technique, out: &mut Collector) -> Co
                     shape,
                     size,
                     min_fins: 1,
-                    max_fins: KRAKEN_FINS,
+                    max_fins: limits.kraken_fins.into(),
                     max_endo_fins: 0,
                     reach,
                 };

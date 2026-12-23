@@ -9,19 +9,20 @@
 //! `apply`, `panel:steps|path|stats`, `preview:<i>`, `previewstep:<i>`, `stepgroup:<i>`,
 //! `stepfilter:all|advanced|singles`, `pathkey` (toggle), `theme`,
 //! `notes`, `menu`, `menupage:new|history|main`, `continue`, `editor`, `overlay:settings|solved`,
-//! `settingspage:appearance|gameplay|shortcuts|general`, `resetsettings`, `pause`, `auto`,
+//! `settingspage:appearance|gameplay|solver|shortcuts|general`, `resetsettings`, `pause`, `auto`,
 //! `fill`, `addselect:<cell>`,
 //! `lang:en|ja|zh`, `sidepanel` (toggle), `resize:<w>x<h>`, `color`,
 //! `paint:<1-6>`, `paintnote:<cell>.<digit>`, `pairs`, `singles`, `solvenext`,
 //! `minimal`, `chrome:windows|mac`, `click:<cell>`, `rclick:<cell>`, `popdigit:<d>`,
 //! `move:<x>x<y>` (pointer), `mousedown:<x>x<y>`, `mouseup:<x>x<y>`, `sleep:<ms>`,
+//! `wheel:<x>x<y>/<pixels>` (scroll down), `importsettings:<path>`, `technique:<code>` (open in the solver settings),
 //! `puzzle:<81 chars>`, `colortheme:<code>`, `effect:solid|frosted|acrylic|liquid`.
 
 use crate::i18n::Language;
 use crate::ui::app::{Overlay, Panel, SudokuApp};
 use gpui::{
     App, AppContext as _, AsyncApp, Context, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    PlatformInput, Window, WindowHandle, point, px,
+    PlatformInput, ScrollDelta, ScrollEvent, Window, WindowHandle, point, px,
 };
 use std::time::Duration;
 
@@ -78,12 +79,14 @@ pub fn start(handle: WindowHandle<SudokuApp>, spec: String, cx: &mut App) {
     .detach();
 }
 
-/// The event for `move`, `mousedown` or `mouseup` at a point in the window.
+/// The event for `move`, `mousedown`, `mouseup` or `wheel` at a point in the
+/// window.
 fn pointer_event(cmd: &str) -> Option<PlatformInput> {
     let (name, at) = cmd.split_once(':')?;
-    if !["move", "mousedown", "mouseup"].contains(&name) {
+    if !["move", "mousedown", "mouseup", "wheel"].contains(&name) {
         return None;
     }
+    let (at, lines) = at.split_once('/').unwrap_or((at, "0"));
     let (x, y) = at.split_once('x')?;
     let position = point(px(x.parse().ok()?), px(y.parse().ok()?));
     let (button, modifiers) = (MouseButton::Left, Modifiers::default());
@@ -100,6 +103,11 @@ fn pointer_event(cmd: &str) -> Option<PlatformInput> {
             position,
             modifiers,
             click_count: 1,
+        }),
+        "wheel" => PlatformInput::Scroll(ScrollEvent {
+            position,
+            delta: ScrollDelta::Pixels(point(px(0.), px(-lines.parse::<f32>().ok()?))),
+            ..Default::default()
         }),
         _ => PlatformInput::MouseMove(MouseMoveEvent {
             position,
@@ -189,11 +197,17 @@ impl SudokuApp {
                 use crate::ui::app::SettingsPage;
                 self.settings_page = match arg {
                     "gameplay" => SettingsPage::Gameplay,
+                    "solver" => SettingsPage::Solver,
                     "shortcuts" => SettingsPage::Shortcuts,
                     "general" => SettingsPage::General,
                     _ => SettingsPage::Appearance,
                 };
             }
+            "importsettings" => {
+                let text = std::fs::read_to_string(arg).unwrap_or_default();
+                self.load_settings(&text, window, cx);
+            }
+            "technique" => self.edited_technique = sudoku_solver::Technique::from_code(arg),
             "resetsettings" => self.reset_settings(window, cx),
             "chrome" => self.windows_chrome = arg == "windows",
             "auto" => self.toggle_auto_candidates(cx),

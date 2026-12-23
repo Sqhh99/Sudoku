@@ -11,3 +11,4 @@ pub mod motion;
 mod overlays;
 mod panel;
 mod selection_outline;
+mod solver_settings;
