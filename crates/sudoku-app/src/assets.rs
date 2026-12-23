@@ -31,6 +31,7 @@ macro_rules! icons {
 }
 
 icons! {
+    Bookmark => "bookmark",
     Brain => "brain",
     Check => "check",
     ChevronDown => "chevron-down",
@@ -48,6 +49,7 @@ icons! {
     FolderOpen => "folder-open",
     Funnel => "funnel",
     Gauge => "gauge",
+    GraduationCap => "graduation-cap",
     Grid => "grid-3x3",
     History => "history",
     Info => "info",

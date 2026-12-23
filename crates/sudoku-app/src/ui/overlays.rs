@@ -5,8 +5,9 @@ use crate::assets::Icon;
 use crate::game::Game;
 use crate::game::Validity;
 use crate::i18n::{Language, Strings, fill, tr};
+use crate::settings::DigitFilter;
 use crate::theme::{Appearance, ColorTheme, Theme, VisualEffect};
-use crate::ui::app::{MenuPage, Overlay, SettingsPage, SudokuApp};
+use crate::ui::app::{MenuPage, Overlay, Pending, SettingsPage, SudokuApp};
 use crate::ui::components::{
     Button, ButtonStyle, Switch, badge, caption, card, difficulty_label, difficulty_meter, difficulty_tag, icon, kbd,
     segmented,
@@ -94,18 +95,17 @@ impl SudokuApp {
             .flex_col()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
 
-        let card = if let Some(d) = self.pending {
+        let card = if let Some(pending) = self.pending {
+            let (title, text) = match pending {
+                Pending::Level(d) => (fill(t.generating, &[&(t.difficulty_name)(d)]), t.generating_detail),
+                Pending::Exercise => (t.searching_exercise.to_string(), t.searching_exercise_detail),
+            };
             card.items_center()
                 .gap_3()
                 .py_6()
                 .child(icon(Icon::Sparkles, px(28.), theme.accent))
-                .child(
-                    div()
-                        .text_lg()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(fill(t.generating, &[&(t.difficulty_name)(d)])),
-                )
-                .child(div().text_sm().text_color(theme.text_muted).child(t.generating_detail))
+                .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(title))
+                .child(div().text_sm().text_color(theme.text_muted).text_center().child(text))
                 .child(
                     Button::new("cancel-generate")
                         .label(t.cancel)
@@ -119,6 +119,8 @@ impl SudokuApp {
                 MenuPage::NewGame => self.render_menu_new_game(&theme, t, cx).into_any_element(),
                 MenuPage::History => self.render_menu_history(&theme, t, cx).into_any_element(),
                 MenuPage::Share => self.render_menu_share(&theme, t, cx).into_any_element(),
+                MenuPage::Training => self.render_menu_training(&theme, t, cx).into_any_element(),
+                MenuPage::Savepoints => self.render_menu_savepoints(&theme, t, cx).into_any_element(),
             };
             // Deeper pages come in from the right, the main page from the left.
             let from = if page == MenuPage::Main { -14. } else { 14. };
@@ -254,6 +256,29 @@ impl SudokuApp {
                     )
                     .on_click(cx.listener(|this, _, _, cx| this.set_menu_page(MenuPage::NewGame, cx))),
                 )
+                .child(
+                    menu_row(
+                        "menu-training",
+                        theme,
+                        icon(Icon::GraduationCap, px(15.), theme.text_muted),
+                        t.training,
+                        "",
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.set_menu_page(MenuPage::Training, cx))),
+                )
+                .when(playable, |el| {
+                    let count = self.game.savepoints().len().to_string();
+                    el.child(
+                        menu_row(
+                            "menu-savepoints",
+                            theme,
+                            icon(Icon::Bookmark, px(15.), theme.text_muted),
+                            t.savepoints,
+                            if self.game.savepoints().is_empty() { "" } else { &count },
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.set_menu_page(MenuPage::Savepoints, cx))),
+                    )
+                })
                 .when(has_puzzle, |el| {
                     el.child(
                         menu_row(
@@ -653,6 +678,7 @@ impl SudokuApp {
         let body = match page {
             SettingsPage::Appearance => self.render_appearance_settings(theme, t, cx).into_any_element(),
             SettingsPage::Gameplay => self.render_gameplay_settings(theme, t, cx).into_any_element(),
+            SettingsPage::Puzzles => self.render_puzzle_settings(theme, t, cx).into_any_element(),
             SettingsPage::Solver => self.render_solver_settings(theme, t, cx).into_any_element(),
             SettingsPage::Shortcuts => render_shortcuts(theme, t).into_any_element(),
             SettingsPage::General => self.render_general_settings(theme, t, cx).into_any_element(),
@@ -776,8 +802,29 @@ impl SudokuApp {
                 Switch::new("conflicts", self.settings.highlight_conflicts)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_highlight_conflicts(cx))),
                 theme,
+            ))
+            .child(hairline(theme))
+            .child(toggle_row(
+                t.remaining_difficulty,
+                t.remaining_difficulty_desc,
+                Switch::new("remaining", self.settings.remaining_difficulty)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_remaining_difficulty(cx))),
+                theme,
             ));
-        settings_sections().child(settings_group(t.board_aids, aids, theme))
+        let mut filters = segmented(theme);
+        for (filter, name) in DigitFilter::ALL.into_iter().zip(t.digit_filter_names) {
+            filters = filters.child(
+                Button::new(("digit-filter", filter as u32))
+                    .label(name)
+                    .active(self.settings.digit_filter == filter)
+                    .choice("digit-filter", filter as u64)
+                    .grow(true)
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_digit_filter(filter, cx))),
+            );
+        }
+        settings_sections()
+            .child(settings_group(t.board_aids, aids, theme))
+            .child(settings_group(t.digit_filter, filters, theme))
     }
 
     fn render_general_settings(
@@ -840,6 +887,7 @@ fn settings_page_text(page: SettingsPage, t: &'static Strings) -> (Icon, &'stati
     match page {
         SettingsPage::Appearance => (Icon::Palette, t.appearance),
         SettingsPage::Gameplay => (Icon::Grid, t.gameplay),
+        SettingsPage::Puzzles => (Icon::Sparkles, t.section_puzzles),
         SettingsPage::Solver => (Icon::Brain, t.section_solver),
         SettingsPage::Shortcuts => (Icon::Keyboard, t.section_shortcuts),
         SettingsPage::General => (Icon::SlidersHorizontal, t.section_general),

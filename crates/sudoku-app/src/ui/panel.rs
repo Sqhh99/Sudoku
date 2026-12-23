@@ -551,10 +551,41 @@ impl SudokuApp {
                     .child(kpi(theme, t.time, self.game.clock.format()))
                     .child(kpi(theme, t.mistakes, self.game.mistakes.to_string()))
                     .child(kpi(theme, t.hints_used, self.game.hints_used.to_string())),
-            );
+            )
+            .when(self.settings.remaining_difficulty && !self.game.is_complete(), |card| {
+                card.child(self.render_remaining(theme, t))
+            });
         let searchable = self.game.validity() == Validity::Unique && !self.game.is_complete();
         col.child(game_card)
             .when(searchable, |col| col.child(self.render_backdoors(theme, t, cx)))
+    }
+
+    /// Level and score of what is left, also as a share of the whole puzzle.
+    fn render_remaining(&self, theme: &Theme, t: &'static Strings) -> gpui::Div {
+        let row = div().flex().items_center().gap_2().text_xs().child(
+            div()
+                .flex_1()
+                .text_color(theme.text_muted)
+                .child(t.remaining_difficulty),
+        );
+        let Some(remaining) = self.remaining.value(self.revision) else {
+            return row.child("…");
+        };
+        let Some((level, score)) = *remaining else {
+            return row.child("—");
+        };
+        let total = self.game.score.filter(|total| *total > 0);
+        let share = total.map_or(String::new(), |total| {
+            format!(" ({:.0}%)", f64::from(score) / f64::from(total) * 100.)
+        });
+        row.child(difficulty_meter(level, theme))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.difficulty_text(level))
+                    .child((t.difficulty_name)(level)),
+            )
+            .child(div().font_family(MONO).child(format!("{score}{share}")))
     }
 
     /// Starts the search for backdoors and lists what it found. A click on

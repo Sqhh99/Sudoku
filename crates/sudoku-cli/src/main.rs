@@ -14,10 +14,10 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
-use sudoku_core::{Candidate, brute_force};
+use sudoku_core::{Candidate, CellSet, brute_force};
 use sudoku_formats::library::{self, Case};
 use sudoku_formats::text::{self, Format};
-use sudoku_generator::{GeneratorOptions, Symmetry, generate};
+use sudoku_generator::{GeneratorOptions, MIN_GIVENS, Symmetry, generate, generate_training, is_possible_pattern};
 use sudoku_solver::{
     BackdoorKind, Difficulty, MAX_BACKDOOR_SIZE, SolveResult, Solver, SolverConfig, Technique, find_backdoors,
 };
@@ -76,9 +76,17 @@ struct Generate {
     /// Give up after this many seconds
     #[arg(long, value_name = "SECONDS")]
     timeout: Option<u64>,
-    /// Do not arrange the givens symmetrically
-    #[arg(long)]
-    asymmetric: bool,
+    /// Arrangement of the givens: none, half-turn, quarter-turn, horizontal,
+    /// vertical, both-mirrors, diagonal or full
+    #[arg(short, long, default_value = "half-turn", value_parser = parse_symmetry)]
+    symmetry: Symmetry,
+    /// Put givens into exactly the cells with a digit in this puzzle
+    #[arg(short, long, value_name = "PUZZLE", conflicts_with = "symmetry", value_parser = parse_pattern)]
+    pattern: Option<CellSet>,
+    /// Only puzzles for training this technique, with nothing harder in them;
+    /// replaces the level. Repeat for any of several
+    #[arg(short, long, value_name = "TECHNIQUE", value_parser = parse_technique)]
+    train: Vec<Technique>,
     #[command(flatten)]
     query: Query,
 }
@@ -223,13 +231,29 @@ fn rating(result: &SolveResult, config: &SolverConfig) -> String {
     format!("{} ({}, {hardest}{unsolved})", result.difficulty, result.score)
 }
 
+fn parse_symmetry(code: &str) -> Result<Symmetry, String> {
+    Symmetry::from_code(code).ok_or_else(|| "unknown arrangement".into())
+}
+
+/// Marks the givens with any digit; the marks need not form a puzzle.
+fn parse_pattern(text: &str) -> Result<CellSet, String> {
+    let marks: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
+    if marks.len() != 81 {
+        return Err(format!("expected 81 cells, found {}", marks.len()));
+    }
+    let pattern = (0..81).filter(|&c| !".0*".contains(marks[usize::from(c)])).collect();
+    if !is_possible_pattern(pattern) {
+        return Err(format!(
+            "a unique puzzle needs {MIN_GIVENS} givens and no two empty rows or columns through the same box"
+        ));
+    }
+    Ok(pattern)
+}
+
 fn run_generate(args: &Generate, config: SolverConfig) -> bool {
     let options = GeneratorOptions {
-        symmetry: if args.asymmetric {
-            Symmetry::None
-        } else {
-            Symmetry::Rotational
-        },
+        symmetry: args.symmetry,
+        pattern: args.pattern,
         solver: config.clone(),
         ..GeneratorOptions::new(args.level.into())
     };
@@ -244,7 +268,12 @@ fn run_generate(args: &Generate, config: SolverConfig) -> bool {
             scope.spawn(move || {
                 let mut rng = rand::rng();
                 while !cancel.load(Ordering::Relaxed) {
-                    if let Some(g) = generate(options, &mut rng, cancel)
+                    let generated = if args.train.is_empty() {
+                        generate(options, &mut rng, cancel)
+                    } else {
+                        generate_training(options, &args.train, &mut rng, cancel)
+                    };
+                    if let Some(g) = generated
                         && args.query.matches(&g.rating)
                         && sender.send(g).is_err()
                     {

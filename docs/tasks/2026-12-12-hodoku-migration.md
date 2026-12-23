@@ -14,7 +14,7 @@ related:
 
 # Task List: HoDoKu → Rust/GPUI Migration
 
-- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P4-06`, `P5-01`, `P5-02` and `P5-05` on branch `feat-files-and-cli`)
+- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P2-03`, `P2-05`, `P2-06`, `P2-07` and `P3-04` on branch `feat-training`)
 - **Goal:** Track remaining feature parity with the original Java [HoDoKu](../../HoDoKu)
   solver, trainer, and desktop app, alongside Rust/GPUI desktop polish.
 - **Current baseline:** 93 solving techniques (57 on by default) implemented in `sudoku-solver`
@@ -29,16 +29,16 @@ related:
 | Phase | Total | Done | In Progress | Todo | Blocked | Deferred | Cancelled |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Phase 1 — Solver Rating Parity | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
-| Phase 2 — Trainer & Power-User Aids | 7 | 3 | 0 | 4 | 0 | 0 | 0 |
-| Phase 3 — Solver & Generator Config | 6 | 4 | 1 | 1 | 0 | 0 | 0 |
+| Phase 2 — Trainer & Power-User Aids | 7 | 7 | 0 | 0 | 0 | 0 | 0 |
+| Phase 3 — Solver & Generator Config | 6 | 5 | 1 | 0 | 0 | 0 | 0 |
 | Phase 4 — Expert Techniques & Diagnostics | 8 | 6 | 0 | 2 | 0 | 0 | 0 |
 | Phase 5 — Ecosystem, Export & CLI | 5 | 3 | 0 | 2 | 0 | 0 | 0 |
 | Modernization — Desktop UX & Packaging | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **37** | **27** | **1** | **9** | **0** | **0** | **0** |
+| **Total** | **37** | **32** | **1** | **4** | **0** | **0** | **0** |
 
 ## Next up / Handoff notes
 - **Rating parity is complete.** Measure the effect of a technique with `cargo run --release -p sudoku-generator --example technique_impact -- <Technique,...> 1000`, its cost with the example `technique_cost`.
-- **Recommended next pick (User Value):** `P2-05` (Learning / Practising training modes).
+- **Recommended next pick (User Value):** `P5-04` (PDF printing and booklets) with `P5-03` (PNG export).
 - **Compare with HoDoKu:** `cargo run --release -p sudoku-cli -- test crates/sudoku-formats/tests/data/steps.txt` checks 425 steps that HoDoKu found; five are known to be missing.
 - **File formats of HoDoKu** go into `crates/sudoku-formats`; the test data there was written by HoDoKu itself.
 - **Resume context:** Migrated from `docs/hodoku-migration-roadmap.md` into the
@@ -82,18 +82,22 @@ these aligns puzzle ratings and solution paths closely with HoDoKu.
   - 6 swatches (3 complementary pairs) via Color tool (`O`), integrated with undo and autosave.
 - [x] **P2-02** Pairs / Bivalue (`XY`) Filter — `done` (2026-12-13, PR #3 / `85db5cb`)
   - Pairs filter (`B`) highlights every cell with exactly two notes.
-- [ ] **P2-03** Inverted (Red/Green) Candidate Filter — `todo` · `P2`
+- [x] **P2-03** Inverted (Red/Green) Candidate Filter — `done` (2026-12-23, [work log](../work-logs/2026-12-23-training.md))
   - **HoDoKu ref:** `MainFrame.redGreenToggleButton` — toggle highlighting cells where a filtered digit is *excluded* vs. *possible*.
+  - *Settings › Gameplay* or `F`: the selected digit marks only itself, the possible cells (green) or the excluded cells (red).
 - [x] **P2-04** Set All Singles & Solve to Next Technique — `done` (2026-12-13, PR #3 / `85db5cb`)
   - Implemented as `S` (Set All Singles) and `⇧S` (Solve to Next Technique), counted as hints and guarded by wrong-entry checks.
-- [ ] **P2-05** Learning & Practising Training Modes — `todo` · `P0`
+- [x] **P2-05** Learning & Practising Training Modes — `done` (2026-12-23, [work log](../work-logs/2026-12-23-training.md))
   - **HoDoKu ref:** `GameMode.LEARNING` / `GameMode.PRACTISING`, `ConfigTrainigPanel.java`, `BackgroundGeneratorThread.java`.
   - **Scope:** Select one or more target techniques, generate puzzles guaranteed to require them, and either start from givens (Practising) or auto-advance to the first target-technique step (Learning).
   - **Acceptance:** Background generation cancellable, UI integrated into game menu/settings, EN/JA/ZH strings added.
-- [ ] **P2-06** Live Remaining Difficulty / Progress Meter — `todo` · `P1`
+  - *Training* in the game menu (`ui/training.rs`, `generate_training` in `sudoku-generator`). The path uses a chosen technique and nothing of a harder level; other ways to solve the puzzle are not excluded.
+- [x] **P2-06** Live Remaining Difficulty / Progress Meter — `done` (2026-12-23, [work log](../work-logs/2026-12-23-training.md))
   - **HoDoKu ref:** `ProgressChecker.java`, `MainFrame.progressLabel` — background recalculation showing remaining difficulty level & score percentage from current board state *(distinct from filled-cell % already shown in the pause menu)*.
-- [ ] **P2-07** Named Savepoints — `todo` · `P2`
+  - Level, score and share of the whole score in the Stats tab; off by default because it gives wrong digits away.
+- [x] **P2-07** Named Savepoints — `done` (2026-12-23, [work log](../work-logs/2026-12-23-training.md))
   - **HoDoKu ref:** `RestoreSavePointDialog.java`, `GuiState.java` — manual bookmarking (`Create` / `Restore Savepoint`) within a session to test hypotheses without losing progress.
+  - `⌘D` and *Savepoints* in the game menu (`ui/savepoints.rs`), saved with the game. Names are made from time and progress; they cannot be typed.
 
 ---
 
@@ -108,9 +112,10 @@ these aligns puzzle ratings and solution paths closely with HoDoKu.
 - [x] **P3-03** Per-Technique Search Parameters — `done` (2026-12-23, [work log](../work-logs/2026-12-23-solver-profile.md))
   - **HoDoKu ref:** `ConfigStepPanel.java`, `ConfigFindAllStepsPanel.java` — max fish size/fins/endo-fins, max chain length, ALS overlap rules, separate "Find All Steps" filters.
   - Implemented as search limits (fins, endo fins, Kraken fish, chain length, ALS chain length and overlap) and a *List* check box per technique. The largest fish is chosen by switching techniques on or off.
-- [ ] **P3-04** Custom Generator Patterns & Extra Symmetries — `todo` · `P2`
+- [x] **P3-04** Custom Generator Patterns & Extra Symmetries — `done` (2026-12-23, [work log](../work-logs/2026-12-23-training.md))
   - **HoDoKu ref:** `GeneratorPattern.java`, `GeneratorPatternPanel.java`, `ConfigGeneratorPanel.java`.
   - **Scope:** Extend `Symmetry` in `crates/sudoku-generator/src/lib.rs` (beyond `None` / `Rotational`: horizontal, vertical, diagonal, 4-way, 8-way) and add a 9×9 clue-layout pattern editor.
+  - `crates/sudoku-generator/src/layout.rs` and *Settings › New puzzles* (`ui/puzzle_settings.rs`). One pattern, not several named ones.
 - [x] **P3-05** Configuration File Import / Export (`.hcfg`) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-solver-profile.md))
   - **HoDoKu ref:** `Options.java` (`*.hcfg`) — export/import full solver & UI presets.
   - Implemented in *Settings › General*: exports and imports its own text format, and reads the solver part of `.hcfg` files (`crates/sudoku-formats`). Writing `.hcfg` files is not included.

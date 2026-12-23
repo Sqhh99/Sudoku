@@ -67,6 +67,22 @@ fn generates_what_was_asked_for() {
 }
 
 #[test]
+fn generates_layouts_and_training_puzzles() {
+    let pattern = "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x";
+    let out = output(&["generate", "easy", "--pattern", pattern], "");
+    let marks: String = out.chars().take(81).map(|c| if c == '.' { '.' } else { 'x' }).collect();
+    assert_eq!(marks, pattern);
+    let out = output(&["generate", "--train", "x-wing", "--symmetry", "diagonal"], "");
+    let path = output(&["solve", "--path", &out[..81]], "");
+    assert!(path.contains("X-Wing:"), "{path}");
+    assert!(
+        !run_with_input(&["generate", "--pattern", &"x".repeat(12)], "")
+            .status
+            .success()
+    );
+}
+
+#[test]
 fn finds_backdoors() {
     assert!(output(&["backdoors", HARD], "").contains("r1c6=9, r2c7=9"));
 }

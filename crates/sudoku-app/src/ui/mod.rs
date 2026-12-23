@@ -11,5 +11,8 @@ pub mod liquid;
 pub mod motion;
 mod overlays;
 mod panel;
+mod puzzle_settings;
+mod savepoints;
 mod selection_outline;
 mod solver_settings;
+mod training;
