@@ -1,14 +1,14 @@
-//! Almost Locked Sets: ALS-XZ, ALS-XY-Wing and ALS-XY-Chain.
+//! Almost Locked Sets: ALS-XZ, ALS-XY-Wing, ALS-XY-Chain and Death Blossom.
 //!
 //! An ALS is a group of N cells in one unit holding exactly N+1 candidates.
 //! Two ALS are linked by a "restricted common candidate" (RCC) `x` when
 //! every `x` in one sees every `x` in the other: then `x` can be true in at
 //! most one of them, which locks the remaining digits of the other.
 
-use crate::step::{Collector, Role, Step, compress_cells, digits_text};
+use crate::step::{Collector, Link, Role, Step, compress_cells, digits_text};
 use crate::technique::Technique;
 use std::ops::ControlFlow;
-use sudoku_core::{CellSet, DigitSet, Grid, Unit};
+use sudoku_core::{Candidate, Cell, CellSet, DigitSet, Grid, Unit, cell_name};
 
 /// Largest ALS considered; bigger sets are rarely useful and slow the search.
 const MAX_ALS_SIZE: usize = 5;
@@ -310,4 +310,123 @@ fn report_chain(grid: &Grid, all: &[Als], path: &[usize], links: &[u8], out: &mu
         highlight_als(&mut step, grid, &all[i], roles[k % roles.len()]);
     }
     out.add(step)
+}
+
+/// Bound on the combinations of petals tried, so a crowded grid cannot stall
+/// the solver.
+const MAX_BLOSSOM_EXPANSIONS: usize = 500_000;
+
+/// Death Blossom: a stem cell with one ALS (petal) for each of its candidates,
+/// where the stem sees every place of that candidate in the petal. Whichever
+/// digit the stem takes, its petal loses that digit and is locked. A digit `z`
+/// that all petals have is then in one of them, so cells seeing all of its
+/// places in every petal lose it.
+pub fn death_blossom(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
+    let all = collect_als(grid);
+    let mut budget = MAX_BLOSSOM_EXPANSIONS;
+    for stem in grid.empty_cells().iter() {
+        let digits: Vec<u8> = grid.candidates(stem).iter().collect();
+        if digits.len() < 2 {
+            continue;
+        }
+        let petals: Vec<Vec<&Als>> = digits
+            .iter()
+            .map(|&d| {
+                let sees_stem = |als: &&Als| {
+                    let places = als.positions[d as usize];
+                    !places.is_empty() && places.common_peers().contains(stem)
+                };
+                all.iter().filter(sees_stem).collect()
+            })
+            .collect();
+        if petals.iter().any(Vec::is_empty) {
+            continue;
+        }
+        let mut search = Blossom {
+            stem,
+            digits: &digits,
+            petals: &petals,
+            chosen: Vec::new(),
+            budget: &mut budget,
+            grid,
+            out: &mut *out,
+        };
+        // Per digit, the cells that lose it if all petals so far have it.
+        let mut targets = [CellSet::EMPTY; 10];
+        for z in (1..=9u8).filter(|z| !digits.contains(z)) {
+            targets[z as usize] = grid.positions(z);
+        }
+        search.extend(CellSet::EMPTY, targets)?;
+    }
+    ControlFlow::Continue(())
+}
+
+struct Blossom<'a> {
+    stem: Cell,
+    digits: &'a [u8],
+    /// The possible petals of each stem digit.
+    petals: &'a [Vec<&'a Als>],
+    chosen: Vec<&'a Als>,
+    budget: &'a mut usize,
+    grid: &'a Grid,
+    out: &'a mut Collector,
+}
+
+impl Blossom<'_> {
+    fn extend(&mut self, used: CellSet, targets: [CellSet; 10]) -> ControlFlow<()> {
+        let Some(petals) = self.petals.get(self.chosen.len()) else {
+            return self.report(used, &targets);
+        };
+        for als in petals {
+            if *self.budget == 0 {
+                return ControlFlow::Continue(());
+            }
+            *self.budget -= 1;
+            if als.cells.intersects(used) {
+                continue;
+            }
+            let mut left = [CellSet::EMPTY; 10];
+            for z in als.digits.iter().map(usize::from) {
+                left[z] = targets[z] & als.positions[z].common_peers();
+            }
+            if left.iter().all(|t| t.is_empty()) {
+                continue;
+            }
+            self.chosen.push(als);
+            self.extend(used | als.cells, left)?;
+            self.chosen.pop();
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn report(&mut self, used: CellSet, targets: &[CellSet; 10]) -> ControlFlow<()> {
+        let mut step = Step::new(Technique::DeathBlossom);
+        for z in 1..=9u8 {
+            for t in (targets[z as usize] - used).iter() {
+                step.eliminate(t, z);
+            }
+        }
+        if !step.is_productive() {
+            return ControlFlow::Continue(());
+        }
+        let mut text = cell_name(self.stem);
+        let roles = [Role::ColorA, Role::ColorB, Role::ColorC, Role::ColorD];
+        for (i, (&d, als)) in self.digits.iter().zip(&self.chosen).enumerate() {
+            let separator = if i == 0 { ": " } else { "; " };
+            text.push_str(&format!("{separator}{d} - {}", als.describe()));
+            step.highlight(self.stem, d, Role::Primary);
+            highlight_als(&mut step, self.grid, als, roles[i % roles.len()]);
+            for c in als.positions[d as usize].iter() {
+                step.links.push(Link {
+                    from: Candidate::new(self.stem, d).into(),
+                    to: Candidate::new(c, d).into(),
+                    strong: false,
+                });
+            }
+        }
+        step.description = text;
+        // Tinting the units of all petals would colour most of the board.
+        step.base_units.clear();
+        self.out.add(step)
+    }
 }

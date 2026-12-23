@@ -56,14 +56,15 @@ fn main() {
                 .unwrap_or_else(|| panic!("unknown technique {name}"))
         })
         .collect();
-    let with = Solver::default();
-    let without = Solver::new(SolverConfig {
-        techniques: Technique::ALL
-            .iter()
-            .copied()
-            .filter(|t| !subjects.contains(t))
-            .collect(),
-    });
+    // The subjects may be off by default, so add them to one side.
+    let default = SolverConfig::default().techniques;
+    let select = |keep: &dyn Fn(&Technique) -> bool| {
+        Solver::new(SolverConfig::only(
+            Technique::ALL.iter().copied().filter(|t| keep(t)).collect(),
+        ))
+    };
+    let with = select(&|t| default.contains(t) || subjects.contains(t));
+    let without = select(&|t| default.contains(t) && !subjects.contains(t));
 
     let [mut solve_with, mut solve_without, mut list_with, mut list_without]: [Timer; 4] = Default::default();
     let mut ratings: BTreeMap<(Difficulty, Difficulty), usize> = BTreeMap::new();

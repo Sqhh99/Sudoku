@@ -13,10 +13,10 @@ related:
 
 # Task List: HoDoKu → Rust/GPUI Migration
 
-- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P1-07` on branch `feat-forcing-nets`, stacked on PR #29 with `P1-06` and PR #28 with `P1-05`)
+- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P1-08` and `P4-01` to `P4-05` on branch `feat-expert-techniques`)
 - **Goal:** Track remaining feature parity with the original Java [HoDoKu](../../HoDoKu)
   solver, trainer, and desktop app, alongside Rust/GPUI desktop polish.
-- **Current baseline (`main` plus `P1-05` to `P1-07`):** 57 solving techniques implemented in `sudoku-solver`
+- **Current baseline:** 93 solving techniques (57 on by default) implemented in `sudoku-solver`
   (`crates/sudoku-solver/src/technique.rs`), 5-level background puzzle generator, GPUI
   desktop app with independent notes, multi-cell selection, manual coloring, pairs
   filter, Set All Singles / Solve to Next Technique, progressive hints, Steps/Path/Stats
@@ -27,17 +27,16 @@ related:
 
 | Phase | Total | Done | In Progress | Todo | Blocked | Deferred | Cancelled |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Phase 1 — Solver Rating Parity | 8 | 7 | 0 | 1 | 0 | 0 | 0 |
+| Phase 1 — Solver Rating Parity | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | Phase 2 — Trainer & Power-User Aids | 7 | 3 | 0 | 4 | 0 | 0 | 0 |
 | Phase 3 — Solver & Generator Config | 6 | 1 | 1 | 4 | 0 | 0 | 0 |
-| Phase 4 — Expert Techniques & Diagnostics | 8 | 0 | 0 | 8 | 0 | 0 | 0 |
+| Phase 4 — Expert Techniques & Diagnostics | 8 | 5 | 0 | 3 | 0 | 0 | 0 |
 | Phase 5 — Ecosystem, Export & CLI | 5 | 0 | 0 | 5 | 0 | 0 | 0 |
 | Modernization — Desktop UX & Packaging | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **37** | **14** | **1** | **22** | **0** | **0** | **0** |
+| **Total** | **37** | **20** | **1** | **16** | **0** | **0** | **0** |
 
 ## Next up / Handoff notes
-- **Recommended next pick (Rating Parity):** `P1-08` (Dual 2-String Kite and Dual Empty
-  Rectangle), the last open task of Phase 1. Measure its effect with `cargo run --release -p sudoku-generator --example technique_impact -- <Technique,...> 1000`.
+- **Rating parity is complete.** Measure the effect of a technique with `cargo run --release -p sudoku-generator --example technique_impact -- <Technique,...> 1000`, its cost with the example `technique_cost`.
 - **Recommended next picks (User Value):** `P2-05` (Learning / Practising training modes)
   or `P3-02` (Solver Profile Editor UI exposing `SolverConfig`).
 - **Resume context:** Migrated from `docs/hodoku-migration-roadmap.md` into the
@@ -62,7 +61,6 @@ these aligns puzzle ratings and solution paths closely with HoDoKu.
 - [x] **P1-05** Franken & Finned Franken Fish (X-Wing / Swordfish) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-franken-fish.md))
   - **HoDoKu ref:** `solver/FishSolver.java` — Franken X-Wing (Unfair, 300, #6100), Franken Swordfish (Unfair, 350, #6200), Finned Franken X-Wing (Unfair, 390, #6700), Finned Franken Swordfish (Unfair, 410, #6800).
   - Implemented in `crates/sudoku-solver/src/techniques/fish.rs` (`find_franken`) with endo fins (`Role::EndoFin`) and cannibalistic eliminations; passes the 500-puzzle soundness run ([plan](../plans/2026-12-23-franken-fish.md), [benchmark](../benchmarks/2026-12-23-franken-fish.md)).
-  - The optional Franken Jellyfish (off by default in HoDoKu) is left out until techniques can be disabled by default (`P3-02`).
 - [x] **P1-06** Grouped Nice Loop / Grouped AIC — `done` (2026-12-23, [work log](../work-logs/2026-12-23-grouped-nice-loop.md))
   - **HoDoKu ref:** `solver/TablingSolver.java`, `solver/GroupNode.java` (Unfair, 300, #5650).
   - Implemented in `crates/sudoku-solver/src/techniques/chains.rs` with group nodes (`Node` in `step.rs`), outlined on the board; passes the 500-puzzle soundness run ([plan](../plans/2026-12-23-grouped-nice-loop.md), [benchmark](../benchmarks/2026-12-23-grouped-nice-loop.md)).
@@ -70,9 +68,9 @@ these aligns puzzle ratings and solution paths closely with HoDoKu.
 - [x] **P1-07** Split Forcing Chain vs. Forcing Net — `done` (2026-12-23, [work log](../work-logs/2026-12-23-forcing-nets.md))
   - **HoDoKu ref:** `solver/TablingSolver.java` — `FORCING_CHAIN` (Extreme, 500, #8500) vs. `FORCING_NET` (Extreme, 700, #8600), both by contradiction or verity.
   - Implemented in `crates/sudoku-solver/src/techniques/forcing.rs` with one table of consequences per assumption; every step carries the links that prove it, drawn as branching chains. Passes the 500-puzzle soundness run ([plan](../plans/2026-12-23-forcing-nets.md), [benchmark](../benchmarks/2026-12-23-forcing-nets.md)).
-- [ ] **P1-08** Single-Digit Pattern Sub-Variants (Dual 2-String Kite & Dual Empty Rectangle) — `todo` · `P2`
+- [x] **P1-08** Single-Digit Pattern Sub-Variants (Dual 2-String Kite & Dual Empty Rectangle) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-expert-techniques.md))
   - **HoDoKu ref:** `solver/SingleDigitPatternSolver.java` (`DUAL_TWO_STRING_KITE`, `DUAL_EMPTY_RECTANGLE`).
-  - **Acceptance:** Reported cleanly in `techniques/single_digit.rs`, soundness test passes, EN/JA/ZH strings added.
+  - Implemented in `techniques/single_digit.rs`; off by default, as in HoDoKu (`allowDualsAndSiamese`).
 
 ---
 
@@ -124,16 +122,21 @@ these aligns puzzle ratings and solution paths closely with HoDoKu.
 Disabled by default in HoDoKu (or optional diagnostic/display modes), useful for extreme
 puzzles and power users.
 
-- [ ] **P4-01** Large Basic / Finned / Sashimi Fish (Size 5–7) — `todo` · `P2`
+- [x] **P4-01** Large Basic / Finned / Sashimi Fish (Size 5–7) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-expert-techniques.md))
   - **HoDoKu ref:** `solver/FishSolver.java` — Squirmbag (5), Whale (6), Leviathan (7) (Unfair, score 470, off by default).
-- [ ] **P4-02** Death Blossom — `todo` · `P1`
+  - Implemented in `techniques/fish.rs`; off by default. Franken Jellyfish to Leviathan, plain and finned, were added with them.
+- [x] **P4-02** Death Blossom — `done` (2026-12-23, [work log](../work-logs/2026-12-23-expert-techniques.md))
   - **HoDoKu ref:** `solver/AlsSolver.java` (Unfair, score 360, `allStepsEnabled` by default). Builds on `techniques/als.rs` and needs multi-ALS role visualization in `step.rs` / `board.rs`.
-- [ ] **P4-03** Mutant & Finned Mutant Fish — `todo` · `P2` · `depends: P1-05`
+  - Implemented in `techniques/als.rs`, one colour per petal. Listed in the Steps tab, not used for solving, as in HoDoKu.
+- [x] **P4-03** Mutant & Finned Mutant Fish — `done` (2026-12-23, [work log](../work-logs/2026-12-23-expert-techniques.md))
   - **HoDoKu ref:** `solver/FishSolver.java` (Extreme, score 450–470, off by default) — arbitrary mixes of rows, columns, and boxes in base and cover sets; requires careful search pruning.
-- [ ] **P4-04** Kraken Fish (Type 1 & Type 2) — `todo` · `P2` · `depends: P1-05, P1-07`
+  - Implemented in `techniques/fish.rs` (`for_each_fish`), sizes 2–7; off by default. The search is capped ([benchmark](../benchmarks/2026-12-23-expert-techniques.md)).
+- [x] **P4-04** Kraken Fish (Type 1 & Type 2) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-expert-techniques.md))
   - **HoDoKu ref:** `solver/FishSolver.java` + `solver/TablingSolver.java` (Extreme, score 500, off by default).
-- [ ] **P4-05** Templates (`TEMPLATE_SET` & `TEMPLATE_DEL`) — `todo` · `P2`
+  - Implemented in `techniques/forcing.rs` (`kraken_fish`) with HoDoKu's default limits; off by default.
+- [x] **P4-05** Templates (`TEMPLATE_SET` & `TEMPLATE_DEL`) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-expert-techniques.md))
   - **HoDoKu ref:** `solver/TemplateSolver.java`, `templates.dat` (Extreme, score 10000, off by default) — 46,656 valid single-digit placement bitmasks.
+  - Implemented in `techniques/templates.rs`; the templates that fit are built from the grid, so no data file is needed. Off by default.
 - [ ] **P4-06** Backdoor Search — `todo` · `P1`
   - **HoDoKu ref:** `BackdoorSearchDialog.java` — find minimal 1–3 cell/candidate backdoors that collapse the puzzle to singles-only.
 - [ ] **P4-07** Active Cell Zoom Panel — `todo` · `P2`

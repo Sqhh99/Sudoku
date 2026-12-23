@@ -1,5 +1,5 @@
 //! Single-digit patterns: Skyscraper, 2-String Kite, Turbot Fish and Empty
-//! Rectangle.
+//! Rectangle, and the dual forms of the kite and the rectangle.
 
 use crate::step::{Collector, Link, Node, Role, Step};
 use crate::technique::Technique;
@@ -221,4 +221,67 @@ fn er_step(digit: u8, bx: Unit, places: CellSet, link: StrongLink, q: u8, p: u8,
     step.base_units = vec![bx];
     step.cover_units = vec![link.unit];
     step
+}
+
+/// Two 2-String Kites joined through the same two box cells, each using the
+/// other line of both, so that they eliminate different candidates.
+pub fn dual_two_string_kite(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
+    let mut kites = Collector::all();
+    let _ = turbot_family(grid, Technique::TwoStringKite, &mut kites);
+    // The weak link in the middle joins the two cells in the box.
+    let pair = |s: &Step| (s.links[1].from.digit, s.links[1].from.cells | s.links[1].to.cells);
+    join_pairs(Technique::DualTwoStringKite, &kites.into_steps(), &pair, out)
+}
+
+/// Two Empty Rectangles in the same box, with different eliminations.
+pub fn dual_empty_rectangle(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
+    let mut rectangles = Collector::all();
+    let _ = empty_rectangle(grid, &mut rectangles);
+    let boxed = |s: &Step| (s.eliminations[0].digit, s.base_units[0].cells());
+    join_pairs(Technique::DualEmptyRectangle, &rectangles.into_steps(), &boxed, out)
+}
+
+/// Joins every two steps that share a key into one with the eliminations of
+/// both, if they differ.
+fn join_pairs(
+    technique: Technique,
+    steps: &[Step],
+    key: &dyn Fn(&Step) -> (u8, CellSet),
+    out: &mut Collector,
+) -> ControlFlow<()> {
+    for (i, a) in steps.iter().enumerate() {
+        for b in steps[i + 1..].iter().filter(|b| key(a) == key(b)) {
+            let covers = |x: &Step, y: &Step| y.eliminations.iter().all(|e| x.eliminations.contains(e));
+            if covers(a, b) || covers(b, a) {
+                continue;
+            }
+            let mut dual = Step::new(technique).with_description(format!("{} + {}", a.description, b.description));
+            for s in [a, b] {
+                for &(c, role) in &s.highlights {
+                    dual.highlight(c.cell, c.digit, role);
+                }
+                for e in &s.eliminations {
+                    dual.eliminate(e.cell, e.digit);
+                }
+                for l in &s.links {
+                    let same = |o: &Link| (o.from, o.to) == (l.from, l.to) || (o.from, o.to) == (l.to, l.from);
+                    if !dual.links.iter().any(same) {
+                        dual.links.push(*l);
+                    }
+                }
+                for (mine, theirs) in [
+                    (&mut dual.base_units, &s.base_units),
+                    (&mut dual.cover_units, &s.cover_units),
+                ] {
+                    for u in theirs {
+                        if !mine.contains(u) {
+                            mine.push(*u);
+                        }
+                    }
+                }
+            }
+            out.add(dual)?;
+        }
+    }
+    ControlFlow::Continue(())
 }

@@ -41,9 +41,7 @@ impl Found {
 }
 
 fn steps_of(technique: Technique, grid: &Grid) -> Vec<Step> {
-    let solver = Solver::new(SolverConfig {
-        techniques: vec![technique],
-    });
+    let solver = Solver::new(SolverConfig::only(vec![technique]));
     if technique == Technique::BruteForce {
         solver.next_step(grid).into_iter().collect()
     } else {

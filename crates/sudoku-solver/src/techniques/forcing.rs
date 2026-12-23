@@ -1,4 +1,4 @@
-//! Forcing chains and nets, and Brute Force as the last resort.
+//! Forcing chains and nets, Kraken fish, and Brute Force as the last resort.
 //!
 //! Both forcing techniques work with statements: a candidate (or a group of
 //! candidates, see [`Node`]) is on or off. A node that is on turns off all it
@@ -13,6 +13,7 @@
 //!   lead to the same statement, so it is true.
 
 use super::chains::Graph;
+use super::fish::{self, Fish, Query, Reach, Shape};
 use crate::step::{Collector, Link, Node, Role, Step, compress_cells, digits_text};
 use crate::technique::Technique;
 use std::collections::HashSet;
@@ -210,9 +211,10 @@ struct Table {
 }
 
 impl Table {
-    /// Follows the rules breadth first, so that proofs are short. Once there
-    /// is a conflict, only conclusions just as close are added.
-    fn new(rules: &Rules, assumption: Statement) -> Self {
+    /// Follows the rules breadth first, so that proofs are short. With
+    /// `stop_at_conflict`, only conclusions just as close as the first
+    /// conflict are added.
+    fn new(rules: &Rules, assumption: Statement, stop_at_conflict: bool) -> Self {
         let mut cause = vec![Cause::Unknown; rules.nodes.len() * 2];
         let mut order = vec![assumption];
         let mut conflicts = Vec::new();
@@ -223,7 +225,7 @@ impl Table {
         let mut level_end = 1;
         while next < order.len() {
             if next == level_end {
-                if !conflicts.is_empty() {
+                if stop_at_conflict && !conflicts.is_empty() {
                     break;
                 }
                 level_end = order.len();
@@ -326,7 +328,7 @@ impl Forcing {
     fn new(grid: &Grid, net: bool) -> Self {
         let rules = Rules::new(grid, net);
         let assumptions = rules.candidates as Statement * 2;
-        let tables: Vec<Table> = (0..assumptions).map(|s| Table::new(&rules, s)).collect();
+        let tables: Vec<Table> = (0..assumptions).map(|s| Table::new(&rules, s, true)).collect();
         let proofs = vec![None; tables.len()];
         let mut forcing = Self { rules, tables, proofs };
         forcing.find_verities();
@@ -525,6 +527,188 @@ pub fn forcing_chain(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
 pub fn forcing_net(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
     let chains = Forcing::new(grid, false).results();
     Forcing::new(grid, true).report(Technique::ForcingNet, &chains, out)
+}
+
+/// Largest Kraken fish, and the most fins it may have (HoDoKu's defaults).
+const KRAKEN_SIZE: usize = 4;
+const KRAKEN_FINS: u32 = 2;
+/// Bound on the search for Kraken fish of one digit, size and shape.
+const KRAKEN_EXPANSIONS: usize = 100_000;
+
+/// Finned fish that need chains.
+/// * Type 1: a chain leads from every fin to the elimination.
+/// * Type 2: the digit of one cover set is in the fish or in a fin, and a
+///   chain leads from each of these places to the same elimination.
+pub fn kraken_fish(grid: &Grid, technique: Technique, out: &mut Collector) -> ControlFlow<()> {
+    let kraken = Kraken::new(grid);
+    // The first, smallest fish for each elimination is enough.
+    let mut found = HashSet::new();
+    for size in 2..=KRAKEN_SIZE {
+        for shape in [Shape::Basic, Shape::Franken] {
+            for digit in 1..=9u8 {
+                let mut budget = KRAKEN_EXPANSIONS;
+                let query = |reach| Query {
+                    digit,
+                    shape,
+                    size,
+                    min_fins: 1,
+                    max_fins: KRAKEN_FINS,
+                    max_endo_fins: 0,
+                    reach,
+                };
+                if technique == Technique::KrakenFish1 {
+                    let ruled_out = kraken.ruled_out(digit);
+                    let query = query(Reach::Cells(&ruled_out));
+                    fish::for_each_fish(grid, &query, &mut budget, &mut |fish| {
+                        kraken.type_1(fish, &mut found, out)
+                    })?;
+                } else {
+                    let query = query(Reach::Any);
+                    fish::for_each_fish(grid, &query, &mut budget, &mut |fish| {
+                        kraken.type_2(fish, &mut found, out)
+                    })?;
+                }
+            }
+        }
+    }
+    ControlFlow::Continue(())
+}
+
+/// All that follows from each candidate being on.
+struct Kraken {
+    rules: Rules,
+    tables: Vec<Table>,
+    /// The node number of each candidate, by [`Candidate::index`].
+    number: Vec<u16>,
+    /// Per candidate, the cells that lose each digit.
+    off: Vec<[CellSet; 10]>,
+}
+
+impl Kraken {
+    fn new(grid: &Grid) -> Self {
+        let rules = Rules::new(grid, false);
+        let mut number = vec![u16::MAX; 729];
+        for (i, node) in rules.nodes[..rules.candidates].iter().enumerate() {
+            for c in node.candidates() {
+                number[c.index()] = i as u16;
+            }
+        }
+        let tables: Vec<Table> = (0..rules.candidates as Statement)
+            .map(|n| Table::new(&rules, n * 2 + 1, false))
+            .collect();
+        let off = tables
+            .iter()
+            .map(|table| {
+                let mut off = [CellSet::EMPTY; 10];
+                for &s in table.order.iter().filter(|&&s| !is_on(s)) {
+                    let node = rules.nodes[node_of(s)];
+                    off[node.digit as usize] |= node.cells;
+                }
+                off
+            })
+            .collect();
+        Self {
+            rules,
+            tables,
+            number,
+            off,
+        }
+    }
+
+    fn node(&self, cell: u8, digit: u8) -> u16 {
+        self.number[Candidate::new(cell, digit).index()]
+    }
+
+    /// Per cell, where `digit` is ruled out if that cell holds it.
+    fn ruled_out(&self, digit: u8) -> [CellSet; 81] {
+        std::array::from_fn(|cell| match self.node(cell as u8, digit) {
+            u16::MAX => CellSet::EMPTY,
+            n => self.off[n as usize][digit as usize],
+        })
+    }
+
+    fn type_1(&self, fish: &Fish, found: &mut HashSet<Candidate>, out: &mut Collector) -> ControlFlow<()> {
+        // Without chains it is a plain finned fish.
+        for c in (fish.eliminations - fish.fins().common_peers()).iter() {
+            let result = Candidate::new(c, fish.digit);
+            if found.insert(result) {
+                let step = fish.step(Technique::KrakenFish1);
+                out.add(self.with_chains(step, fish, fish.fins(), result))?;
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn type_2(&self, fish: &Fish, found: &mut HashSet<Candidate>, out: &mut Collector) -> ControlFlow<()> {
+        for cover in &fish.cover {
+            // If only base cells can hold the digit there, no fish is needed.
+            let places = (cover.cells & fish.base_cells) - fish.excluded;
+            if places == cover.cells {
+                continue;
+            }
+            let cases = places | fish.fins();
+            for digit in 1..=9u8 {
+                let off = |c: u8| self.off[self.node(c, fish.digit) as usize][digit as usize];
+                for c in cases.iter().fold(CellSet::ALL, |acc, c| acc & off(c)).iter() {
+                    let result = Candidate::new(c, digit);
+                    // Groups may name cells without the candidate.
+                    if self.number[result.index()] == u16::MAX || !found.insert(result) {
+                        continue;
+                    }
+                    let mut step = fish.step(Technique::KrakenFish2);
+                    step.description.push_str(&format!(" [{}]", cover.unit));
+                    out.add(self.with_chains(step, fish, cases, result))?;
+                }
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// Adds the elimination and the chain from each case to it.
+    fn with_chains(&self, mut step: Step, fish: &Fish, cases: CellSet, result: Candidate) -> Step {
+        let rules = &self.rules;
+        let target = self.number[result.index()] * 2;
+        let mut branches = Vec::new();
+        for case in cases.iter() {
+            let table = &self.tables[self.node(case, fish.digit) as usize];
+            // The candidate may only be off as part of a group.
+            let end = if table.holds(target) {
+                target
+            } else {
+                let within = |&&s: &&Statement| {
+                    let node = rules.nodes[node_of(s)];
+                    !is_on(s) && node.digit == result.digit && node.cells.contains(result.cell)
+                };
+                table.order.iter().find(within).copied().unwrap_or(target)
+            };
+            let mut path = vec![end];
+            while let [cause] = table.causes(rules, path[path.len() - 1]) {
+                path.push(*cause);
+            }
+            path.reverse();
+            for pair in path.windows(2) {
+                let link = Link {
+                    from: rules.nodes[node_of(pair[0])],
+                    to: rules.nodes[node_of(pair[1])],
+                    strong: is_on(pair[1]),
+                };
+                if !step.links.contains(&link) {
+                    step.links.push(link);
+                }
+            }
+            for &s in &path[1..] {
+                let role = if is_on(s) { Role::ColorA } else { Role::ColorB };
+                for c in rules.nodes[node_of(s)].candidates() {
+                    step.highlight(c.cell, c.digit, role);
+                }
+            }
+            let path: Vec<String> = path.iter().map(|&s| rules.text(s)).collect();
+            branches.push(path.join(" → "));
+        }
+        step.description.push_str(&format!(": {}", branches.join("; ")));
+        step.eliminate(result.cell, result.digit);
+        step
+    }
 }
 
 /// Places the solution value in the empty cell with the fewest candidates.

@@ -25,12 +25,7 @@ fn next_step_prefers_the_earliest_technique() {
             .techniques
             .iter()
             .copied()
-            .find(|&t| {
-                t == step.technique
-                    || !Solver::new(SolverConfig { techniques: vec![t] })
-                        .all_steps(&g)
-                        .is_empty()
-            })
+            .find(|&t| t == step.technique || !Solver::new(SolverConfig::only(vec![t])).all_steps(&g).is_empty())
             .unwrap();
         assert_eq!(step.technique, first, "state {states}: {step}");
         step.apply(&mut g);
@@ -42,11 +37,16 @@ fn next_step_prefers_the_earliest_technique() {
 
 #[test]
 fn configs_select_techniques() {
-    assert_eq!(SolverConfig::default().techniques, Technique::ALL.to_vec());
+    let default = SolverConfig::default();
+    let enabled = |t: &Technique| t.enabled_by_default();
+    assert!(default.techniques.iter().all(enabled));
     assert_eq!(
-        SolverConfig::up_to(Difficulty::Extreme).techniques,
-        Technique::ALL.to_vec()
+        default.techniques.len(),
+        Technique::ALL.iter().filter(|t| enabled(t)).count()
     );
+    let extra: Vec<_> = default.listed.iter().filter(|t| !enabled(t)).collect();
+    assert_eq!(extra, [&Technique::DeathBlossom]);
+    assert_eq!(SolverConfig::up_to(Difficulty::Extreme).techniques, default.techniques);
     let easy = SolverConfig::up_to(Difficulty::Easy).techniques;
     assert!(!easy.is_empty());
     assert!(easy.iter().all(|t| t.difficulty() == Difficulty::Easy));

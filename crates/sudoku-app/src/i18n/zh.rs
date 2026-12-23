@@ -247,11 +247,16 @@ fn technique(t: Technique) -> &'static str {
         XWing => "X 翼",
         Swordfish => "剑鱼",
         Jellyfish => "水母",
+        Squirmbag => "五阶鱼",
+        Whale => "六阶鱼",
+        Leviathan => "七阶鱼",
         RemotePair => "远程数对",
         BugPlusOne => "BUG+1",
         Skyscraper => "摩天楼",
+        DualTwoStringKite => "双重双线风筝",
         TwoStringKite => "双线风筝",
         TurbotFish => "多宝鱼",
+        DualEmptyRectangle => "双重空矩形",
         EmptyRectangle => "空矩形",
         WWing => "W 翼",
         XyWing => "XY 翼",
@@ -272,6 +277,12 @@ fn technique(t: Technique) -> &'static str {
         SashimiSwordfish => "退化鳍剑鱼",
         FinnedJellyfish => "鳍水母",
         SashimiJellyfish => "退化鳍水母",
+        FinnedSquirmbag => "鳍五阶鱼",
+        SashimiSquirmbag => "退化鳍五阶鱼",
+        FinnedWhale => "鳍六阶鱼",
+        SashimiWhale => "退化鳍六阶鱼",
+        FinnedLeviathan => "鳍七阶鱼",
+        SashimiLeviathan => "退化鳍七阶鱼",
         SimpleColors => "简单染色",
         MultiColors => "多重染色",
         XChain => "X 链",
@@ -281,12 +292,37 @@ fn technique(t: Technique) -> &'static str {
         AlsXz => "ALS-XZ",
         AlsXyWing => "ALS-XY 翼",
         AlsXyChain => "ALS-XY 链",
+        DeathBlossom => "死亡绽放",
         FrankenXWing => "弗兰肯 X 翼",
         FrankenSwordfish => "弗兰肯剑鱼",
+        FrankenJellyfish => "弗兰肯水母",
+        FrankenSquirmbag => "弗兰肯五阶鱼",
+        FrankenWhale => "弗兰肯六阶鱼",
+        FrankenLeviathan => "弗兰肯七阶鱼",
         FinnedFrankenXWing => "鳍弗兰肯 X 翼",
         FinnedFrankenSwordfish => "鳍弗兰肯剑鱼",
+        FinnedFrankenJellyfish => "鳍弗兰肯水母",
+        FinnedFrankenSquirmbag => "鳍弗兰肯五阶鱼",
+        FinnedFrankenWhale => "鳍弗兰肯六阶鱼",
+        FinnedFrankenLeviathan => "鳍弗兰肯七阶鱼",
+        MutantXWing => "变异 X 翼",
+        MutantSwordfish => "变异剑鱼",
+        MutantJellyfish => "变异水母",
+        MutantSquirmbag => "变异五阶鱼",
+        MutantWhale => "变异六阶鱼",
+        MutantLeviathan => "变异七阶鱼",
+        FinnedMutantXWing => "鳍变异 X 翼",
+        FinnedMutantSwordfish => "鳍变异剑鱼",
+        FinnedMutantJellyfish => "鳍变异水母",
+        FinnedMutantSquirmbag => "鳍变异五阶鱼",
+        FinnedMutantWhale => "鳍变异六阶鱼",
+        FinnedMutantLeviathan => "鳍变异七阶鱼",
+        KrakenFish1 => "海怪鱼 类型 1",
+        KrakenFish2 => "海怪鱼 类型 2",
         ForcingChain => "强制链",
         ForcingNet => "强制网",
+        TemplateSet => "模板（填数）",
+        TemplateDelete => "模板（删数）",
         BruteForce => "暴力猜解",
     }
 }
@@ -306,8 +342,11 @@ fn technique_summary(t: Technique) -> &'static str {
         HiddenPair | HiddenTriple | HiddenQuadruple => {
             "N 个数字在单元内只能放在 N 个格子中，这些格子不能再填其他数字。"
         }
-        XWing | Swordfish | Jellyfish => "某数字在 N 条线上被限制在 N 条交叉线内，可从交叉线的其他位置删除。",
-        FinnedXWing | FinnedSwordfish | FinnedJellyfish | SashimiXWing | SashimiSwordfish | SashimiJellyfish => {
+        XWing | Swordfish | Jellyfish | Squirmbag | Whale | Leviathan => {
+            "某数字在 N 条线上被限制在 N 条交叉线内，可从交叉线的其他位置删除。"
+        }
+        FinnedXWing | FinnedSwordfish | FinnedJellyfish | SashimiXWing | SashimiSwordfish | SashimiJellyfish
+        | FinnedSquirmbag | SashimiSquirmbag | FinnedWhale | SashimiWhale | FinnedLeviathan | SashimiLeviathan => {
             "带有额外“鳍”的鱼：同时看到鱼和鳍的格子可删除该数字。"
         }
         RemotePair => "相同双值格组成的链中数字交替出现，同时看到两端的格子可删除这两个数字。",
@@ -315,6 +354,8 @@ fn technique_summary(t: Technique) -> &'static str {
         Skyscraper | TwoStringKite | TurbotFish => {
             "两条强链由一条弱链相连：其中一端必为真，同时看到两端的格子可删除该数字。"
         }
+        DualTwoStringKite => "经过宫内同样两个格子的两个双线风筝，分别删除不同的候选数。",
+        DualEmptyRectangle => "同一宫内的两个空矩形，分别删除不同的候选数。",
         EmptyRectangle => "宫内候选数形成十字，配合一条强链排除某个格子。",
         WWing => "两个相同的双值格由强链相连：其中一个必定是另一个数字。",
         XyWing => "一个枢纽和两个钳子：无论枢纽取哪个值，总有一个钳子是共同的数字。",
@@ -335,14 +376,35 @@ fn technique_summary(t: Technique) -> &'static str {
         AlsXz => "两个由受限共同数相连的 ALS 锁定它们的共同数字。",
         AlsXyWing => "由两个受限共同数串联起来的三个 ALS。",
         AlsXyChain => "由 ALS 串成的链：首尾的 ALS 之一被锁定，因此它们的共同数字被锁定。",
-        FrankenXWing | FrankenSwordfish => {
+        DeathBlossom => {
+            "某格的每个候选数都能看到各自一个 ALS 中该数字的所有位置。无论哪个为真，总有一个 ALS 被锁定，因此能看到所有 ALS 中某个共同数字的格子可删除该数字。"
+        }
+        FrankenXWing | FrankenSwordfish | FrankenJellyfish | FrankenSquirmbag | FrankenWhale | FrankenLeviathan => {
             "除行列外还用到宫的鱼：每个覆盖单元中的该数字都来自基础单元，因此可删除其余候选数。"
         }
-        FinnedFrankenXWing | FinnedFrankenSwordfish => {
+        FinnedFrankenXWing
+        | FinnedFrankenSwordfish
+        | FinnedFrankenJellyfish
+        | FinnedFrankenSquirmbag
+        | FinnedFrankenWhale
+        | FinnedFrankenLeviathan => {
             "用到宫且带有额外“鳍”的鱼：鱼成立或某个鳍为真，两种情况下都被排除的格子可删除该数字。"
         }
+        MutantXWing | MutantSwordfish | MutantJellyfish | MutantSquirmbag | MutantWhale | MutantLeviathan => {
+            "在同一组单元中混用行和列（可能还有宫）的鱼：每个覆盖单元中的该数字都来自基础单元，因此可删除其余候选数。"
+        }
+        FinnedMutantXWing
+        | FinnedMutantSwordfish
+        | FinnedMutantJellyfish
+        | FinnedMutantSquirmbag
+        | FinnedMutantWhale
+        | FinnedMutantLeviathan => "带有额外“鳍”的变异鱼：鱼成立或某个鳍为真，两种情况下都被排除的格子可删除该数字。",
+        KrakenFish1 => "带鳍的鱼，且从每个鳍出发都有一条链得到与鱼本身相同的删除。",
+        KrakenFish2 => "某个覆盖单元中的该数字位于鱼身或某个鳍上，从这些位置出发的链都得到相同的删除。",
         ForcingChain => "从某个假设出发沿链推导会得到矛盾，或者所有可能的情况都得到同一个结果。",
         ForcingNet => "与强制链类似，但有些结论需要由前面的多个结论共同推出，因此链会分叉与汇合。",
+        TemplateSet => "模板是把一个数字放满整个盘面的一种方式。所有剩余模板都包含的格子必定是该数字。",
+        TemplateDelete => "模板是把一个数字放满整个盘面的一种方式。不属于任何剩余模板的候选数可以删除。",
         BruteForce => "没有可用的逻辑技巧，直接填入答案数字。",
     }
 }

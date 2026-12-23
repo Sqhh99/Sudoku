@@ -243,10 +243,11 @@ fn technique_summary(t: Technique) -> &'static str {
         HiddenPair | HiddenTriple | HiddenQuadruple => {
             "N digits fit only in N cells of a unit; those cells can hold nothing else."
         }
-        XWing | Swordfish | Jellyfish => {
+        XWing | Swordfish | Jellyfish | Squirmbag | Whale | Leviathan => {
             "A digit in N lines is confined to N crossing lines, which then lose it everywhere else."
         }
-        FinnedXWing | FinnedSwordfish | FinnedJellyfish | SashimiXWing | SashimiSwordfish | SashimiJellyfish => {
+        FinnedXWing | FinnedSwordfish | FinnedJellyfish | SashimiXWing | SashimiSwordfish | SashimiJellyfish
+        | FinnedSquirmbag | SashimiSquirmbag | FinnedWhale | SashimiWhale | FinnedLeviathan | SashimiLeviathan => {
             "A fish with extra 'fin' candidates: cells seeing both the fish and its fins lose the digit."
         }
         RemotePair => "A chain of identical bivalue cells alternates digits; cells seeing both ends lose both.",
@@ -254,6 +255,10 @@ fn technique_summary(t: Technique) -> &'static str {
         Skyscraper | TwoStringKite | TurbotFish => {
             "Two strong links joined by a weak link: one end must be true, so cells seeing both ends lose the digit."
         }
+        DualTwoStringKite => {
+            "Two 2-String Kites through the same two cells of a box, which eliminate different candidates."
+        }
+        DualEmptyRectangle => "Two Empty Rectangles in the same box, which eliminate different candidates.",
         EmptyRectangle => "A box's candidates form a cross that, with a strong link, rules out a cell.",
         WWing => "Two identical bivalue cells connected by a strong link: one of them holds the other digit.",
         XyWing => "A pivot and two pincers: whichever way the pivot goes, one pincer holds the shared digit.",
@@ -284,17 +289,48 @@ fn technique_summary(t: Technique) -> &'static str {
         AlsXyChain => {
             "A chain of almost locked sets: the first or the last one is locked, so they lock a shared digit."
         }
-        FrankenXWing | FrankenSwordfish => {
+        DeathBlossom => {
+            "Each candidate of a cell sees its places in an almost locked set of its own. Whichever is true, one of the sets is locked, so a digit they all share leaves the cells that see it in every set."
+        }
+        FrankenXWing | FrankenSwordfish | FrankenJellyfish | FrankenSquirmbag | FrankenWhale | FrankenLeviathan => {
             "A fish whose sets may be boxes as well as lines. Each cover set gets its digit from the base sets, so its other candidates go."
         }
-        FinnedFrankenXWing | FinnedFrankenSwordfish => {
+        FinnedFrankenXWing
+        | FinnedFrankenSwordfish
+        | FinnedFrankenJellyfish
+        | FinnedFrankenSquirmbag
+        | FinnedFrankenWhale
+        | FinnedFrankenLeviathan => {
             "A fish using boxes, with extra 'fin' candidates: either the fish or a fin is true, so cells ruled out by both lose the digit."
+        }
+        MutantXWing | MutantSwordfish | MutantJellyfish | MutantSquirmbag | MutantWhale | MutantLeviathan => {
+            "A fish that mixes rows and columns, and perhaps boxes, within its sets. Each cover set gets its digit from the base sets, so its other candidates go."
+        }
+        FinnedMutantXWing
+        | FinnedMutantSwordfish
+        | FinnedMutantJellyfish
+        | FinnedMutantSquirmbag
+        | FinnedMutantWhale
+        | FinnedMutantLeviathan => {
+            "A mutant fish with extra 'fin' candidates: either the fish or a fin is true, so cells ruled out by both lose the digit."
+        }
+        KrakenFish1 => {
+            "A finned fish where a chain leads from every fin to the same elimination that the fish itself makes."
+        }
+        KrakenFish2 => {
+            "The digit of one cover set is in the fish or in a fin, and a chain leads from each of these places to the same elimination."
         }
         ForcingChain => {
             "Following chains from an assumption leads to a contradiction, or every possible case leads to the same result."
         }
         ForcingNet => {
             "Like a forcing chain, but some conclusions need several earlier ones together, so the chains branch and join."
+        }
+        TemplateSet => {
+            "A template is a way to place a digit in the whole grid. A cell that is part of every remaining template holds the digit."
+        }
+        TemplateDelete => {
+            "A template is a way to place a digit in the whole grid. A candidate that is part of no remaining template goes."
         }
         BruteForce => "No logical technique applies; the solution value is placed directly.",
     }

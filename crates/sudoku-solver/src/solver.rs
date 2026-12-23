@@ -5,37 +5,53 @@ use crate::technique::{Difficulty, Technique};
 use crate::techniques;
 use sudoku_core::Grid;
 
-/// Which techniques the solver may use, in search order.
+/// Which techniques the solver may use.
 #[derive(Clone, Debug)]
 pub struct SolverConfig {
+    /// Techniques for solving and rating, in search order.
     pub techniques: Vec<Technique>,
+    /// Techniques that [`Solver::all_steps`] lists, in this order.
+    pub listed: Vec<Technique>,
 }
 
 impl Default for SolverConfig {
     fn default() -> Self {
+        let enabled = |t: &Technique| t.enabled_by_default();
         Self {
-            techniques: Technique::ALL.to_vec(),
+            techniques: Technique::ALL.iter().copied().filter(enabled).collect(),
+            // HoDoKu lists Death Blossoms, but does not solve with them.
+            listed: Technique::ALL
+                .iter()
+                .copied()
+                .filter(|t| enabled(t) || *t == Technique::DeathBlossom)
+                .collect(),
         }
     }
 }
 
 impl SolverConfig {
-    /// Only the techniques up to (and including) `difficulty`, plus nothing
-    /// else: used when a puzzle must be solvable by simpler means.
-    pub fn up_to(difficulty: Difficulty) -> Self {
+    /// The given techniques, both for solving and for listing.
+    pub fn only(techniques: Vec<Technique>) -> Self {
         Self {
-            techniques: Technique::ALL
-                .iter()
-                .copied()
-                .filter(|t| t.difficulty() <= difficulty)
-                .collect(),
+            listed: techniques.clone(),
+            techniques,
         }
     }
 
+    /// Only the default techniques up to (and including) `difficulty`, plus nothing
+    /// else: used when a puzzle must be solvable by simpler means.
+    pub fn up_to(difficulty: Difficulty) -> Self {
+        let mut techniques = Self::default().techniques;
+        techniques.retain(|t| t.difficulty() <= difficulty);
+        Self::only(techniques)
+    }
+
     pub fn singles_only() -> Self {
-        Self {
-            techniques: vec![Technique::FullHouse, Technique::NakedSingle, Technique::HiddenSingle],
-        }
+        Self::only(vec![
+            Technique::FullHouse,
+            Technique::NakedSingle,
+            Technique::HiddenSingle,
+        ])
     }
 }
 
@@ -96,10 +112,10 @@ impl Solver {
         self.config.techniques.iter().find_map(|&t| find_first(t, grid))
     }
 
-    /// Every step available for each enabled technique.
+    /// Every step available for each listed technique.
     pub fn all_steps(&self, grid: &Grid) -> Vec<Step> {
         let mut steps = Vec::new();
-        for &t in &self.config.techniques {
+        for &t in &self.config.listed {
             if t == Technique::BruteForce {
                 continue;
             }
