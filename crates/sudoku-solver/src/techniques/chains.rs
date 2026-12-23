@@ -30,16 +30,16 @@ enum ChainKind {
 const MAX_CHAIN_LINKS: usize = 24;
 
 /// Adjacency of the implication graph for the current grid.
-struct Graph {
+pub(super) struct Graph {
     /// Every candidate by [`Candidate::index`] (also those not in the grid,
     /// which have no links), then the groups.
-    nodes: Vec<Node>,
-    strong: Vec<Vec<u16>>,
-    weak: Vec<Vec<u16>>,
+    pub nodes: Vec<Node>,
+    pub strong: Vec<Vec<u16>>,
+    pub weak: Vec<Vec<u16>>,
 }
 
 impl Graph {
-    fn build(grid: &Grid) -> Self {
+    pub fn build(grid: &Grid) -> Self {
         let mut strong = vec![Vec::new(); 729];
         let mut weak = vec![Vec::new(); 729];
         for cell in 0..81u8 {
@@ -76,7 +76,7 @@ impl Graph {
 
     /// Adds a node for every group: all candidates of a digit in the
     /// intersection of a line and a box, if there are at least two.
-    fn add_groups(&mut self, grid: &Grid) {
+    pub fn add_groups(&mut self, grid: &Grid) {
         for digit in 1..=9u8 {
             let positions = grid.positions(digit);
             let first = self.nodes.len();

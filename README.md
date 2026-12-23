@@ -159,7 +159,6 @@ write settings or saved games.
 
 ## Not (yet) ported from HoDoKu
 
-Franken Jellyfish, mutant/kraken fish, Death Blossom,
-separate Forcing Net rating, templates, the booklet printer, ColorKu mode and
-training mode. See `docs/tasks/2026-12-12-hodoku-migration.md` for the full
-list.
+Franken Jellyfish, mutant/kraken fish, Death Blossom, templates, the booklet
+printer, ColorKu mode and training mode. See
+`docs/tasks/2026-12-12-hodoku-migration.md` for the full list.

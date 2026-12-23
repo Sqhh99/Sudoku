@@ -140,7 +140,7 @@ fn mine_fixtures() {
         Err(_) => Technique::ALL
             .iter()
             .copied()
-            .filter(|t| *t != Technique::ForcingChain)
+            .filter(|t| !matches!(t, Technique::ForcingChain | Technique::ForcingNet))
             .collect(),
     };
     let puzzles: u64 = std::env::var("MINE_PUZZLES")

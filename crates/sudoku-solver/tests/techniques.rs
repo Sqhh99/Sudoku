@@ -15,8 +15,9 @@
 //! `crates/sudoku-generator/tests/fixture_miner.rs`.
 
 use Technique::*;
-use sudoku_core::{CellSet, Grid, Unit, UnitKind, box_of, brute_force, cell_at, col_of, row_of, sees};
-use sudoku_solver::{Role, Solver, SolverConfig, Step, Technique};
+use std::collections::BTreeSet;
+use sudoku_core::{Candidate, CellSet, Grid, Unit, UnitKind, box_of, brute_force, cell_at, col_of, row_of, sees};
+use sudoku_solver::{Node, Role, Solver, SolverConfig, Step, Technique};
 
 struct Fixture {
     technique: Technique,
@@ -1024,13 +1025,133 @@ const COLORING_CHAINS_ALS_FORCING: &[Fixture] = &[
         "r9c3<>9",
         Some("r2c3+1"),
     ),
-    // any unit
+    // no unit, placement
     fixture(
         ForcingChain,
-        ".8.9............897.....51.......9....3...2....2415....1....4.53...8..9..697..8..",
-        "",
-        "r1c1<>1",
-        None,
+        "..12..5.....15.2.45.2.481.9.149.78...5381.947.9.4356121..5..39..2....4...3569.72.",
+        "r1c1-6 r2c1-6 r8c1-68 r8c3-8",
+        "r8c1=9",
+        Some("r8c1+6"),
+    ),
+    // no unit, elimination
+    fixture(
+        ForcingChain,
+        "..6.....797..2....42...7....6...14....3...6.8.4.269...6....8.....71..85.......31.",
+        "r1c4-3 r1c5-3 r1c6-3 r1c8-3 r4c1-8 r4c3-8 r4c4-57 r4c5-57 r4c8-3 r4c9-3 r5c1-57 r5c2-5 r5c8-7",
+        "r2c6<>4",
+        Some("r1c6+3"),
+    ),
+    // row, placement
+    fixture(
+        ForcingChain,
+        ".345..1262.9.1.574..542.938.23...485..1..2397..7...6123427..861..6....59..8....43",
+        "r9c4-9 r9c5-59 r9c6-59",
+        "r5c4=8",
+        Some("r9c4+9"),
+    ),
+    // row, elimination
+    fixture(
+        ForcingChain,
+        "...3.8.6...32.6.9865894..3.5....23878....9.2......4159.754.3.1..8.....4.4...2..7.",
+        "r1c7-2 r1c9-2 r4c2-16 r4c3-16 r5c2-46 r5c3-46 r5c4-16 r5c5-156 r6c4-6 r6c5-6 r8c5-5",
+        "r1c5<>7",
+        Some("r5c2+4"),
+    ),
+    // col, placement
+    fixture(
+        ForcingChain,
+        ".3265....867..35.2.59..2...7.3.6425.6.1..58.45.4.....39465.7.2.3.524...62.8..6..5",
+        "r3c7-7 r3c8-7 r3c9-7",
+        "r7c5=8",
+        Some("r3c9+7"),
+    ),
+    // col, elimination
+    fixture(
+        ForcingChain,
+        ".3265....867..35.2.59..2...7.3.6425.6.1..58.45.4.....39465.7.2.3.524...62.8..6..5",
+        "r3c7-7 r3c8-7 r3c9-7",
+        "r1c6<>1",
+        Some("r3c9+7"),
+    ),
+    // box, placement
+    fixture(
+        ForcingChain,
+        "..6.....797..2....42...7....6...14....3...6.8.4.269...6....8.....71..85.......31.",
+        "r1c4-3 r1c5-3 r1c6-3 r1c8-3 r4c1-8 r4c3-8 r4c4-57 r4c5-57 r4c8-3 r4c9-3 r5c1-57 r5c2-5 r5c8-7",
+        "r2c6=3",
+        Some("r1c6+3"),
+    ),
+    // box, elimination
+    fixture(
+        ForcingChain,
+        ".3265....867..35.2.59..2...7.3.6425.6.1..58.45.4.....39465.7.2.3.524...62.8..6..5",
+        "r3c7-7 r3c8-7 r3c9-7",
+        "r1c7<>1",
+        Some("r3c9+7"),
+    ),
+    // no unit, placement
+    fixture(
+        ForcingNet,
+        ".2.....3....3.8...1.39..4....9..217..65.8129..1..935......34.....1..97..8..16.3.9",
+        "r8c5-2",
+        "r1c3=8",
+        Some("r8c5+2"),
+    ),
+    // no unit, elimination
+    fixture(
+        ForcingNet,
+        ".2.....3....3.8...1.39..4....9..217..65.8129..1..935......34.....1..97..8..16.3.9",
+        "r8c5-2",
+        "r1c3<>6",
+        Some("r8c5+2"),
+    ),
+    // row, placement
+    fixture(
+        ForcingNet,
+        ".345..1262.9.1.574..542.938.23...485..1..2397..7...6123427..861..6....59..8.6..43",
+        "r9c4-9 r9c6-59",
+        "r9c1=5",
+        Some("r9c6+5"),
+    ),
+    // row, elimination
+    fixture(
+        ForcingNet,
+        ".2.....3....3.8...1.39..4....9..217..65.8129..1..935......34.....1..97..8..16.3.9",
+        "r8c5-2",
+        "r1c3<>7",
+        Some("r8c5+2"),
+    ),
+    // col, placement
+    fixture(
+        ForcingNet,
+        ".3265....867..35.2.59..2...7.3.6425.6.1..58.45.4.....39465.7.2.3.524...62.8..6..5",
+        "r3c7-7 r3c8-7 r3c9-7",
+        "r1c1=1",
+        Some("r3c9+7"),
+    ),
+    // col, elimination
+    fixture(
+        ForcingNet,
+        ".2.....3....3.8...1.39..4....9..217..65.8129..1..935......34.....1..97..8..16.3.9",
+        "r8c5-2",
+        "r1c9<>6",
+        Some("r8c5+2"),
+    ),
+    // box, placement
+    fixture(
+        ForcingNet,
+        "...3.8.6...32.6.9865894..3.5....23878..5.9.2......4159.754.3.1..8.....4.4...2..7.",
+        "r1c2-1 r1c7-2 r1c9-2 r2c2-1 r4c2-16 r4c3-16 r5c2-46 r5c3-46 r5c5-16 r6c4-6 r6c5-6 r7c7-2 r8c5-5",
+        "r2c1=1",
+        Some("r2c2+1"),
+    ),
+    // box, elimination
+    fixture(
+        ForcingNet,
+        ".345..1262.9.1.574..542.938.23...485..1..2397..7...6123427..861..6....59..8.6..43",
+        "r9c4-9 r9c6-59",
+        "r6c2<>8",
+        Some("r9c6+5"),
     ),
     // any unit
     fixture(
@@ -1459,6 +1580,98 @@ fn chain_links_follow_from_the_grid() {
         }
     }
     assert!(chains > 0 && loops > 0);
+}
+
+/// All candidates of a cell, or all places of a digit in a unit.
+fn regions(grid: &Grid) -> Vec<Vec<Candidate>> {
+    let cells = (0..81u8).map(|c| grid.candidates(c).iter().map(|d| Candidate::new(c, d)).collect());
+    let units = Unit::all().flat_map(|u| (1..=9u8).map(move |d| (u, d)));
+    let units = units.map(|(u, d)| grid.positions_in(d, u).iter().map(|c| Candidate::new(c, d)).collect());
+    // One left is a single, which needs no forcing.
+    cells.chain(units).filter(|r: &Vec<Candidate>| r.len() > 1).collect()
+}
+
+/// Follows a step's links from one assumption. Strong links lead from off to
+/// on, weak links from on to off. A node is only turned on if the causes
+/// drawn for it leave no other candidate in some cell or unit.
+fn follow(step: &Step, regions: &[Vec<Candidate>], assumption: (Node, bool), single_cause: bool) -> Vec<(Node, bool)> {
+    let mut known = vec![assumption];
+    loop {
+        let before = known.len();
+        for l in &step.links {
+            if known.contains(&(l.to, l.strong)) {
+                continue;
+            }
+            let causes: Vec<Node> = step
+                .links
+                .iter()
+                .filter(|o| (o.to, o.strong) == (l.to, l.strong) && known.contains(&(o.from, !l.strong)))
+                .map(|o| o.from)
+                .collect();
+            let leaves_only = |off: &[Node]| {
+                regions.iter().any(|r| {
+                    let is_in = |n: &Node, c: &Candidate| n.digit == c.digit && n.cells.contains(c.cell);
+                    l.to.candidates().all(|c| r.contains(&c))
+                        && r.iter().all(|c| is_in(&l.to, c) || off.iter().any(|n| is_in(n, c)))
+                })
+            };
+            let follows = if !l.strong {
+                causes.iter().any(|on| {
+                    let same_cell = on.cells == l.to.cells && on.cells.len() == 1 && on.digit != l.to.digit;
+                    same_cell || (on.digit == l.to.digit && l.to.cells.is_subset_of(on.cells.common_peers()))
+                })
+            } else if single_cause {
+                causes.iter().any(|&n| leaves_only(&[n]))
+            } else {
+                leaves_only(&causes)
+            };
+            if follows {
+                known.push((l.to, l.strong));
+            }
+        }
+        if known.len() == before {
+            return known;
+        }
+    }
+}
+
+/// Forcing chains and nets: the links alone prove the result, by
+/// contradiction or by covering every case. Chains need only one cause per
+/// conclusion; no net can do with that, or it would be a chain.
+#[test]
+fn forcing_links_prove_the_result() {
+    let mut checked = BTreeSet::new();
+    for f in COLORING_CHAINS_ALS_FORCING
+        .iter()
+        .filter(|f| matches!(f.technique, ForcingChain | ForcingNet))
+    {
+        let grid = build(f.grid, f.ops);
+        let regions = regions(&grid);
+        for step in steps(f.technique, &grid) {
+            let result = match (&step.placements[..], &step.eliminations[..]) {
+                ([p], []) => (Node::from(*p), true),
+                ([], [e]) => (Node::from(*e), false),
+                _ => panic!("more than one result: {step}"),
+            };
+            let proves = |single_cause: bool| {
+                let holds = |known: &[(Node, bool)], c: &Candidate, on: bool| known.contains(&((*c).into(), on));
+                let known = follow(&step, &regions, (result.0, !result.1), single_cause);
+                let conflict = known.iter().any(|&(n, on)| known.contains(&(n, !on)))
+                    || regions.iter().any(|r| r.iter().all(|c| holds(&known, c, false)));
+                let leads = |assumption| follow(&step, &regions, assumption, single_cause).contains(&result);
+                conflict
+                    || regions.iter().any(|r| r.iter().all(|&c| leads((c.into(), true))))
+                    || step
+                        .highlights
+                        .iter()
+                        .any(|&(c, _)| leads((c.into(), true)) && leads((c.into(), false)))
+            };
+            assert!(proves(false), "not proven: {step}");
+            assert_eq!(proves(true), f.technique == ForcingChain, "{step}");
+            checked.insert((f.technique, step.placements.is_empty()));
+        }
+    }
+    assert_eq!(checked.len(), 4, "placements and eliminations of both");
 }
 
 #[test]

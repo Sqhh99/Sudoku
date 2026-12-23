@@ -13,10 +13,10 @@ related:
 
 # Task List: HoDoKu → Rust/GPUI Migration
 
-- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P1-06` on branch `feat-grouped-chains`, stacked on PR #28 with `P1-05`)
+- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P1-07` on branch `feat-forcing-nets`, stacked on PR #29 with `P1-06` and PR #28 with `P1-05`)
 - **Goal:** Track remaining feature parity with the original Java [HoDoKu](../../HoDoKu)
   solver, trainer, and desktop app, alongside Rust/GPUI desktop polish.
-- **Current baseline (`main` plus `P1-05` and `P1-06`):** 56 solving techniques implemented in `sudoku-solver`
+- **Current baseline (`main` plus `P1-05` to `P1-07`):** 57 solving techniques implemented in `sudoku-solver`
   (`crates/sudoku-solver/src/technique.rs`), 5-level background puzzle generator, GPUI
   desktop app with independent notes, multi-cell selection, manual coloring, pairs
   filter, Set All Singles / Solve to Next Technique, progressive hints, Steps/Path/Stats
@@ -27,17 +27,17 @@ related:
 
 | Phase | Total | Done | In Progress | Todo | Blocked | Deferred | Cancelled |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Phase 1 — Solver Rating Parity | 8 | 6 | 0 | 2 | 0 | 0 | 0 |
+| Phase 1 — Solver Rating Parity | 8 | 7 | 0 | 1 | 0 | 0 | 0 |
 | Phase 2 — Trainer & Power-User Aids | 7 | 3 | 0 | 4 | 0 | 0 | 0 |
 | Phase 3 — Solver & Generator Config | 6 | 1 | 1 | 4 | 0 | 0 | 0 |
 | Phase 4 — Expert Techniques & Diagnostics | 8 | 0 | 0 | 8 | 0 | 0 | 0 |
 | Phase 5 — Ecosystem, Export & CLI | 5 | 0 | 0 | 5 | 0 | 0 | 0 |
 | Modernization — Desktop UX & Packaging | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **37** | **13** | **1** | **23** | **0** | **0** | **0** |
+| **Total** | **37** | **14** | **1** | **22** | **0** | **0** | **0** |
 
 ## Next up / Handoff notes
-- **Recommended next pick (Rating Parity):** `P1-07` (Forcing Chain vs. Forcing Net). The
-  `Node` type in `step.rs` can already carry groups. Measure its effect with `cargo run --release -p sudoku-generator --example technique_impact -- <Technique,...> 1000`.
+- **Recommended next pick (Rating Parity):** `P1-08` (Dual 2-String Kite and Dual Empty
+  Rectangle), the last open task of Phase 1. Measure its effect with `cargo run --release -p sudoku-generator --example technique_impact -- <Technique,...> 1000`.
 - **Recommended next picks (User Value):** `P2-05` (Learning / Practising training modes)
   or `P3-02` (Solver Profile Editor UI exposing `SolverConfig`).
 - **Resume context:** Migrated from `docs/hodoku-migration-roadmap.md` into the
@@ -67,10 +67,9 @@ these aligns puzzle ratings and solution paths closely with HoDoKu.
   - **HoDoKu ref:** `solver/TablingSolver.java`, `solver/GroupNode.java` (Unfair, 300, #5650).
   - Implemented in `crates/sudoku-solver/src/techniques/chains.rs` with group nodes (`Node` in `step.rs`), outlined on the board; passes the 500-puzzle soundness run ([plan](../plans/2026-12-23-grouped-nice-loop.md), [benchmark](../benchmarks/2026-12-23-grouped-nice-loop.md)).
   - ALS nodes in chains (off by default in HoDoKu when solving) are not included.
-- [ ] **P1-07** Split Forcing Chain vs. Forcing Net — `todo` · `P1`
-  - **HoDoKu ref:** `solver/TablingSolver.java` — `FORCING_CHAIN` (Extreme, 500, #8500) vs. `FORCING_NET` (Extreme, 700, #8600), separating Contradiction and Verity with full implication-table reporting.
-  - **Scope:** Refactor `crates/sudoku-solver/src/techniques/forcing.rs` (currently combines singles + 4 net techniques under a single `ForcingChain` variant at score 500) and support branching chain display in `step.rs` / UI.
-  - **Acceptance:** Distinct `ForcingChain` / `ForcingNet` ratings, soundness test passes, EN/JA/ZH strings added.
+- [x] **P1-07** Split Forcing Chain vs. Forcing Net — `done` (2026-12-23, [work log](../work-logs/2026-12-23-forcing-nets.md))
+  - **HoDoKu ref:** `solver/TablingSolver.java` — `FORCING_CHAIN` (Extreme, 500, #8500) vs. `FORCING_NET` (Extreme, 700, #8600), both by contradiction or verity.
+  - Implemented in `crates/sudoku-solver/src/techniques/forcing.rs` with one table of consequences per assumption; every step carries the links that prove it, drawn as branching chains. Passes the 500-puzzle soundness run ([plan](../plans/2026-12-23-forcing-nets.md), [benchmark](../benchmarks/2026-12-23-forcing-nets.md)).
 - [ ] **P1-08** Single-Digit Pattern Sub-Variants (Dual 2-String Kite & Dual Empty Rectangle) — `todo` · `P2`
   - **HoDoKu ref:** `solver/SingleDigitPatternSolver.java` (`DUAL_TWO_STRING_KITE`, `DUAL_EMPTY_RECTANGLE`).
   - **Acceptance:** Reported cleanly in `techniques/single_digit.rs`, soundness test passes, EN/JA/ZH strings added.

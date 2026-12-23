@@ -72,6 +72,7 @@ pub fn find(technique: Technique, grid: &Grid, out: &mut Collector) -> ControlFl
         FinnedFrankenXWing => fish::find_franken(grid, technique, 2, true, out),
         FinnedFrankenSwordfish => fish::find_franken(grid, technique, 3, true, out),
         ForcingChain => forcing::forcing_chain(grid, out),
+        ForcingNet => forcing::forcing_net(grid, out),
         BruteForce => forcing::brute_force(grid, out),
     }
 }
