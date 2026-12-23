@@ -2,6 +2,7 @@
 //! and orchestrates background work (generation and analysis).
 
 use crate::actions::*;
+use crate::board_style::{BoardPart, StylePart};
 use crate::game::{Game, InputMode, Notes, Validity};
 use crate::i18n::{Language, Locale, fill, tr};
 use crate::persistence;
@@ -11,10 +12,12 @@ use crate::ui::board::{CellPress, Flash, Reveal};
 use crate::ui::{liquid, motion};
 use crate::window_glass::WindowGlass;
 use gpui::{
-    App, ClipboardItem, Context, FocusHandle, Focusable, KeyDownEvent, PathPromptOptions, Task, Window, prelude::*,
+    App, ClipboardItem, Context, FocusHandle, Focusable, KeyDownEvent, PathPromptOptions, SharedString, Task, Window,
+    prelude::*,
 };
 use rand::SeedableRng;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -33,6 +36,8 @@ pub enum Panel {
     Steps,
     Path,
     Stats,
+    /// The selected cell, enlarged.
+    Cell,
 }
 
 /// Which steps the Steps tab lists.
@@ -91,6 +96,8 @@ pub enum Pending {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsPage {
     Appearance,
+    /// Colours, font and symbols of the board.
+    Board,
     Gameplay,
     /// Layout of the puzzles that are generated.
     Puzzles,
@@ -100,8 +107,9 @@ pub enum SettingsPage {
 }
 
 impl SettingsPage {
-    pub const ALL: [SettingsPage; 6] = [
+    pub const ALL: [SettingsPage; 7] = [
         Self::Appearance,
+        Self::Board,
         Self::Gameplay,
         Self::Puzzles,
         Self::Solver,
@@ -242,6 +250,10 @@ pub struct SudokuApp {
     pub(crate) rating: Computed<SolveResult>,
     /// The last search the player started, if any.
     pub(crate) backdoors: Option<Backdoors>,
+    /// What the palette of the Board settings changes.
+    pub(crate) style_part: StylePart,
+    /// Installed fonts, once the settings needed them.
+    pub(super) fonts: Option<Rc<[SharedString]>>,
     /// Rating of the rest of the puzzle; `None` if it cannot be solved.
     pub(crate) remaining: Computed<Option<(Difficulty, u32)>>,
 
@@ -376,6 +388,8 @@ impl SudokuApp {
             all_steps: Computed::Idle,
             rating: Computed::Idle,
             backdoors: None,
+            style_part: StylePart::Board(BoardPart::Givens),
+            fonts: None,
             remaining: Computed::Idle,
             cache: HashMap::new(),
             refills: HashMap::new(),
@@ -1574,7 +1588,7 @@ impl SudokuApp {
 
     /// Makes the window match the appearance, colour theme and effect in the
     /// settings.
-    fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Settings {
             appearance,
             color_theme,
@@ -1588,7 +1602,8 @@ impl SudokuApp {
                 .then(|| WindowGlass::new(window, cx))
                 .flatten();
         }
-        cx.set_global(Theme::new(color_theme, appearance, visual_effect));
+        let theme = Theme::new(color_theme, appearance, visual_effect);
+        cx.set_global(theme.with_board_style(&self.settings.board));
         cx.notify();
     }
 

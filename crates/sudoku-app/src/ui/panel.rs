@@ -37,6 +37,7 @@ impl SudokuApp {
             ("tab-steps", Panel::Steps, Icon::SearchCheck, t.tab_steps),
             ("tab-path", Panel::Path, Icon::Route, t.tab_path),
             ("tab-stats", Panel::Stats, Icon::Gauge, t.tab_stats),
+            ("tab-cell", Panel::Cell, Icon::ZoomIn, t.tab_cell),
         ] {
             tabs = tabs.child(
                 tab_button(id, ic, label, panel as u64, self.panel == panel, &theme)
@@ -51,6 +52,7 @@ impl SudokuApp {
                 Panel::Steps => self.render_steps_tab(&theme, t, cx),
                 Panel::Path => self.render_path_tab(&theme, t, cx),
                 Panel::Stats => self.render_stats_tab(&theme, t, cx).into_any_element(),
+                Panel::Cell => self.render_cell_tab(&theme, t, cx),
             }
         };
 
@@ -1050,7 +1052,7 @@ fn kpi(theme: &Theme, name: &'static str, value: String) -> gpui::Div {
         )
 }
 
-fn empty_state(theme: &Theme, ic: Icon, title: &str, text: &str) -> gpui::Div {
+pub(super) fn empty_state(theme: &Theme, ic: Icon, title: &str, text: &str) -> gpui::Div {
     div()
         .flex()
         .flex_col()

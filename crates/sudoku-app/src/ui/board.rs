@@ -3,6 +3,7 @@
 
 use crate::game::{Colors, Notes};
 use crate::theme::Theme;
+use crate::ui::components::symbol;
 use crate::ui::liquid::{self, Choice, MarkerStyle};
 use crate::ui::motion;
 use crate::ui::selection_outline::{outline_loops, paint_selection};
@@ -433,7 +434,13 @@ impl Board {
                     FontWeight::MEDIUM
                 })
                 .text_color(color)
-                .child(value.to_string());
+                .map(|el| match symbol(value, g.cell * 0.66, false, theme) {
+                    // A ring sets the givens apart, as their weight does.
+                    Some(circle) => {
+                        el.child(circle.when(given || conflict, |c| c.border(px(g.cell * 0.05)).border_color(color)))
+                    }
+                    None => el.child(value.to_string()),
+                });
             let just_placed = self.placed.filter(|(c, _)| *c == cell).map(|(_, serial)| serial as u32);
             el = match just_placed {
                 // A digit that breaks a rule shakes; any other lands with a
@@ -508,7 +515,21 @@ impl Board {
                 if mark != Mark::None {
                     inner = inner.font_weight(FontWeight::SEMIBOLD);
                 }
-                inner = inner.child(digit.to_string());
+                inner = match symbol(digit, slot * 0.58, false, theme) {
+                    // The ring's red may be the colour itself.
+                    Some(circle) if mark == Mark::Elimination => inner.child(
+                        circle
+                            .text_size(px(slot * 0.6))
+                            .line_height(px(slot * 0.58))
+                            .text_color(theme.on_symbol(digit))
+                            .child("×"),
+                    ),
+                    Some(circle) => {
+                        let ruled_out = mark == Mark::None && !allowed.contains(digit);
+                        inner.child(circle.when(ruled_out, |c| c.border(px(1.5)).border_color(theme.wrong_text)))
+                    }
+                    None => inner.child(digit.to_string()),
+                };
             }
             let mut slot_el = div()
                 .id(("cand", cell as u32 * 10 + digit as u32))
@@ -548,6 +569,7 @@ impl RenderOnce for Board {
             .size(px(g.size()))
             .rounded(px(BOARD_RADIUS))
             .bg(theme.board_lines)
+            .when_some(theme.board_font.clone(), |el, font| el.font_family(font))
             .shadow_lg();
         // Thin lines: each box gets its own backing so that only the gaps
         // between boxes show the thick line colour.

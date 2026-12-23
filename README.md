@@ -70,6 +70,7 @@ installed you can build with `--no-default-features` to precompile them.
   current game's progress, time, mistakes and hints. It also searches for backdoors: up to
   three digits or eliminations after which singles solve the rest. *Remaining difficulty*
   (Settings › Gameplay) rates what is left after every move.
+* **Cell** tab: the selected cell with large buttons for its digit, notes and colours.
 * Paste / copy puzzles (`⌘V` / `⌘C`, any common one-line or block format) and
   enter your own puzzles.
 * Exchange puzzles with other programs: *Share & export* in the game menu copies the
@@ -92,12 +93,14 @@ installed you can build with `--no-default-features` to precompile them.
   for the window on macOS 26 and later. A drop of glass flows to whatever the
   pointer is on, and selections, dialogs and panels move like a liquid too.
 * A settings dialog (gear icon, `⌘,`) with a section rail: Appearance (system /
-  light / dark, colour theme, window effect, minimalist mode, animations), Gameplay (candidates, conflicts, digit filter),
+  light / dark, colour theme, window effect, minimalist mode, animations), Board, Gameplay (candidates, conflicts, digit filter),
   New puzzles, Solver, Shortcuts (grouped keyboard commands) and General (language, settings files,
   reset to defaults).
 * Solver profile (Settings › Solver): choose which techniques solve and which are listed,
   drag them into another order, change their level and score, the highest score per level
   and the search limits. Ratings, hints and new puzzles follow the profile.
+* Board (Settings): your own colours and font for the digits, or colours instead of
+  digits, as in HoDoKu's ColorKu.
 * New puzzles (Settings): eight arrangements of the givens, or your own pattern.
 * Settings can be exported to a file and imported again. HoDoKu's `.hcfg` files work too;
   their solver options are used.
@@ -122,6 +125,7 @@ Inside the app:
 * `theme.rs` – colour themes (light and dark palettes) and window effects; views
   never hard-code colours. To add a theme, add its two palettes, a `ColorTheme`
   variant and its name in `i18n/`; tests check its contrast.
+* `board_style.rs` – the player's changes to the board's colours and font.
 * `i18n/` – one `Strings` table per language (`en.rs`, `ja.rs`, `zh.rs`); views
   never hard-code text. To add a language, copy `en.rs`, translate it and add a
   `Language` variant. Step notation from the solver (`r1c2<>5`, chains) is
@@ -134,7 +138,8 @@ Inside the app:
 * `ui/app.rs` – root view: state, input handling, background generation and analysis.
 * `ui/board.rs` – the board, candidate highlighting and chain arrows.
 * `ui/layout.rs`, `ui/panel.rs`, `ui/overlays.rs`, `ui/files.rs`, `ui/solver_settings.rs`,
-  `ui/puzzle_settings.rs`, `ui/training.rs`, `ui/savepoints.rs`, `ui/components.rs` – the rest of the UI.
+  `ui/puzzle_settings.rs`, `ui/training.rs`, `ui/savepoints.rs`,
+  `ui/board_settings.rs`, `ui/cell_tab.rs`, `ui/components.rs` – the rest of the UI.
 
 ### Command line
 
@@ -204,5 +209,5 @@ write settings or saved games.
 
 ## Not (yet) ported from HoDoKu
 
-The booklet printer and ColorKu mode. See
+The booklet printer. See
 `docs/tasks/2026-12-12-hodoku-migration.md` for the full list.

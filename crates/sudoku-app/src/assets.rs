@@ -32,6 +32,7 @@ macro_rules! icons {
 
 icons! {
     Bookmark => "bookmark",
+    Brush => "brush",
     Brain => "brain",
     Check => "check",
     ChevronDown => "chevron-down",
@@ -80,6 +81,7 @@ icons! {
     TriangleAlert => "triangle-alert",
     Trophy => "trophy",
     Undo => "undo-2",
+    ZoomIn => "zoom-in",
     X => "x",
 }
 

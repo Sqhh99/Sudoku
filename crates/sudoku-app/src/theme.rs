@@ -1,6 +1,9 @@
 //! Colour themes, each in light and dark, and window materials.
 
-use gpui::{App, BoxShadow, Global, Hsla, Pixels, Rgba, WindowAppearance, WindowBackgroundAppearance, px, rgb};
+use crate::board_style::{BoardPart, BoardStyle};
+use gpui::{
+    App, BoxShadow, Global, Hsla, Pixels, Rgba, SharedString, WindowAppearance, WindowBackgroundAppearance, px, rgb,
+};
 use sudoku_solver::{Difficulty, Role};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -571,6 +574,11 @@ pub struct Theme {
 
     /// Manual colouring swatches, in pairs (1/2, 3/4, 5/6).
     pub palette: [Hsla; 6],
+
+    /// Colours that stand for the digits, if the player wants them.
+    pub symbols: Option<[Hsla; 9]>,
+    /// Font of the board, if not the one of the app.
+    pub board_font: Option<SharedString>,
 }
 
 impl Global for Theme {}
@@ -713,7 +721,63 @@ impl Theme {
             elimination: c(0xef4444),
             link: danger,
             palette: SWATCHES.map(c),
+            symbols: None,
+            board_font: None,
             glass,
+        }
+    }
+
+    /// With the player's changes to the board.
+    pub fn with_board_style(mut self, style: &BoardStyle) -> Self {
+        if let Some(cell) = style.color(BoardPart::Cells, self.appearance) {
+            self.cell = cell;
+            self.cell_peer = cell.blend(self.accent.opacity(0.08));
+            self.cell_same_digit = cell.blend(self.accent.opacity(0.25));
+        }
+        let parts = [
+            (BoardPart::Givens, &mut self.given_text),
+            (BoardPart::Digits, &mut self.value_text),
+            (BoardPart::Notes, &mut self.candidate_text),
+            (BoardPart::Selected, &mut self.cell_same_digit),
+            (BoardPart::BoxLines, &mut self.board_lines),
+            (BoardPart::CellLines, &mut self.board_thin_lines),
+        ];
+        for (part, target) in parts {
+            if let Some(color) = style.color(part, self.appearance) {
+                *target = color;
+            }
+        }
+        self.symbols = style.show_symbols.then(|| style.symbol_colors());
+        self.board_font = style.font.clone();
+        self
+    }
+
+    /// The board's colour for a part.
+    pub fn board_part(&self, part: BoardPart) -> Hsla {
+        match part {
+            BoardPart::Givens => self.given_text,
+            BoardPart::Digits => self.value_text,
+            BoardPart::Notes => self.candidate_text,
+            BoardPart::Cells => self.cell,
+            BoardPart::Selected => self.cell_same_digit,
+            BoardPart::BoxLines => self.board_lines,
+            BoardPart::CellLines => self.board_thin_lines,
+        }
+    }
+
+    /// Text on the colour that stands for `digit`.
+    pub fn on_symbol(&self, digit: u8) -> Hsla {
+        let symbols = self.symbols.unwrap_or([self.text; 9]);
+        Self::text_on(symbols[usize::from(digit.clamp(1, 9) - 1)])
+    }
+
+    /// Black or white, whichever is easier to read on an opaque `color`.
+    pub fn text_on(color: Hsla) -> Hsla {
+        let Rgba { r, g, b, .. } = color.into();
+        if 0.299 * r + 0.587 * g + 0.114 * b > 0.6 {
+            gpui::black()
+        } else {
+            gpui::white()
         }
     }
 

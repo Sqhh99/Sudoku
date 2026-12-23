@@ -458,3 +458,25 @@ pub fn segmented(theme: &Theme) -> gpui::Div {
         .border_1()
         .border_color(theme.border)
 }
+
+/// What stands for `digit`: its colour as a circle if the player wants
+/// colours, else nothing. `label` writes the digit into the circle.
+pub fn symbol(digit: u8, size: f32, label: bool, theme: &Theme) -> Option<gpui::Div> {
+    let color = theme.symbols?[usize::from(digit.clamp(1, 9) - 1)];
+    Some(
+        div()
+            .size(px(size))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .bg(color)
+            .when(label, |el| {
+                el.text_size(px(size * 0.5))
+                    .line_height(px(size))
+                    .text_color(Theme::text_on(color))
+                    .child(digit.to_string())
+            }),
+    )
+}

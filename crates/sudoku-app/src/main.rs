@@ -5,6 +5,7 @@
 
 mod actions;
 mod assets;
+mod board_style;
 mod game;
 mod i18n;
 mod menus;
@@ -55,7 +56,8 @@ fn main() {
                 let appearance = settings
                     .appearance
                     .unwrap_or(Appearance::from_window(window.appearance()));
-                cx.set_global(Theme::new(settings.color_theme, appearance, settings.visual_effect));
+                let theme = Theme::new(settings.color_theme, appearance, settings.visual_effect);
+                cx.set_global(theme.with_board_style(&settings.board));
                 cx.set_global(crate::ui::liquid::Liquid::default());
                 cx.new(|cx| SudokuApp::new(settings, persist, window, cx))
             });
