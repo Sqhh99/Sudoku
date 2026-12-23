@@ -44,12 +44,12 @@ Techniques that took more than 2 ms at worst, with ALS-XY-Chain (on by default) 
 | Finned Mutant Squirmbag | 3,985 | 29.1 | 90 |
 | Finned Mutant Whale | 3,441 | 29.7 | 126 |
 | Finned Mutant Leviathan | 2,710 | 22.9 | 166 |
-| Kraken Fish Type 1 | 4,049 | 2.0 | 6 |
-| Kraken Fish Type 2 | 8,977 | 3.0 | 11 |
+| Kraken Fish Type 1 | 6,992 | 2.3 | 13 |
+| Kraken Fish Type 2 | 9,833 | 4.1 | 23 |
 
 **Soundness (500 puzzles):** every step agreed with the solution. The techniques that are off were
 checked in one state of four; the rarest were Dual 2-String Kite (24), Leviathan (37) and Sashimi
-Leviathan (42).
+Leviathan (42). The chains of Kraken fish were completed afterwards; 200 puzzles passed then.
 
 ## 3. Analysis & Takeaways
 - Only finned mutant fish of size 4 and more are slow; everything else is cheaper than or close to

@@ -211,9 +211,10 @@ struct Table {
 }
 
 impl Table {
-    /// Follows the rules breadth first, so that proofs are short. Once there
-    /// is a conflict, only conclusions just as close are added.
-    fn new(rules: &Rules, assumption: Statement) -> Self {
+    /// Follows the rules breadth first, so that proofs are short. With
+    /// `stop_at_conflict`, only conclusions just as close as the first
+    /// conflict are added.
+    fn new(rules: &Rules, assumption: Statement, stop_at_conflict: bool) -> Self {
         let mut cause = vec![Cause::Unknown; rules.nodes.len() * 2];
         let mut order = vec![assumption];
         let mut conflicts = Vec::new();
@@ -224,7 +225,7 @@ impl Table {
         let mut level_end = 1;
         while next < order.len() {
             if next == level_end {
-                if !conflicts.is_empty() {
+                if stop_at_conflict && !conflicts.is_empty() {
                     break;
                 }
                 level_end = order.len();
@@ -327,7 +328,7 @@ impl Forcing {
     fn new(grid: &Grid, net: bool) -> Self {
         let rules = Rules::new(grid, net);
         let assumptions = rules.candidates as Statement * 2;
-        let tables: Vec<Table> = (0..assumptions).map(|s| Table::new(&rules, s)).collect();
+        let tables: Vec<Table> = (0..assumptions).map(|s| Table::new(&rules, s, true)).collect();
         let proofs = vec![None; tables.len()];
         let mut forcing = Self { rules, tables, proofs };
         forcing.find_verities();
@@ -593,7 +594,7 @@ impl Kraken {
             }
         }
         let tables: Vec<Table> = (0..rules.candidates as Statement)
-            .map(|n| Table::new(&rules, n * 2 + 1))
+            .map(|n| Table::new(&rules, n * 2 + 1, false))
             .collect();
         let off = tables
             .iter()

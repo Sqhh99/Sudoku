@@ -50,8 +50,21 @@ As in the [plan](../plans/2026-12-23-expert-techniques.md).
 - [x] `VALIDITY_PUZZLES=500` `solver_validity` (release) — pass, every new technique occurred
 - [x] Offscreen snapshot of a Death Blossom: stem, two petals, links and eliminations
 
-Not verified: HoDoKu itself was not run. The comparison of fish with their definition covers sizes
-2 and 3. The Japanese and Chinese texts have not been checked by a native speaker.
+**Comparison with HoDoKu** (a copy built from `HoDoKu/src` with JDK 17 in a temporary directory):
+- Catalogue: level, score, search order and default state of all 91 of its techniques match.
+- Ratings of 1,000 random minimal puzzles: the same level for 962. Most of the others swap Unfair
+  and Extreme; scores differ more often, because equal steps are taken in another order.
+- Every elimination per technique: Franken fish of size 2–4 match exactly (37 positions), mutant
+  fish of size 2 and 3 too (114 positions).
+- Kraken fish first missed half of what HoDoKu finds in Type 1, because chains were not followed
+  past a contradiction. Fixed; now nothing HoDoKu finds is missing (1,299 in Type 1, 1,559 in
+  Type 2).
+- Death Blossom: 294 in common, 7 only in each program. Our almost locked sets have at most five
+  cells.
+
+The final code passed the soundness run again with 200 puzzles.
+
+Not verified: fish of size 5–7 and the duals were not compared with HoDoKu. The Japanese and Chinese texts have not been checked by a native speaker.
 
 ## 5. Open items
 - Until `P3-02`, only Death Blossom is visible in the app (in the Steps tab).
