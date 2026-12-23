@@ -294,6 +294,7 @@ fn technique(t: Technique) -> &'static str {
         FinnedFrankenXWing => "フィン付きフランケン X-ウィング",
         FinnedFrankenSwordfish => "フィン付きフランケンソードフィッシュ",
         ForcingChain => "フォーシングチェーン",
+        ForcingNet => "フォーシングネット",
         BruteForce => "総当たり",
     }
 }
@@ -364,7 +365,10 @@ fn technique_summary(t: Technique) -> &'static str {
         FinnedFrankenXWing | FinnedFrankenSwordfish => {
             "ブロックも使う「フィン」付きのフィッシュです。フィッシュかフィンのどちらかが真なので、どちらの場合も入らないマスからその数字を除去できます。"
         }
-        ForcingChain => "仮定から結果をたどると、矛盾または確定する数字に行き着きます。",
+        ForcingChain => "仮定からチェーンをたどると矛盾に行き着くか、考えられるすべての場合が同じ結果になります。",
+        ForcingNet => {
+            "フォーシングチェーンに似ていますが、いくつかの結論を組み合わせて次の結論を導くため、チェーンが枝分かれし、合流します。"
+        }
         BruteForce => "論理的な手筋が見つからないため、答えの数字を直接配置します。",
     }
 }

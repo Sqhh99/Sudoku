@@ -286,6 +286,7 @@ fn technique(t: Technique) -> &'static str {
         FinnedFrankenXWing => "鳍弗兰肯 X 翼",
         FinnedFrankenSwordfish => "鳍弗兰肯剑鱼",
         ForcingChain => "强制链",
+        ForcingNet => "强制网",
         BruteForce => "暴力猜解",
     }
 }
@@ -340,7 +341,8 @@ fn technique_summary(t: Technique) -> &'static str {
         FinnedFrankenXWing | FinnedFrankenSwordfish => {
             "用到宫且带有额外“鳍”的鱼：鱼成立或某个鳍为真，两种情况下都被排除的格子可删除该数字。"
         }
-        ForcingChain => "沿着某个假设推导下去，会得到矛盾或确定的数字。",
+        ForcingChain => "从某个假设出发沿链推导会得到矛盾，或者所有可能的情况都得到同一个结果。",
+        ForcingNet => "与强制链类似，但有些结论需要由前面的多个结论共同推出，因此链会分叉与汇合。",
         BruteForce => "没有可用的逻辑技巧，直接填入答案数字。",
     }
 }

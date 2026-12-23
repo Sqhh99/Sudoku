@@ -185,6 +185,7 @@ techniques! {
     FinnedFrankenXWing => "Finned Franken X-Wing", FinnedFrankenFish, Unfair, 390;
     FinnedFrankenSwordfish => "Finned Franken Swordfish", FinnedFrankenFish, Unfair, 410;
     ForcingChain => "Forcing Chain", LastResort, Extreme, 500;
+    ForcingNet => "Forcing Net", LastResort, Extreme, 700;
     BruteForce => "Brute Force", LastResort, Extreme, 10000;
 }
 
