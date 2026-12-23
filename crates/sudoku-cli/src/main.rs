@@ -2,6 +2,7 @@
 
 mod input;
 mod parallel;
+mod print;
 mod query;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -57,6 +58,10 @@ enum Command {
         #[arg(short, long, value_enum, default_value = "givens")]
         to: TextFormat,
     },
+    /// Save a picture of a puzzle as a PNG file
+    Picture(print::Picture),
+    /// Make a PDF file with puzzles and their solutions
+    Print(print::Print),
     /// Check the solver against a library of steps in HoDoKu's format
     Test {
         /// File with one case per line; `-` for standard input
@@ -212,6 +217,8 @@ fn run(cli: Cli) -> Result<bool, String> {
             }
             Ok(true)
         }
+        Command::Picture(args) => print::run_picture(&args, config),
+        Command::Print(args) => print::run_print(&args, config),
         Command::Test { file } => run_test(&file, config),
         Command::Techniques => {
             list_techniques(&config);

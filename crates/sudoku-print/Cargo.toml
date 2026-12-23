@@ -1,0 +1,17 @@
+[package]
+name = "sudoku-print"
+description = "Pictures and printable documents of Sudoku puzzles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sudoku-core.workspace = true
+sudoku-solver.workspace = true
+flate2 = "1.1"
+pdf-writer = "0.16"
+resvg = { version = "0.49", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
+
+[lints]
+workspace = true

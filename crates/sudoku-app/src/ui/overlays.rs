@@ -98,6 +98,7 @@ impl SudokuApp {
         let card = if let Some(pending) = self.pending {
             let (title, text) = match pending {
                 Pending::Level(d) => (fill(t.generating, &[&(t.difficulty_name)(d)]), t.generating_detail),
+                Pending::Booklet => (t.making_booklet.to_string(), t.making_booklet_detail),
                 Pending::Exercise => (t.searching_exercise.to_string(), t.searching_exercise_detail),
             };
             card.items_center()
@@ -120,6 +121,7 @@ impl SudokuApp {
                 MenuPage::History => self.render_menu_history(&theme, t, cx).into_any_element(),
                 MenuPage::Share => self.render_menu_share(&theme, t, cx).into_any_element(),
                 MenuPage::Training => self.render_menu_training(&theme, t, cx).into_any_element(),
+                MenuPage::Print => self.render_menu_print(&theme, t, cx).into_any_element(),
                 MenuPage::Savepoints => self.render_menu_savepoints(&theme, t, cx).into_any_element(),
             };
             // Deeper pages come in from the right, the main page from the left.
@@ -279,6 +281,16 @@ impl SudokuApp {
                         .on_click(cx.listener(|this, _, _, cx| this.set_menu_page(MenuPage::Savepoints, cx))),
                     )
                 })
+                .child(
+                    menu_row(
+                        "menu-print",
+                        theme,
+                        icon(Icon::Printer, px(15.), theme.text_muted),
+                        t.print,
+                        "",
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.set_menu_page(MenuPage::Print, cx))),
+                )
                 .when(has_puzzle, |el| {
                     el.child(
                         menu_row(
