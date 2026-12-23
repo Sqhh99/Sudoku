@@ -1,0 +1,2 @@
+# Test data must keep the line endings of the programs that wrote it.
+crates/sudoku-formats/tests/data/** -text

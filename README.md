@@ -61,9 +61,14 @@ installed you can build with `--no-default-features` to precompile them.
 * **Path** tab: the logical solution from the current position as a timeline,
   with a difficulty breakdown and a "key techniques only" filter.
 * **Stats** tab: difficulty, score, the techniques the puzzle requires and the
-  current game's progress, time, mistakes and hints.
+  current game's progress, time, mistakes and hints. It also searches for backdoors: up to
+  three digits or eliminations after which singles solve the rest.
 * Paste / copy puzzles (`⌘V` / `⌘C`, any common one-line or block format) and
   enter your own puzzles.
+* Exchange puzzles with other programs: *Share & export* in the game menu copies the
+  position as text (with candidates, with the next step, in HoDoKu's library format or
+  for SimpleSudoku), and `⌘O` / `⌘S` open and save HoDoKu's `.hsol`, SimpleSudoku's
+  `.ss` and text files.
 * English, Japanese (日本語) and Simplified Chinese (简体中文), including
   technique names and explanations. The system language is used by default;
   switch with the language button or `L`.
@@ -97,8 +102,9 @@ installed you can build with `--no-default-features` to precompile them.
 | --- | --- |
 | `crates/sudoku-core` | Grid model: bit sets, units/peers, `Grid` (values, givens, candidates), parsing and a fast brute-force solver. |
 | `crates/sudoku-solver` | Human-style techniques, `Step` (deduction + highlighting data), `Solver` (hint, all steps, solve and rate). |
-| `crates/sudoku-formats` | Reading HoDoKu's file formats. |
-| `crates/sudoku-generator` | Random grids, minimal puzzles and generation for a target difficulty; `examples/sudoku_cli.rs` CLI. |
+| `crates/sudoku-formats` | Puzzles as text and files (HoDoKu, SimpleSudoku), HoDoKu's settings files. |
+| `crates/sudoku-generator` | Random grids, minimal puzzles and generation for a target difficulty. |
+| `crates/sudoku-cli` | Command line tool for puzzles and puzzle collections. |
 | `crates/sudoku-app` | The GPUI desktop app. |
 
 Inside the app:
@@ -119,8 +125,24 @@ Inside the app:
 * `assets.rs` – embedded icons.
 * `ui/app.rs` – root view: state, input handling, background generation and analysis.
 * `ui/board.rs` – the board, candidate highlighting and chain arrows.
-* `ui/layout.rs`, `ui/panel.rs`, `ui/overlays.rs`, `ui/solver_settings.rs`,
+* `ui/layout.rs`, `ui/panel.rs`, `ui/overlays.rs`, `ui/files.rs`, `ui/solver_settings.rs`,
   `ui/components.rs` – the rest of the UI.
+
+### Command line
+
+`cargo run --release -p sudoku-cli -- <command>` works on single puzzles and on files with one
+puzzle per line, using all cores:
+
+```sh
+sudoku-cli generate hard -n 10 --with x-wing     # puzzles that need an X-Wing
+sudoku-cli solve --stats -f puzzles.txt          # rate a collection
+sudoku-cli solve --path <puzzle>                 # every step of the solution
+sudoku-cli filter --level unfair --with xy-chain=2.. -f puzzles.txt
+```
+
+There are also `sort`, `steps`, `backdoors`, `convert`, `techniques` and `test`, which checks the
+solver against a library of steps in HoDoKu's format. `--config` takes a solver profile: exported
+settings or a `.hcfg` file. See `--help`.
 
 ### Techniques
 

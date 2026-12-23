@@ -164,6 +164,18 @@ impl Game {
         }
     }
 
+    /// Starts from a position that may already hold digits and eliminated
+    /// candidates besides the givens. Without givens, all digits count as
+    /// such.
+    pub fn from_position(position: &Grid) -> Self {
+        if position.givens().is_empty() {
+            return Self::new(Grid::from_values(position.values()));
+        }
+        let mut game = Self::new(position.puzzle());
+        game.grid = position.clone();
+        game
+    }
+
     pub fn grid(&self) -> &Grid {
         &self.grid
     }
@@ -776,5 +788,21 @@ mod tests {
     fn clock_formats() {
         let c = Clock::default();
         assert_eq!(c.format(), "00:00");
+    }
+
+    #[test]
+    fn positions_keep_their_progress() {
+        let line = ":0000:x:1+97+4+6+2+5386..8...9.....+9.2..97.........+16.94.3...5...2+93..7+58+9+1+2+7+19..46+85.5.+91+6+34+7:643::";
+        let position = sudoku_formats::text::read(line).unwrap();
+        let game = Game::from_position(&position);
+        assert_eq!(game.grid(), &position);
+        assert_eq!(game.validity(), Validity::Unique);
+        assert!(!game.can_undo());
+        // Only the givens stay after a restart.
+        let mut restarted = game.clone();
+        restarted.restart();
+        assert_eq!(restarted.grid(), &position.puzzle());
+        // The save file holds everything as well.
+        assert_eq!(Game::from_save(&game.to_save()).unwrap().grid(), &position);
     }
 }

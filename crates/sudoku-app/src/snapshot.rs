@@ -258,11 +258,12 @@ impl SudokuApp {
             "pause" => self.toggle_pause(cx),
             "fill" => self.fill_notes(cx),
             "menu" => self.open_menu(cx),
-            // `menupage:new|history|main`
+            // `menupage:new|history|share|main`
             "menupage" => {
                 self.menu_page = match arg {
                     "new" => crate::ui::app::MenuPage::NewGame,
                     "history" => crate::ui::app::MenuPage::History,
+                    "share" => crate::ui::app::MenuPage::Share,
                     _ => crate::ui::app::MenuPage::Main,
                 }
             }
@@ -275,8 +276,17 @@ impl SudokuApp {
                     _ => None,
                 }
             }
+            "openfile" => self.load_file(std::fs::read(arg).ok().as_deref(), cx),
+            // `backdoors:cells|candidates`
+            "backdoors" => {
+                let kind = match arg {
+                    "candidates" => sudoku_solver::BackdoorKind::Candidates,
+                    _ => sudoku_solver::BackdoorKind::Cells,
+                };
+                self.search_backdoors(kind, cx);
+            }
             "puzzle" => {
-                if let Ok(grid) = sudoku_core::Grid::parse(arg) {
+                if let Ok(grid) = sudoku_formats::text::read(arg) {
                     self.load_custom_for_snapshot(grid, cx);
                 }
             }

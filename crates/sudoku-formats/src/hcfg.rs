@@ -4,7 +4,7 @@
 //! table of techniques. Only the solver's part is read; appearance and the
 //! progress options have no counterpart here.
 
-use crate::java::{changed_flag, elements, number_property, property};
+use crate::java::{changed_flag_property, elements, number_property, property};
 use roxmltree::{Document, Node};
 use sudoku_solver::Technique::{self, *};
 use sudoku_solver::{Difficulty, Limit, SolverConfig};
@@ -138,7 +138,7 @@ pub fn read(text: &str) -> Option<SolverConfig> {
             limit.set(&mut config.limits, value);
         }
     }
-    config.limits.als_overlap = changed_flag(options, "allowAlsOverlap", false);
+    config.limits.als_overlap = changed_flag_property(options, "allowAlsOverlap", false);
     Some(config)
 }
 
@@ -154,10 +154,10 @@ fn read_techniques(steps: Node, config: &mut SolverConfig) {
         // HoDoKu has one entry for both types of Kraken Fish.
         let same = |t: Technique| t == entry.0 || (entry.0 == KrakenFish1 && t == KrakenFish2);
         for rule in config.rules.iter_mut().filter(|r| same(r.technique)) {
-            rule.solve = changed_flag(step, "enabled", rule.solve);
+            rule.solve = changed_flag_property(step, "enabled", rule.solve);
             // Unlike HoDoKu, the default here is to list what is solved with.
             rule.list = match property(step, "allStepsEnabled") {
-                Some(_) => changed_flag(step, "allStepsEnabled", entry.2),
+                Some(_) => changed_flag_property(step, "allStepsEnabled", entry.2),
                 None => rule.list || rule.solve,
             };
             let level = number_property(step, "level").and_then(|l| usize::try_from(l - 1).ok());

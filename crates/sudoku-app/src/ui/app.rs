@@ -18,9 +18,14 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use sudoku_core::{Cell, CellSet, DigitSet, Grid, Unit, col_of, row_of, units_of};
+use sudoku_core::{Candidate, Cell, CellSet, DigitSet, Grid, Unit, col_of, row_of, units_of};
+use sudoku_formats::puzzle_file::FileKind;
+use sudoku_formats::text;
 use sudoku_generator::{Generated, GeneratorOptions, generate};
-use sudoku_solver::{Category, Difficulty, SolveResult, Solver, SolverConfig, Step, Technique};
+use sudoku_solver::{
+    BackdoorKind, Category, Difficulty, MAX_BACKDOOR_SIZE, SolveResult, Solver, SolverConfig, Step, Technique,
+    find_backdoors,
+};
 
 /// Tabs of the side panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +71,8 @@ pub enum MenuPage {
     Main,
     NewGame,
     History,
+    /// Copying and saving the puzzle in other formats.
+    Share,
 }
 
 /// Sections of the settings dialog, in the order of its navigation rail.
@@ -147,6 +154,14 @@ impl<T> Computed<T> {
     }
 }
 
+/// The search for backdoors in the Stats tab.
+pub struct Backdoors {
+    pub kind: BackdoorKind,
+    pub found: Computed<Vec<Vec<Candidate>>>,
+    /// Stops the search early.
+    cancel: Arc<AtomicBool>,
+}
+
 /// The side panel sliding open or shut.
 #[derive(Clone, Copy, Debug)]
 pub struct PanelMotion {
@@ -210,6 +225,8 @@ pub struct SudokuApp {
     pub(crate) all_steps: Computed<Vec<Step>>,
     /// Rating of the puzzle from its start position.
     pub(crate) rating: Computed<SolveResult>,
+    /// The last search the player started, if any.
+    pub(crate) backdoors: Option<Backdoors>,
 
     cache: HashMap<Difficulty, Generated>,
     /// Background generators, with a flag to stop them early.
@@ -250,6 +267,7 @@ impl Drop for SudokuApp {
         for (_, cancel) in self.refills.values() {
             cancel.store(true, Ordering::Relaxed);
         }
+        self.cancel_backdoors();
     }
 }
 
@@ -336,6 +354,7 @@ impl SudokuApp {
             path: Computed::Idle,
             all_steps: Computed::Idle,
             rating: Computed::Idle,
+            backdoors: None,
             cache: HashMap::new(),
             refills: HashMap::new(),
             solver_task: None,
@@ -396,6 +415,7 @@ impl SudokuApp {
     /// Called after every change to the game grid.
     fn edited(&mut self, cx: &mut Context<Self>) {
         self.revision += 1;
+        self.cancel_backdoors();
         self.hint = None;
         self.hint_task = None;
         self.preview = None;
@@ -723,6 +743,7 @@ impl SudokuApp {
         self.all_steps = Computed::Idle;
         self.expanded_step_groups.clear();
         self.rating = Computed::Idle;
+        self.cancel_backdoors();
         if self.game.validity() == Validity::Unique {
             self.game.clock.start();
         }
@@ -732,7 +753,7 @@ impl SudokuApp {
     }
 
     /// The solver with the player's profile.
-    fn solver(&self) -> Solver {
+    pub(super) fn solver(&self) -> Solver {
         Solver::new(self.settings.solver.clone())
     }
 
@@ -758,9 +779,10 @@ impl SudokuApp {
         self.rating = Computed::Running(task);
     }
 
-    /// Loads a puzzle given by the player (pasted or typed in) and rates it.
-    fn load_custom(&mut self, puzzle: Grid, cx: &mut Context<Self>) {
-        let game = Game::new(puzzle);
+    /// Loads a puzzle given by the player (pasted, typed in or from a file)
+    /// with the progress in it, and rates it.
+    pub(crate) fn load_custom(&mut self, puzzle: Grid, cx: &mut Context<Self>) {
+        let game = Game::from_position(&puzzle);
         match game.validity() {
             Validity::Invalid => {
                 self.show_toast(tr(cx).toast_no_solution, cx);
@@ -867,6 +889,52 @@ impl SudokuApp {
             }
             _ => {}
         }
+    }
+
+    /// Searches the current position for backdoors.
+    pub(crate) fn search_backdoors(&mut self, kind: BackdoorKind, cx: &mut Context<Self>) {
+        // Wrong digits have no backdoors; say so at the price of a hint.
+        if !self.can_use_solving_aids() || self.reveal_wrong_entry(cx) {
+            cx.notify();
+            return;
+        }
+        self.cancel_backdoors();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let grid = self.game.grid().clone();
+        let revision = self.revision;
+        let job = cx.background_spawn({
+            let cancel = cancel.clone();
+            async move { find_backdoors(&grid, kind, MAX_BACKDOOR_SIZE, &cancel) }
+        });
+        let task = cx.spawn(async move |this, cx| {
+            let value = job.await.unwrap_or_default();
+            let _ = this.update(cx, |this, cx| {
+                if let Some(search) = &mut this.backdoors {
+                    search.found = Computed::Ready { revision, value };
+                }
+                cx.notify();
+            });
+        });
+        self.backdoors = Some(Backdoors {
+            kind,
+            found: Computed::Running(task),
+            cancel,
+        });
+        cx.notify();
+    }
+
+    fn cancel_backdoors(&mut self) {
+        if let Some(search) = self.backdoors.take() {
+            search.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Selects the cells of a backdoor on the board.
+    pub(crate) fn select_backdoor(&mut self, backdoor: &[Candidate], cx: &mut Context<Self>) {
+        self.selection = backdoor.iter().map(|c| c.cell).collect();
+        self.cursor = backdoor.last().map(|c| c.cell);
+        self.filter_digit = None;
+        cx.notify();
     }
 
     pub(crate) fn set_panel(&mut self, panel: Panel, cx: &mut Context<Self>) {
@@ -1685,7 +1753,7 @@ impl SudokuApp {
             .read_from_clipboard()
             .and_then(|item| item.text())
             .unwrap_or_default();
-        match Grid::parse(&text) {
+        match text::read(&text) {
             Ok(grid) => {
                 self.editor = None;
                 self.load_custom(grid, cx);
@@ -1740,6 +1808,8 @@ impl Render for SudokuApp {
             .on_action(cx.listener(|this, _: &MoveRight, _, cx| this.move_selection(0, 1, cx)))
             .on_action(cx.listener(|this, _: &CopyPuzzle, _, cx| this.copy_puzzle(cx)))
             .on_action(cx.listener(|this, _: &PastePuzzle, _, cx| this.paste_puzzle(cx)))
+            .on_action(cx.listener(|this, _: &OpenFile, _, cx| this.open_file(cx)))
+            .on_action(cx.listener(|this, _: &SaveFile, _, cx| this.save_file(FileKind::Hodoku, cx)))
             .on_action(cx.listener(|this, _: &TogglePause, _, cx| this.toggle_pause(cx)))
             .on_action(cx.listener(|this, _: &ToggleTheme, window, cx| this.toggle_theme(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleCandidates, _, cx| this.toggle_auto_candidates(cx)))

@@ -16,6 +16,8 @@ pub fn install(cx: &mut App) {
         ]),
         Menu::new(t.menu_game).items([
             MenuItem::action(t.menu_new_game, NewGame),
+            MenuItem::action(t.open_file, OpenFile),
+            MenuItem::action(t.save_as, SaveFile),
             MenuItem::action(t.restart, Restart),
             MenuItem::separator(),
             MenuItem::action(t.copy_puzzle, CopyPuzzle),

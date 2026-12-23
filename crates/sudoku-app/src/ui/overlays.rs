@@ -118,6 +118,7 @@ impl SudokuApp {
                 MenuPage::Main => self.render_menu_main(&theme, t, cx).into_any_element(),
                 MenuPage::NewGame => self.render_menu_new_game(&theme, t, cx).into_any_element(),
                 MenuPage::History => self.render_menu_history(&theme, t, cx).into_any_element(),
+                MenuPage::Share => self.render_menu_share(&theme, t, cx).into_any_element(),
             };
             // Deeper pages come in from the right, the main page from the left.
             let from = if page == MenuPage::Main { -14. } else { 14. };
@@ -253,6 +254,18 @@ impl SudokuApp {
                     )
                     .on_click(cx.listener(|this, _, _, cx| this.set_menu_page(MenuPage::NewGame, cx))),
                 )
+                .when(has_puzzle, |el| {
+                    el.child(
+                        menu_row(
+                            "menu-share",
+                            theme,
+                            icon(Icon::Share, px(15.), theme.text_muted),
+                            t.share,
+                            "",
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.set_menu_page(MenuPage::Share, cx))),
+                    )
+                })
                 .child(
                     menu_row(
                         "menu-history",
@@ -267,7 +280,12 @@ impl SudokuApp {
     }
 
     /// Title line of a second-level page, with a back button.
-    fn render_menu_subheader(&self, title: &'static str, t: &'static Strings, cx: &mut Context<Self>) -> gpui::Div {
+    pub(super) fn render_menu_subheader(
+        &self,
+        title: &'static str,
+        t: &'static Strings,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         div()
             .flex()
             .items_center()
@@ -311,6 +329,16 @@ impl SudokuApp {
                     "",
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.paste_puzzle(cx))),
+            )
+            .child(
+                menu_row(
+                    "new-open",
+                    theme,
+                    icon(Icon::FolderOpen, px(15.), theme.text_muted),
+                    t.open_file,
+                    "",
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.open_file(cx))),
             )
             .child(
                 menu_row(
@@ -995,7 +1023,7 @@ fn render_shortcuts(theme: &Theme, t: &Strings) -> impl IntoElement {
 }
 
 /// Small grey heading inside the game menu.
-fn section_label(text: &str, theme: &Theme) -> impl IntoElement {
+pub(super) fn section_label(text: &str, theme: &Theme) -> impl IntoElement {
     div()
         .px_2()
         .pb_1()
@@ -1007,7 +1035,7 @@ fn section_label(text: &str, theme: &Theme) -> impl IntoElement {
 
 /// One row of the game menu: a leading mark, a title, an optional detail
 /// and a chevron. Every option in the menu uses this, so they line up.
-fn menu_row(
+pub(super) fn menu_row(
     id: impl Into<gpui::ElementId>,
     theme: &Theme,
     lead: impl IntoElement,

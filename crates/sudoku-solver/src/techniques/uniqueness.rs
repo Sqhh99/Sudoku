@@ -8,7 +8,9 @@ use std::ops::ControlFlow;
 use sudoku_core::{CellSet, DigitSet, Grid, Unit, box_of, cell_at, cell_name, col_of, common_units, row_of};
 
 /// A candidate deadly pattern: four empty cells in two rows, two columns
-/// and two boxes, all containing the digits `a` and `b`.
+/// and two boxes that could all hold the digits `a` and `b` if only the
+/// placed digits counted. Candidates that are already eliminated may be
+/// missing: the pattern would still have two solutions.
 struct Rectangle {
     cells: [u8; 4],
     a: u8,
@@ -30,7 +32,7 @@ fn rectangles(grid: &Grid) -> Vec<Rectangle> {
                     if boxes.len() != 2 {
                         continue;
                     }
-                    let common = cells.iter().fold(DigitSet::ALL, |acc, &c| acc & grid.candidates(c));
+                    let common = cells.iter().fold(DigitSet::ALL, |acc, &c| acc & grid.allowed_digits(c));
                     let digits: Vec<u8> = common.iter().collect();
                     for (i, &a) in digits.iter().enumerate() {
                         for &b in &digits[i + 1..] {
@@ -64,6 +66,19 @@ fn ur_step(grid: &Grid, technique: Technique, rect: &Rectangle, extra: &str) -> 
     step
 }
 
+/// Eliminates those of `digits` that `cell` still has as candidates.
+fn eliminate_present(grid: &Grid, step: &mut Step, cell: u8, digits: DigitSet) {
+    for d in grid.candidates(cell).intersection(digits).iter() {
+        step.eliminate(cell, d);
+    }
+}
+
+/// Whether `digit` still has to go into `unit`, and only into `cells`.
+fn confined(grid: &Grid, digit: u8, unit: Unit, cells: CellSet) -> bool {
+    let positions = grid.positions_in(digit, unit);
+    !positions.is_empty() && positions.is_subset_of(cells)
+}
+
 pub fn unique_rectangle(grid: &Grid, wanted: Technique, out: &mut Collector) -> ControlFlow<()> {
     for rect in rectangles(grid) {
         let ab = DigitSet::from_iter([rect.a, rect.b]);
@@ -77,15 +92,14 @@ pub fn unique_rectangle(grid: &Grid, wanted: Technique, out: &mut Collector) -> 
             (Technique::UniqueRectangle1, 1) => {
                 let target = extra_cells[0];
                 let mut step = ur_step(grid, wanted, &rect, "");
-                step.eliminate(target, rect.a);
-                step.eliminate(target, rect.b);
+                eliminate_present(grid, &mut step, target, ab);
                 out.add(step)?;
             }
             (Technique::UniqueRectangle2 | Technique::UniqueRectangle5, 2 | 3) => {
                 let extras = extra_cells
                     .iter()
                     .fold(DigitSet::EMPTY, |acc, &c| acc | grid.candidates(c).difference(ab));
-                if extras.len() != 1 || extra_cells.iter().any(|&c| grid.candidates(c).len() != 3) {
+                if extras.len() != 1 {
                     continue;
                 }
                 let set: CellSet = extra_cells.iter().copied().collect();
@@ -104,7 +118,7 @@ pub fn unique_rectangle(grid: &Grid, wanted: Technique, out: &mut Collector) -> 
                     continue;
                 }
                 let mut step = ur_step(grid, technique, &rect, &format!(" (+{c})"));
-                for &e in &extra_cells {
+                for &e in extra_cells.iter().filter(|&&e| grid.has_candidate(e, c)) {
                     step.highlight(e, c, Role::Secondary);
                 }
                 for t in targets.iter() {
@@ -116,12 +130,12 @@ pub fn unique_rectangle(grid: &Grid, wanted: Technique, out: &mut Collector) -> 
                 let set: CellSet = extra_cells.iter().copied().collect();
                 for unit in common_units(set) {
                     for (strong, weak) in [(rect.a, rect.b), (rect.b, rect.a)] {
-                        if grid.positions_in(strong, unit) != set {
+                        if !confined(grid, strong, unit, set) {
                             continue;
                         }
                         let mut step = ur_step(grid, wanted, &rect, &format!(" ({strong} {unit})"));
                         for &e in &extra_cells {
-                            step.eliminate(e, weak);
+                            eliminate_present(grid, &mut step, e, DigitSet::single(weak));
                         }
                         step.base_units.push(unit);
                         out.add(step)?;
@@ -150,7 +164,7 @@ fn ur_type3(grid: &Grid, rect: &Rectangle, roofs: &[u8], out: &mut Collector) ->
         .fold(DigitSet::EMPTY, |acc, &c| acc | grid.candidates(c).difference(ab));
     for unit in common_units(roof_set) {
         let others: Vec<u8> = (unit.cells() & (grid.empty_cells() - roof_set)).iter().collect();
-        for size in 1..=3usize {
+        for size in 1..others.len() {
             let mut found = Ok(());
             let _ = crate::util::for_each_combination(&others, size, &mut |subset| {
                 let digits = subset.iter().fold(extras, |acc, &c| acc | grid.candidates(c));
@@ -206,17 +220,18 @@ fn ur_type6(grid: &Grid, rect: &Rectangle, extras: &[u8], out: &mut Collector) -
     let rows = [Unit::row(row_of(rect.cells[0])), Unit::row(row_of(rect.cells[3]))];
     let cols = [Unit::col(col_of(rect.cells[0])), Unit::col(col_of(rect.cells[3]))];
     for digit in [rect.a, rect.b] {
-        let confined = |units: &[Unit; 2]| units.iter().all(|&u| grid.positions_in(digit, u).is_subset_of(corners));
-        let lines = if confined(&rows) {
+        let x_wing = |units: &[Unit; 2]| units.iter().all(|&u| confined(grid, digit, u, corners));
+        let lines = if x_wing(&rows) {
             rows
-        } else if confined(&cols) {
+        } else if x_wing(&cols) {
             cols
         } else {
             continue;
         };
         let mut step = ur_step(grid, Technique::UniqueRectangle6, rect, &format!(" ({digit} X-Wing)"));
-        step.eliminate(e1, digit);
-        step.eliminate(e2, digit);
+        for cell in [e1, e2] {
+            eliminate_present(grid, &mut step, cell, DigitSet::single(digit));
+        }
         step.base_units = lines.to_vec();
         out.add(step)?;
     }
@@ -328,13 +343,13 @@ pub fn hidden_rectangle(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
             let row_pair = CellSet::from_iter(rect.cells.iter().copied().filter(|&c| row_of(c) == row_of(y)));
             let col_pair = CellSet::from_iter(rect.cells.iter().copied().filter(|&c| col_of(c) == col_of(y)));
             for (strong, weak) in [(rect.a, rect.b), (rect.b, rect.a)] {
-                if grid.positions_in(strong, Unit::row(row_of(y))) != row_pair
-                    || grid.positions_in(strong, Unit::col(col_of(y))) != col_pair
+                if !confined(grid, strong, Unit::row(row_of(y)), row_pair)
+                    || !confined(grid, strong, Unit::col(col_of(y)), col_pair)
                 {
                     continue;
                 }
                 let mut step = ur_step(grid, Technique::HiddenRectangle, &rect, &format!(" ({strong})"));
-                step.eliminate(y, weak);
+                eliminate_present(grid, &mut step, y, DigitSet::single(weak));
                 step.base_units = vec![Unit::row(row_of(y)), Unit::col(col_of(y))];
                 out.add(step)?;
             }

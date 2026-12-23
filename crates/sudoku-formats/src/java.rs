@@ -28,15 +28,18 @@ pub fn number_property(object: Node, name: &str) -> Option<i64> {
     number(property(object, name)?)
 }
 
-/// A boolean that is only written if it is not `default`. The value itself
-/// may be a reference to any other object with the same value, which is not
-/// worth following.
-pub fn changed_flag(object: Node, name: &str, default: bool) -> bool {
-    match property(object, name) {
-        None => default,
-        Some(p) => match p.children().find(|n| n.has_tag_name("boolean")).and_then(|n| n.text()) {
-            Some(text) => text.trim() == "true",
-            None => !default,
-        },
+/// A boolean property that is only written if it is not `default`.
+pub fn changed_flag_property(object: Node, name: &str, default: bool) -> bool {
+    property(object, name).map_or(default, |p| changed_flag(p, default))
+}
+
+/// The boolean written in a property or an array element because it is not
+/// `default`. The value may be a reference to any other object with the same
+/// value, which is not worth following.
+pub fn changed_flag(node: Node, default: bool) -> bool {
+    let literal = node.children().find(|n| n.has_tag_name("boolean"));
+    match literal.and_then(|n| n.text()) {
+        Some(text) => text.trim() == "true",
+        None => !default,
     }
 }
