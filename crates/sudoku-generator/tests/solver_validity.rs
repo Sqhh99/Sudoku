@@ -42,10 +42,7 @@ const EXPERT_INTERVAL: u64 = 4;
 /// steps each technique reported.
 fn check_seeds(seeds: impl Iterator<Item = u64>) -> BTreeMap<Technique, usize> {
     let solver = Solver::default();
-    let everything = Solver::new(SolverConfig {
-        listed: Technique::ALL.to_vec(),
-        ..SolverConfig::default()
-    });
+    let everything = Solver::new(SolverConfig::default().listing_all());
     let mut usage = BTreeMap::new();
     for seed in seeds {
         let mut rng = StdRng::seed_from_u64(seed);

@@ -22,7 +22,7 @@ fn next_step_prefers_the_earliest_technique() {
     while let Some(step) = solver.next_step(&g) {
         let first = solver
             .config()
-            .techniques
+            .techniques()
             .iter()
             .copied()
             .find(|&t| t == step.technique || !Solver::new(SolverConfig::only(vec![t])).all_steps(&g).is_empty())
@@ -39,15 +39,18 @@ fn next_step_prefers_the_earliest_technique() {
 fn configs_select_techniques() {
     let default = SolverConfig::default();
     let enabled = |t: &Technique| t.enabled_by_default();
-    assert!(default.techniques.iter().all(enabled));
+    assert!(default.techniques().iter().all(enabled));
     assert_eq!(
-        default.techniques.len(),
+        default.techniques().len(),
         Technique::ALL.iter().filter(|t| enabled(t)).count()
     );
-    let extra: Vec<_> = default.listed.iter().filter(|t| !enabled(t)).collect();
-    assert_eq!(extra, [&Technique::DeathBlossom]);
-    assert_eq!(SolverConfig::up_to(Difficulty::Extreme).techniques, default.techniques);
-    let easy = SolverConfig::up_to(Difficulty::Easy).techniques;
+    let extra: Vec<_> = default.listed().into_iter().filter(|t| !enabled(t)).collect();
+    assert_eq!(extra, [Technique::DeathBlossom]);
+    assert_eq!(
+        SolverConfig::up_to(Difficulty::Extreme).techniques(),
+        default.techniques()
+    );
+    let easy = SolverConfig::up_to(Difficulty::Easy).techniques();
     assert!(!easy.is_empty());
     assert!(easy.iter().all(|t| t.difficulty() == Difficulty::Easy));
     // Order follows the global search order.
@@ -57,7 +60,7 @@ fn configs_select_techniques() {
         .collect();
     assert!(positions.windows(2).all(|w| w[0] < w[1]));
     assert_eq!(
-        SolverConfig::singles_only().techniques,
+        SolverConfig::singles_only().techniques(),
         vec![Technique::FullHouse, Technique::NakedSingle, Technique::HiddenSingle]
     );
 }

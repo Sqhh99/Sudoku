@@ -57,7 +57,7 @@ fn main() {
         })
         .collect();
     // The subjects may be off by default, so add them to one side.
-    let default = SolverConfig::default().techniques;
+    let default = SolverConfig::default().techniques();
     let select = |keep: &dyn Fn(&Technique) -> bool| {
         Solver::new(SolverConfig::only(
             Technique::ALL.iter().copied().filter(|t| keep(t)).collect(),

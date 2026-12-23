@@ -119,6 +119,15 @@ macro_rules! techniques {
                 match self { $( Technique::$variant => $name, )* }
             }
 
+            /// Stable identifier for files, e.g. `NakedPair`.
+            pub const fn code(self) -> &'static str {
+                match self { $( Technique::$variant => stringify!($variant), )* }
+            }
+
+            pub fn from_code(code: &str) -> Option<Self> {
+                Self::ALL.iter().copied().find(|t| t.code() == code)
+            }
+
             pub const fn category(self) -> Category {
                 match self { $( Technique::$variant => Category::$cat, )* }
             }
