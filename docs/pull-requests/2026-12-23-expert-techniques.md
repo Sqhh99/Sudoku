@@ -41,9 +41,9 @@ Completes `P1-08` and `P4-01` to `P4-05` in the [HoDoKu task list](../tasks/2026
 - [x] `cargo test --workspace` — pass
 - [x] `cargo clippy --workspace --all-targets -- -D warnings` — pass
 - [x] `cargo fmt --all --check` — pass
-- [x] `VALIDITY_PUZZLES=500` `solver_validity` (release) — pass; every new technique occurred
+- [x] `VALIDITY_PUZZLES=500` `solver_validity` (release) — pass; every new technique occurred. Run again with 200 after the last change to Kraken fish
 - [x] Offscreen snapshot of a Death Blossom on the board
-- [ ] Comparison with HoDoKu's own output — not done: HoDoKu was not run
+- [x] Comparison with a copy of HoDoKu built from source: the catalogue matches; 962 of 1,000 puzzles get the same level; Franken fish of size 2–4 and mutant fish of size 2–3 find exactly the same eliminations; Kraken fish find everything HoDoKu finds, and a little more. Fish of size 5–7 and the duals were not compared
 
 ## Checklist
 - [x] Verified scope boundaries and open items are documented
