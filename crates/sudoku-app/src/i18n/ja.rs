@@ -113,7 +113,7 @@ pub const STRINGS: Strings = Strings {
     training_modes: ["学ぶ", "練習する"],
     training_mode_texts: [
         "選んだ手筋の直前の盤面から始めます。候補はすべて記入済みです。",
-        "ヒント数字だけの盤面から始めます。解くには選んだ手筋が必要です。",
+        "ヒント数字だけの盤面から始めます。解く途中で選んだ手筋が使えます。",
     ],
     start_exercise: "開始する",
     next_exercise: "次の練習問題",
