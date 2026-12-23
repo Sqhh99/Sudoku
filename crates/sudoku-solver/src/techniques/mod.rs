@@ -66,6 +66,10 @@ pub fn find(technique: Technique, grid: &Grid, out: &mut Collector) -> ControlFl
         AlsXz => als::als_xz(grid, out),
         AlsXyWing => als::als_xy_wing(grid, out),
         AlsXyChain => als::als_xy_chain(grid, out),
+        FrankenXWing => fish::find_franken(grid, technique, 2, false, out),
+        FrankenSwordfish => fish::find_franken(grid, technique, 3, false, out),
+        FinnedFrankenXWing => fish::find_franken(grid, technique, 2, true, out),
+        FinnedFrankenSwordfish => fish::find_franken(grid, technique, 3, true, out),
         ForcingChain => forcing::forcing_chain(grid, out),
         BruteForce => forcing::brute_force(grid, out),
     }

@@ -34,15 +34,12 @@ fn check_step(step: &Step, solution: &[u8; 81], grid: &Grid) {
     }
 }
 
-#[test]
-fn every_step_agrees_with_the_solution() {
-    let count: u64 = std::env::var("VALIDITY_PUZZLES")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(40);
+/// Checks every step on the way through each seed's puzzle; returns how many
+/// steps each technique reported.
+fn check_seeds(seeds: impl Iterator<Item = u64>) -> BTreeMap<Technique, usize> {
     let solver = Solver::default();
-    let mut usage: BTreeMap<Technique, usize> = BTreeMap::new();
-    for seed in 0..count {
+    let mut usage = BTreeMap::new();
+    for seed in seeds {
         let mut rng = StdRng::seed_from_u64(seed);
         let symmetry = if seed % 2 == 0 {
             Symmetry::Rotational
@@ -60,8 +57,30 @@ fn every_step_agrees_with_the_solution() {
             check_step(&step, &solution, &grid);
             step.apply(&mut grid);
         }
-        assert_eq!(grid.values(), &solution);
+        assert_eq!(grid.values(), &solution, "seed {seed}");
     }
+    usage
+}
+
+#[test]
+fn every_step_agrees_with_the_solution() {
+    let count: u64 = std::env::var("VALIDITY_PUZZLES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(40);
+    // Seeds are independent, so spread them over half of the cores.
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().div_ceil(2) as u64);
+    let mut usage: BTreeMap<Technique, usize> = BTreeMap::new();
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|t| scope.spawn(move || check_seeds((t..count).step_by(threads as usize))))
+            .collect();
+        for worker in workers {
+            for (technique, n) in worker.join().expect("a step was unsound (see above)") {
+                *usage.entry(technique).or_default() += n;
+            }
+        }
+    });
     eprintln!("technique coverage:");
     for (t, n) in &usage {
         eprintln!("  {:32} {n}", t.name());

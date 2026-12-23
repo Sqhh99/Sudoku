@@ -561,6 +561,7 @@ pub struct Theme {
     // Step highlighting
     pub role_primary: Hsla,
     pub role_secondary: Hsla,
+    pub role_endo_fin: Hsla,
     pub role_a: Hsla,
     pub role_b: Hsla,
     pub role_c: Hsla,
@@ -704,6 +705,7 @@ impl Theme {
 
             role_primary: c(0x22c55e),
             role_secondary: c(0x3b82f6),
+            role_endo_fin: c(0xa855f7),
             role_a: c(0xf59e0b),
             role_b: c(0x06b6d4),
             role_c: c(0xec4899),
@@ -724,6 +726,7 @@ impl Theme {
         match role {
             Role::Primary => self.role_primary,
             Role::Secondary => self.role_secondary,
+            Role::EndoFin => self.role_endo_fin,
             Role::ColorA => self.role_a,
             Role::ColorB => self.role_b,
             Role::ColorC => self.role_c,
