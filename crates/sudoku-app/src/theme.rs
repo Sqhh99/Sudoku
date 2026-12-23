@@ -470,57 +470,44 @@ fn mix(a: u32, b: u32, amount: f32) -> Hsla {
     .into()
 }
 
-/// How light plays on a slab of liquid glass.
+/// How the thick rim of a piece of liquid glass deals with light, which comes
+/// from the top left. Drawn by [`paint_rim`](crate::ui::glass::paint_rim).
+#[derive(Clone, Debug)]
+pub struct Rim {
+    /// Reflection where the rim faces the light, and the fainter one where the
+    /// light leaves on the other side.
+    pub glint: [Hsla; 2],
+    /// Light inside the glass next to the first reflection.
+    pub glow: Hsla,
+    /// The side turned away from the light.
+    pub shade: Hsla,
+    /// A thick edge splits light: a trace of colour on either side.
+    pub fringe: [Hsla; 2],
+    /// Hairline that sets the glass off from what is around it.
+    pub outline: Hsla,
+}
+
+/// Looks of liquid glass.
 #[derive(Clone, Debug)]
 pub struct Glass {
-    /// Fill at the top edge, where the slab catches more light, and at the
-    /// bottom edge.
-    pub fill: [Hsla; 2],
-    /// Reflection along the edge facing the light (top left).
-    pub shine: Hsla,
-    /// Fainter reflection along the opposite edge.
-    pub counter_shine: Hsla,
-    /// Light scattered inside the slab's thick rim.
-    pub glow: Hsla,
-    /// Hairline that sets the slab off from what is around it.
-    pub outline: Hsla,
-    /// A thick rim splits light: the colour seams next to the reflections, on
-    /// the lit side and on the other one.
-    pub fringe: [Hsla; 2],
+    /// Fill of a whole slab. Its rim has only this and is fairly clear.
+    pub clear: Hsla,
+    /// Goes on top in the middle of a slab, below the text.
+    pub core: Hsla,
+    pub rim: Rim,
+    /// What a slab casts on the window: close to it, and around it.
+    pub shadow: [BoxShadow; 2],
 
     /// Fill of the drop that covers what the pointer is on, top and bottom. It
     /// lies above the text.
     pub lens: [Hsla; 2],
+    pub lens_rim: Rim,
     /// Light the drop throws on what is around it.
     pub cast: Hsla,
     /// The spot of light in the glass at the pointer, where it is brightest.
     pub bloom: Hsla,
     /// What the pointer makes of the rims close to it.
     pub rim_light: Hsla,
-    /// Rings that run out from a click.
-    pub ripple: Hsla,
-}
-
-impl Glass {
-    /// The lit edge of a piece of glass, at `strength` in `0..=1`. Drawn
-    /// inside it, so it takes no room in the layout. There is no drop shadow:
-    /// it would show through as a dark patch.
-    pub fn edge(&self, strength: f32) -> [BoxShadow; 6] {
-        let edge = |offset: f32, blur: f32, spread: f32, color: Hsla| {
-            BoxShadow::new(px(offset), px(offset), color.opacity(strength))
-                .blur_radius(px(blur))
-                .spread_radius(px(spread))
-                .inset()
-        };
-        [
-            edge(0., 12., 0., self.glow),
-            edge(3.5, 2.5, 0., self.fringe[0]),
-            edge(-3.5, 2.5, 0., self.fringe[1]),
-            edge(1.5, 1., 0., self.shine),
-            edge(-1.5, 1., 0., self.counter_shine),
-            edge(0., 0., 1., self.outline),
-        ]
-    }
 }
 
 /// Every colour the UI uses. Views never hard-code colours.
@@ -609,44 +596,68 @@ impl Theme {
                 c(p.surface_raised).opacity(0.6),
             ),
             VisualEffect::Liquid => (
-                c(p.background).opacity(0.2),
-                c(p.surface).opacity(0.82),
+                // White slabs need something darker than white to lie on,
+                // whatever the desktop is.
+                if dark {
+                    c(p.background).opacity(0.2)
+                } else {
+                    mix(p.background, p.text_muted, 0.22).opacity(0.5)
+                },
+                c(p.surface).opacity(0.9),
                 c(p.surface_raised).opacity(0.5),
             ),
         };
         let glass = (effect == VisualEffect::Liquid).then(|| {
-            let light = |light: f32, dark_: f32| gpui::white().opacity(if dark { dark_ } else { light });
-            Glass {
-                fill: [panel.opacity(1.1), panel],
-                shine: light(1., 0.55),
-                counter_shine: light(0.75, 0.26),
-                glow: light(0.6, 0.1),
-                outline: if dark {
-                    gpui::white().opacity(0.12)
+            let white = |light: f32, dark_: f32| gpui::white().opacity(if dark { dark_ } else { light });
+            let ink = |light: f32, dark_: f32| {
+                if dark {
+                    gpui::black().opacity(dark_)
                 } else {
-                    c(p.text).opacity(0.14)
-                },
+                    c(p.text).opacity(light)
+                }
+            };
+            let rim = Rim {
+                glint: [white(1., 0.7), white(0.9, 0.32)],
+                glow: white(0.8, 0.07),
+                shade: ink(0.05, 0.3),
                 fringe: [
-                    c(0x22d3ee).opacity(if dark { 0.22 } else { 0.3 }),
-                    c(0xf472b6).opacity(if dark { 0.2 } else { 0.28 }),
+                    c(0x22d3ee).opacity(if dark { 0.14 } else { 0.2 }),
+                    c(0xf472b6).opacity(if dark { 0.12 } else { 0.17 }),
+                ],
+                outline: if dark { white(0., 0.13) } else { ink(0.2, 0.) },
+            };
+            Glass {
+                clear: c(p.surface).opacity(if dark { 0.68 } else { 0.55 }),
+                core: c(p.surface).opacity(0.8),
+                shadow: [
+                    BoxShadow::new(px(0.), px(1.), ink(0.1, 0.3)).blur_radius(px(2.)),
+                    BoxShadow::new(px(0.), px(6.), ink(0.12, 0.28))
+                        .blur_radius(px(14.))
+                        .spread_radius(px(-2.)),
                 ],
                 lens: if dark {
-                    [gpui::white().opacity(0.07), accent.opacity(0.1)]
+                    [white(0., 0.07), accent.opacity(0.1)]
                 } else {
-                    [accent.opacity(0.08), accent.opacity(0.16)]
+                    [accent.opacity(0.03), accent.opacity(0.08)]
                 },
-                cast: accent.opacity(if dark { 0.3 } else { 0.22 }),
+                lens_rim: Rim {
+                    // The drop lies on text, which has to stay clear.
+                    glow: white(0.35, 0.07),
+                    outline: accent.opacity(if dark { 0.35 } else { 0.5 }),
+                    ..rim.clone()
+                },
+                rim,
+                cast: accent.opacity(if dark { 0.3 } else { 0.1 }),
                 bloom: if dark {
                     gpui::white().opacity(0.03)
                 } else {
-                    accent.opacity(0.06)
+                    accent.opacity(0.04)
                 },
                 rim_light: if dark {
                     gpui::white().opacity(0.8)
                 } else {
                     accent.opacity(0.7)
                 },
-                ripple: accent.opacity(0.7),
             }
         });
         Self {
@@ -754,7 +765,8 @@ impl Theme {
         match &self.glass {
             Some(glass) => {
                 let tinted: Hsla = Rgba::from(self.surface).blend(tint.into()).into();
-                tinted.opacity(glass.fill[0].a)
+                // As dense as the middle of any other slab.
+                tinted.opacity(1. - (1. - glass.clear.a) * (1. - glass.core.a))
             }
             None => tint,
         }
@@ -890,8 +902,9 @@ mod tests {
             let glass = t.glass.as_ref().expect("liquid glass has slabs");
             for desktop in [0x000000, 0xffffff] {
                 let mut checks = Vec::new();
-                for fill in glass.fill {
-                    let slab = over(desktop, &[t.window, fill]);
+                // Small print may reach half way into the clear rim.
+                for core in [glass.core, glass.core.opacity(0.5)] {
+                    let slab = over(desktop, &[t.window, glass.clear, core]);
                     checks.extend([
                         ("text", Rgba::from(t.text), slab, 4.5),
                         ("muted text", t.text_muted.into(), slab, 3.0),

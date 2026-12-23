@@ -6,12 +6,14 @@ use crate::i18n::{Strings, fill, tr};
 use crate::theme::Theme;
 use crate::ui::app::{PreviewSource, SudokuApp};
 use crate::ui::board::{Board, CellPress, Geometry, Reveal};
-use crate::ui::components::{Button, ButtonStyle, Tooltip, difficulty_label, glass, glass_edge, icon, status_label};
+use crate::ui::components::{
+    Button, ButtonStyle, Tooltip, difficulty_label, glass, glass_edge, glass_tinted, icon, status_label,
+};
 use crate::ui::liquid;
 use crate::ui::motion;
 use gpui::{
     Animation, AnimationExt, AnyElement, Context, FontWeight, IntoElement, MouseButton, ParentElement, SpringAnimation,
-    Styled, Window, WindowControlArea, div, prelude::*, px, relative, rgb,
+    Styled, Window, WindowControlArea, div, prelude::*, px, relative, rgb, transparent_black,
 };
 use std::rc::Rc;
 use sudoku_core::CellSet;
@@ -596,7 +598,7 @@ impl SudokuApp {
                 .rounded_lg()
                 .cursor_pointer()
                 .when(active, |d| d.bg(theme.accent_soft).text_color(theme.accent))
-                .map(|d| liquid::hover(d, theme.surface_hover, &theme))
+                .map(|d| liquid::hover_digit(d, theme.surface_hover, &theme))
                 .child(content)
         };
         let mut keys = div().flex().flex_wrap().gap(px(GAP)).w(px(5. * KEY + 4. * GAP));
@@ -627,7 +629,9 @@ impl SudokuApp {
         let from_above = top < g.offset(row);
         let shift = if from_above { 6. } else { -6. };
         let id = ("popup-enter", popup.cell as u32 * 2 + popup.notes as u32);
-        let keys = glass_edge(div().rounded_xl().shadow_lg(), &theme)
+        let keys = div()
+            .rounded_xl()
+            .shadow_lg()
             .id("digit-popup")
             .w(px(w))
             .h(px(h))
@@ -860,15 +864,15 @@ impl SudokuApp {
                 .items_center()
                 .justify_center()
                 .map(|k| {
+                    let tint = if active { theme.accent_soft } else { transparent_black() };
                     if liquid {
-                        glass(k.rounded(px(18.)), &theme)
+                        glass_tinted(k.rounded(px(18.)), tint, &theme)
                     } else {
-                        k.rounded_xl()
+                        k.rounded_xl().bg(tint)
                     }
                 })
-                .when(active, |k| k.bg(theme.on_window(theme.accent_soft)))
                 .cursor_pointer()
-                .map(|k| liquid::hover(k, theme.surface_hover, &theme))
+                .map(|k| liquid::hover_digit(k, theme.surface_hover, &theme))
                 .on_click(cx.listener(move |this, _, _, cx| this.enter_digit(d, false, cx)))
                 .child(
                     // Digit with its remaining count as a superscript; it

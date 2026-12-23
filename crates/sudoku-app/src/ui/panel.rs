@@ -61,7 +61,9 @@ impl SudokuApp {
             .when(!theme.effect.is_glass(), |el| el.shadow_sm())
             // A slab of liquid glass has an outline of its own.
             .when(theme.glass.is_some(), |el| el.border_color(gpui::transparent_black()));
-        glass(slab, &theme).child(tabs).child(hairline(&theme)).child(
+        // The panel is clipped where it slides in, and its shadow would be too.
+        let slab = glass(slab, &theme).when(theme.glass.is_some(), |el| el.shadow_none());
+        slab.child(tabs).child(hairline(&theme)).child(
             div()
                 .id("panel-scroll")
                 .flex_1()

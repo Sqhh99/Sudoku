@@ -8,8 +8,8 @@ use crate::i18n::{Language, Strings, fill, tr};
 use crate::theme::{Appearance, ColorTheme, Theme, VisualEffect};
 use crate::ui::app::{MenuPage, Overlay, SettingsPage, SudokuApp};
 use crate::ui::components::{
-    Button, ButtonStyle, Switch, badge, caption, card, difficulty_label, difficulty_meter, difficulty_tag, glass_edge,
-    icon, kbd, segmented,
+    Button, ButtonStyle, Switch, badge, caption, card, difficulty_label, difficulty_meter, difficulty_tag, icon, kbd,
+    segmented,
 };
 use crate::ui::liquid::{self, Choice};
 use crate::ui::motion;
@@ -33,7 +33,8 @@ impl SudokuApp {
             this.overlay = None;
             cx.notify();
         });
-        let dialog = glass_edge(card(&theme).shadow_2xl(), &theme)
+        let dialog = card(&theme)
+            .shadow_2xl()
             .id("dialog")
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         let dialog = match overlay {
@@ -84,7 +85,8 @@ impl SudokuApp {
     pub(crate) fn render_game_menu(&mut self, side_panel_width: Option<f32>, cx: &mut Context<Self>) -> AnyElement {
         let theme = Theme::get(cx).clone();
         let t = tr(cx);
-        let card = glass_edge(card(&theme).shadow_2xl(), &theme)
+        let card = card(&theme)
+            .shadow_2xl()
             .id("game-menu")
             .w(px(400.))
             .p_4()
