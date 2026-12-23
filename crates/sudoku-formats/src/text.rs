@@ -224,7 +224,7 @@ fn row_cells(line: &str) -> Option<Vec<String>> {
 /// placed digits, then the candidates.
 fn read_blocks(text: &str) -> Option<Result<Grid, ParseError>> {
     let rows: Vec<Vec<String>> = text.lines().filter_map(row_cells).collect();
-    if rows.is_empty() || rows.len() % 9 != 0 {
+    if rows.is_empty() || !rows.len().is_multiple_of(9) {
         return None;
     }
     let blocks: Vec<Vec<String>> = rows.chunks(9).map(|b| b.concat()).collect();

@@ -38,7 +38,11 @@ pub fn read(bytes: &[u8]) -> Option<Grid> {
         return read_hsol(bytes);
     }
     let text = String::from_utf8_lossy(bytes);
-    read_ss(&text).or_else(|| text::read(&text).ok())
+    if text.lines().any(is_change) {
+        read_ss(&text)
+    } else {
+        text::read(&text).ok()
+    }
 }
 
 pub fn write(grid: &Grid, kind: FileKind, step: Option<&Step>) -> Vec<u8> {
@@ -51,24 +55,22 @@ pub fn write(grid: &Grid, kind: FileKind, step: Option<&Step>) -> Vec<u8> {
 
 // ------------------------------------------------------------------ .ss
 
-/// The givens as a grid, then a line per change: `I023` sets the cell 2 to 3
+/// Whether a line of a `.ss` file changes a cell: `I023` sets the cell 2 to 3
 /// and `E02003` rules the 3 out there. Cells count from 0.
-fn read_ss(text: &str) -> Option<Grid> {
-    let is_change = |line: &&str| {
-        let line = line.trim();
-        let digits = line.get(1..).unwrap_or_default();
-        let length = match line.chars().next() {
-            Some('I') => 3,
-            Some('E') => 5,
-            _ => return false,
-        };
-        digits.len() == length && digits.bytes().all(|b| b.is_ascii_digit())
+fn is_change(line: &str) -> bool {
+    let line = line.trim();
+    let digits = line.get(1..).unwrap_or_default();
+    let length = match line.chars().next() {
+        Some('I') => 3,
+        Some('E') => 5,
+        _ => return false,
     };
-    let changes: Vec<&str> = text.lines().filter(is_change).map(str::trim).collect();
-    if changes.is_empty() {
-        return None;
-    }
-    let givens: Vec<&str> = text.lines().filter(|l| !is_change(l)).collect();
+    digits.len() == length && digits.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// The givens as a grid, then a line per change.
+fn read_ss(text: &str) -> Option<Grid> {
+    let (changes, givens): (Vec<&str>, Vec<&str>) = text.lines().map(str::trim).partition(|line| is_change(line));
     let mut placed = *text::read(&givens.join("\n")).ok()?.values();
     let givens = placed;
     let mut allowed = [DigitSet::ALL; 81];
