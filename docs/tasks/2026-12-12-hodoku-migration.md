@@ -91,7 +91,7 @@ these aligns puzzle ratings and solution paths closely with HoDoKu.
   - **HoDoKu ref:** `GameMode.LEARNING` / `GameMode.PRACTISING`, `ConfigTrainigPanel.java`, `BackgroundGeneratorThread.java`.
   - **Scope:** Select one or more target techniques, generate puzzles guaranteed to require them, and either start from givens (Practising) or auto-advance to the first target-technique step (Learning).
   - **Acceptance:** Background generation cancellable, UI integrated into game menu/settings, EN/JA/ZH strings added.
-  - *Training* in the game menu (`ui/training.rs`, `generate_training` in `sudoku-generator`). The path uses a chosen technique and nothing of a harder level.
+  - *Training* in the game menu (`ui/training.rs`, `generate_training` in `sudoku-generator`). The path uses a chosen technique and nothing of a harder level; other ways to solve the puzzle are not excluded.
 - [x] **P2-06** Live Remaining Difficulty / Progress Meter — `done` (2026-12-23, [work log](../work-logs/2026-12-23-training.md))
   - **HoDoKu ref:** `ProgressChecker.java`, `MainFrame.progressLabel` — background recalculation showing remaining difficulty level & score percentage from current board state *(distinct from filled-cell % already shown in the pause menu)*.
   - Level, score and share of the whole score in the Stats tab; off by default because it gives wrong digits away.

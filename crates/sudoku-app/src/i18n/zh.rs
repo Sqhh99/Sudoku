@@ -87,7 +87,7 @@ pub const STRINGS: Strings = Strings {
     training_modes: ["学习", "练习"],
     training_mode_texts: [
         "从所选技巧出现之前的盘面开始，并已填好全部候选数。",
-        "从只有已知数的盘面开始，解题过程需要所选技巧。",
+        "从只有已知数的盘面开始，解题过程中可以用到所选技巧。",
     ],
     start_exercise: "开始练习",
     next_exercise: "下一个练习",

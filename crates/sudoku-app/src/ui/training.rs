@@ -1,4 +1,4 @@
-//! Training: puzzles that need the techniques the player picks.
+//! Training: puzzles whose solution uses the techniques the player picks.
 
 use crate::game::Game;
 use crate::i18n::{Strings, fill, tr};
