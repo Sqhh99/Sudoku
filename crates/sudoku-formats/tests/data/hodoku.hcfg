@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<java version="17.0.21.1" class="java.beans.XMLDecoder">
+ <object class="sudoku.Options" id="Options0">
+  <void property="allStepsAlsChainLength">
+   <int>7</int>
+  </void>
+  <void property="allowAlsOverlap">
+   <boolean>true</boolean>
+  </void>
+  <void id="DifficultyLevelArray0" property="difficultyLevels">
+   <void index="3">
+    <void property="maxScore">
+     <int>2100</int>
+    </void>
+   </void>
+  </void>
+  <void property="krakenMaxFishSize">
+   <int>5</int>
+  </void>
+  <void property="maxEndoFins">
+   <int>1</int>
+  </void>
+  <void property="maxFins">
+   <int>3</int>
+  </void>
+  <void property="maxKrakenFins">
+   <int>3</int>
+  </void>
+  <void id="StepConfigArray0" property="orgSolverSteps">
+   <void index="8">
+    <void property="index">
+     <int>1650</int>
+    </void>
+   </void>
+   <void index="15">
+    <void property="baseScore">
+     <int>222</int>
+    </void>
+    <void property="enabled">
+     <void class="sudoku.Options" id="Field0" method="getField">
+      <string>solverSteps</string>
+      <void id="StepConfigArray1" method="get">
+       <object idref="Options0"/>
+       <void id="StepConfig0" index="6">
+        <void id="Boolean0" method="isEnabledTraining"/>
+        <void id="Boolean1" method="isAllStepsEnabled"/>
+       </void>
+      </void>
+     </void>
+     <void idref="StepConfigArray1"/>
+     <void idref="StepConfig0"/>
+     <object idref="Boolean0"/>
+    </void>
+   </void>
+   <void index="18">
+    <void property="enabled">
+     <object idref="Boolean1"/>
+    </void>
+    <void property="level">
+     <int>5</int>
+    </void>
+   </void>
+  </void>
+ </object>
+</java>

@@ -10,7 +10,9 @@ use crate::theme::{Appearance, ColorTheme, Theme, VisualEffect};
 use crate::ui::board::{CellPress, Flash, Reveal};
 use crate::ui::{liquid, motion};
 use crate::window_glass::WindowGlass;
-use gpui::{App, ClipboardItem, Context, FocusHandle, Focusable, KeyDownEvent, Task, Window, prelude::*};
+use gpui::{
+    App, ClipboardItem, Context, FocusHandle, Focusable, KeyDownEvent, PathPromptOptions, Task, Window, prelude::*,
+};
 use rand::SeedableRng;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -71,12 +73,19 @@ pub enum MenuPage {
 pub enum SettingsPage {
     Appearance,
     Gameplay,
+    Solver,
     Shortcuts,
     General,
 }
 
 impl SettingsPage {
-    pub const ALL: [SettingsPage; 4] = [Self::Appearance, Self::Gameplay, Self::Shortcuts, Self::General];
+    pub const ALL: [SettingsPage; 5] = [
+        Self::Appearance,
+        Self::Gameplay,
+        Self::Solver,
+        Self::Shortcuts,
+        Self::General,
+    ];
 }
 
 /// A hint the player asked for.
@@ -179,6 +188,8 @@ pub struct SudokuApp {
     /// Highlight cells with exactly two notes.
     pub(crate) pairs_filter: bool,
     pub(crate) settings_page: SettingsPage,
+    /// The technique whose level and score are open in the solver settings.
+    pub(crate) edited_technique: Option<Technique>,
     pub(crate) filter_digit: Option<u8>,
     pub(crate) hint: Option<HintState>,
     pub(crate) hint_task: Option<Task<()>>,
@@ -203,6 +214,8 @@ pub struct SudokuApp {
     cache: HashMap<Difficulty, Generated>,
     /// Background generators, with a flag to stop them early.
     refills: HashMap<Difficulty, (Task<()>, Arc<AtomicBool>)>,
+    /// Computes everything again after the last change to the solver profile.
+    solver_task: Option<Task<()>>,
     /// Difficulty the player is waiting for.
     pub(crate) pending: Option<Difficulty>,
 
@@ -308,6 +321,7 @@ impl SudokuApp {
             active_color: 1,
             pairs_filter: false,
             settings_page: SettingsPage::Appearance,
+            edited_technique: None,
             filter_digit: None,
             hint: None,
             hint_task: None,
@@ -324,6 +338,7 @@ impl SudokuApp {
             rating: Computed::Idle,
             cache: HashMap::new(),
             refills: HashMap::new(),
+            solver_task: None,
             pending: None,
             settings,
             persist_settings: persist,
@@ -637,18 +652,31 @@ impl SudokuApp {
             return;
         }
         let cancel = Arc::new(AtomicBool::new(false));
+        let options = GeneratorOptions {
+            solver: self.settings.solver.clone(),
+            ..GeneratorOptions::new(difficulty)
+        };
         let job = cx.background_spawn({
             let cancel = cancel.clone();
             async move {
                 let mut rng = rand::rngs::StdRng::from_os_rng();
-                generate(&GeneratorOptions::new(difficulty), &mut rng, &cancel)
+                generate(&options, &mut rng, &cancel)
             }
         });
         let task = cx.spawn(async move |this, cx| {
             let generated = job.await;
             let _ = this.update(cx, |this, cx| {
                 this.refills.remove(&difficulty);
-                let Some(generated) = generated else { return };
+                let Some(generated) = generated else {
+                    // Gave up: few puzzles, or none, have this level with the
+                    // current solver profile.
+                    if this.pending == Some(difficulty) {
+                        this.pending = None;
+                        let t = tr(cx);
+                        this.show_toast(fill(t.toast_not_generated, &[&(t.difficulty_name)(difficulty)]), cx);
+                    }
+                    return;
+                };
                 if this.pending == Some(difficulty) {
                     this.pending = None;
                     this.load_generated(generated, cx);
@@ -703,10 +731,16 @@ impl SudokuApp {
         cx.notify();
     }
 
+    /// The solver with the player's profile.
+    fn solver(&self) -> Solver {
+        Solver::new(self.settings.solver.clone())
+    }
+
     /// Rates the current puzzle from its start position in the background.
     fn rate_current(&mut self, cx: &mut Context<Self>) {
         let puzzle = self.game.grid().puzzle();
-        let job = cx.background_spawn(async move { Solver::default().solve(&puzzle) });
+        let solver = self.solver();
+        let job = cx.background_spawn(async move { solver.solve(&puzzle) });
         let task = cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |this, cx| {
@@ -793,11 +827,12 @@ impl SudokuApp {
             return;
         }
         let revision = self.revision;
+        let solver = self.solver();
         match self.panel {
             Panel::Path if self.path.value(revision).is_none() => {
                 let grid = self.game.grid().clone();
                 let job = cx.background_spawn(async move {
-                    let result = Solver::default().solve(&grid);
+                    let result = solver.solve(&grid);
                     let mut g = grid;
                     result
                         .steps
@@ -820,7 +855,7 @@ impl SudokuApp {
             }
             Panel::Steps if self.all_steps.value(revision).is_none() => {
                 let grid = self.game.grid().clone();
-                let job = cx.background_spawn(async move { Solver::default().all_steps(&grid) });
+                let job = cx.background_spawn(async move { solver.all_steps(&grid) });
                 let task = cx.spawn(async move |this, cx| {
                     let value = job.await;
                     let _ = this.update(cx, |this, cx| {
@@ -929,7 +964,8 @@ impl SudokuApp {
         }
         let grid = self.game.grid().clone();
         let revision = self.revision;
-        let job = cx.background_spawn(async move { Solver::default().next_step(&grid) });
+        let solver = self.solver();
+        let job = cx.background_spawn(async move { solver.next_step(&grid) });
         self.hint_task = Some(cx.spawn(async move |this, cx| {
             let step = job.await;
             let _ = this.update(cx, |this, cx| {
@@ -944,6 +980,10 @@ impl SudokuApp {
                             step,
                             reveal: Reveal::Area,
                         });
+                    }
+                    // Without guessing, the enabled techniques may not do.
+                    None if !this.settings.solver.rule(Technique::BruteForce).solve => {
+                        this.show_toast(tr(cx).toast_no_step_enabled, cx)
                     }
                     None => this.show_toast(tr(cx).toast_no_step, cx),
                 }
@@ -1448,17 +1488,115 @@ impl SudokuApp {
     /// are never touched.
     pub(crate) fn reset_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let defaults = self.settings.reset();
-        if defaults.minimal_mode != self.settings.minimal_mode {
+        self.apply_settings(defaults, window, cx);
+        self.show_toast(tr(cx).toast_settings_reset, cx);
+    }
+
+    /// Replaces all settings.
+    fn apply_settings(&mut self, settings: Settings, window: &mut Window, cx: &mut Context<Self>) {
+        if settings.minimal_mode != self.settings.minimal_mode {
             self.start_panel_motion();
             self.popup = None;
         }
-        if defaults.language != self.settings.language {
-            self.set_language(defaults.language, window, cx);
+        if settings.language != self.settings.language {
+            self.set_language(settings.language, window, cx);
         }
-        cx.set_reduce_motion(!defaults.animations);
-        self.update_settings(|s| *s = defaults);
+        cx.set_reduce_motion(!settings.animations);
+        let solver_changed = settings.solver != self.settings.solver;
+        self.update_settings(|s| *s = settings);
         self.apply_theme(window, cx);
-        self.show_toast(tr(cx).toast_settings_reset, cx);
+        if solver_changed {
+            self.solver_changed(cx);
+        }
+    }
+
+    /// Lets the player pick a settings file to load.
+    pub(crate) fn import_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = picked.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let text = cx.background_spawn(async move { std::fs::read_to_string(path) }).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.load_settings(&text.unwrap_or_default(), window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Applies the text of a settings file.
+    pub(crate) fn load_settings(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match self.settings.import(text) {
+            Some(settings) => {
+                self.apply_settings(settings, window, cx);
+                self.show_toast(tr(cx).toast_settings_imported, cx);
+            }
+            None => self.show_toast(tr(cx).toast_bad_settings, cx),
+        }
+    }
+
+    /// Lets the player save the settings to a file.
+    pub(crate) fn export_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = dirs::document_dir().or_else(dirs::home_dir).unwrap_or_default();
+        let picked = cx.prompt_for_new_path(&folder, Some("sudoku-settings.txt"));
+        let text = self.settings.export();
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(path))) = picked.await else { return };
+            let written = cx.background_spawn(async move { std::fs::write(path, text) }).await;
+            let _ = this.update(cx, |this, cx| {
+                let t = tr(cx);
+                let message = match written {
+                    Ok(()) => t.toast_settings_exported,
+                    Err(_) => t.toast_not_written,
+                };
+                this.show_toast(message, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Changes the solver profile.
+    pub(crate) fn update_solver(&mut self, change: impl FnOnce(&mut SolverConfig), cx: &mut Context<Self>) {
+        let mut solver = self.settings.solver.clone();
+        change(&mut solver);
+        if solver != self.settings.solver {
+            self.update_settings(|s| s.solver = solver);
+            self.solver_changed(cx);
+        }
+    }
+
+    /// Drops everything computed with the old solver profile, and computes it
+    /// again once the player pauses changing it.
+    fn solver_changed(&mut self, cx: &mut Context<Self>) {
+        for (_, (_, cancel)) in self.refills.drain() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        self.cache.clear();
+        self.hint = None;
+        self.hint_task = None;
+        self.preview = None;
+        self.path = Computed::Idle;
+        self.all_steps = Computed::Idle;
+        self.rating = Computed::Idle;
+        self.solver_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(600)).await;
+            let _ = this.update(cx, |this, cx| {
+                for d in Difficulty::ALL {
+                    this.refill(d, cx);
+                }
+                if this.game.validity() == Validity::Unique {
+                    this.rate_current(cx);
+                }
+                this.ensure_analysis(cx);
+                cx.notify();
+            });
+        }));
+        cx.notify();
     }
 
     pub(crate) fn toggle_side_panel(&mut self, cx: &mut Context<Self>) {

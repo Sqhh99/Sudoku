@@ -206,6 +206,10 @@ impl SolverConfig {
         rule.copied().unwrap_or_else(|| Rule::new(technique))
     }
 
+    pub fn rule_mut(&mut self, technique: Technique) -> Option<&mut Rule> {
+        self.rules.iter_mut().find(|r| r.technique == technique)
+    }
+
     pub fn difficulty(&self, technique: Technique) -> Difficulty {
         self.rule(technique).difficulty
     }
@@ -241,6 +245,15 @@ impl SolverConfig {
         let to = if up { from.checked_sub(1) } else { Some(from + 1) };
         if let Some(to) = to.filter(|&to| to < self.rules.len()) {
             self.rules.swap(from, to);
+        }
+    }
+
+    /// Moves a technique to the place of another one.
+    pub fn move_to(&mut self, technique: Technique, target: Technique) {
+        let position = |t| self.rules.iter().position(|r| r.technique == t);
+        if let (Some(from), Some(to)) = (position(technique), position(target)) {
+            let rule = self.rules.remove(from);
+            self.rules.insert(to, rule);
         }
     }
 
@@ -299,8 +312,7 @@ impl SolverConfig {
             return false;
         };
         if let Some(code) = key.strip_prefix("technique.") {
-            let rule = Technique::from_code(code).and_then(|t| self.rules.iter_mut().find(|r| r.technique == t));
-            if let Some(rule) = rule {
+            if let Some(rule) = Technique::from_code(code).and_then(|t| self.rule_mut(t)) {
                 parse_rule(rule, value);
             }
         } else if let Some(code) = key.strip_prefix("limit.") {
@@ -386,7 +398,20 @@ mod tests {
     }
 
     fn rule_mut(config: &mut SolverConfig, technique: Technique) -> &mut Rule {
-        config.rules.iter_mut().find(|r| r.technique == technique).unwrap()
+        config.rule_mut(technique).unwrap()
+    }
+
+    #[test]
+    fn a_moved_technique_takes_the_place_of_the_target() {
+        let mut config = SolverConfig::default();
+        let order = |c: &SolverConfig| c.rules[..4].iter().map(|r| r.technique).collect::<Vec<_>>();
+        let [a, b, c, d] = order(&config)[..] else {
+            unreachable!()
+        };
+        config.move_to(a, c);
+        assert_eq!(order(&config), [b, c, a, d]);
+        config.move_to(a, b);
+        assert_eq!(config, SolverConfig::default());
     }
 
     #[test]

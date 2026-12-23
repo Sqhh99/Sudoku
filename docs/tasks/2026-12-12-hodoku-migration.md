@@ -3,17 +3,18 @@ date: 2026-12-12
 updated: 2026-12-23
 type: task-list
 status: active
-scope: [sudoku-core, sudoku-solver, sudoku-generator, sudoku-app]
+scope: [sudoku-core, sudoku-solver, sudoku-formats, sudoku-generator, sudoku-app]
 related:
   - ../pull-requests/2026-12-14-ui-polish.md
   - ../pull-requests/2026-12-14-app-icon.md
   - ../pull-requests/2026-12-14-macos-runtime-icon.md
   - ../adr/0001-game-history-storage.md
+  - ../adr/0002-solver-profile-format.md
 ---
 
 # Task List: HoDoKu → Rust/GPUI Migration
 
-- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P1-08` and `P4-01` to `P4-05` on branch `feat-expert-techniques`)
+- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P3-02`, `P3-03` and `P3-05` on branch `feat-solver-profile`)
 - **Goal:** Track remaining feature parity with the original Java [HoDoKu](../../HoDoKu)
   solver, trainer, and desktop app, alongside Rust/GPUI desktop polish.
 - **Current baseline:** 93 solving techniques (57 on by default) implemented in `sudoku-solver`
@@ -29,16 +30,16 @@ related:
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Phase 1 — Solver Rating Parity | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | Phase 2 — Trainer & Power-User Aids | 7 | 3 | 0 | 4 | 0 | 0 | 0 |
-| Phase 3 — Solver & Generator Config | 6 | 1 | 1 | 4 | 0 | 0 | 0 |
+| Phase 3 — Solver & Generator Config | 6 | 4 | 1 | 1 | 0 | 0 | 0 |
 | Phase 4 — Expert Techniques & Diagnostics | 8 | 5 | 0 | 3 | 0 | 0 | 0 |
 | Phase 5 — Ecosystem, Export & CLI | 5 | 0 | 0 | 5 | 0 | 0 | 0 |
 | Modernization — Desktop UX & Packaging | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **37** | **20** | **1** | **16** | **0** | **0** | **0** |
+| **Total** | **37** | **23** | **1** | **13** | **0** | **0** | **0** |
 
 ## Next up / Handoff notes
 - **Rating parity is complete.** Measure the effect of a technique with `cargo run --release -p sudoku-generator --example technique_impact -- <Technique,...> 1000`, its cost with the example `technique_cost`.
-- **Recommended next picks (User Value):** `P2-05` (Learning / Practising training modes)
-  or `P3-02` (Solver Profile Editor UI exposing `SolverConfig`).
+- **Recommended next pick (User Value):** `P2-05` (Learning / Practising training modes).
+- **File formats of HoDoKu** go into `crates/sudoku-formats`; the test data there was written by HoDoKu itself.
 - **Resume context:** Migrated from `docs/hodoku-migration-roadmap.md` into the
   `project-task` hybrid format and verified all completed items against `origin/main`
   (`PR #3`, `PR #4`, `PR #5`, `PR #6`).
@@ -99,16 +100,19 @@ these aligns puzzle ratings and solution paths closely with HoDoKu.
 
 - [x] **P3-01** Puzzle History Browser — `done` (2026-12-14, PR #4 / `2669ae2`)
   - Up to 40 past games stored individually ([ADR-0001](../adr/0001-game-history-storage.md), [PR #4](../pull-requests/2026-12-14-ui-polish.md)) with board thumbnails, status, difficulty, progress, time, relative date, and resume support.
-- [ ] **P3-02** Solver Profile Editor UI — `todo` · `P1`
+- [x] **P3-02** Solver Profile Editor UI — `done` (2026-12-23, [work log](../work-logs/2026-12-23-solver-profile.md))
   - **HoDoKu ref:** `ConfigSolverPanel.java`, `ConfigLevelFontPanel.java`.
   - **Scope:** Expose `SolverConfig` in Settings: toggle techniques on/off, toggle Uniqueness rules, reorder search priority, customize per-technique scores & difficulty score ceilings, persist to `settings.txt` (backward compatible).
-- [ ] **P3-03** Per-Technique Search Parameters — `todo` · `P2` · `depends: P3-02`
+  - Implemented as *Settings › Solver* (`ui/solver_settings.rs`) on top of `sudoku-solver/src/config.rs` ([ADR-0002](../adr/0002-solver-profile-format.md)). The profile also rates and generates puzzles.
+- [x] **P3-03** Per-Technique Search Parameters — `done` (2026-12-23, [work log](../work-logs/2026-12-23-solver-profile.md))
   - **HoDoKu ref:** `ConfigStepPanel.java`, `ConfigFindAllStepsPanel.java` — max fish size/fins/endo-fins, max chain length, ALS overlap rules, separate "Find All Steps" filters.
+  - Implemented as search limits (fins, endo fins, Kraken fish, chain length, ALS chain length and overlap) and a *List* check box per technique. The largest fish is chosen by switching techniques on or off.
 - [ ] **P3-04** Custom Generator Patterns & Extra Symmetries — `todo` · `P2`
   - **HoDoKu ref:** `GeneratorPattern.java`, `GeneratorPatternPanel.java`, `ConfigGeneratorPanel.java`.
   - **Scope:** Extend `Symmetry` in `crates/sudoku-generator/src/lib.rs` (beyond `None` / `Rotational`: horizontal, vertical, diagonal, 4-way, 8-way) and add a 9×9 clue-layout pattern editor.
-- [ ] **P3-05** Configuration File Import / Export (`.hcfg`) — `todo` · `P2` · `depends: P3-02`
+- [x] **P3-05** Configuration File Import / Export (`.hcfg`) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-solver-profile.md))
   - **HoDoKu ref:** `Options.java` (`*.hcfg`) — export/import full solver & UI presets.
+  - Implemented in *Settings › General*: exports and imports its own text format, and reads the solver part of `.hcfg` files (`crates/sudoku-formats`). Writing `.hcfg` files is not included.
 - [ ] **P3-06** Theme Palette & Font Customization — `in-progress` · `P2`
   - **HoDoKu ref:** `ConfigColorPanel.java`, `MyFontChooser.java` — user-configurable overrides for `theme.rs` colors and board fonts.
   - **Done (2026-12-17, [work log](../work-logs/2026-12-17-color-themes-and-window-effects.md)):** eight built-in colour themes and window effects (frosted glass, acrylic).
