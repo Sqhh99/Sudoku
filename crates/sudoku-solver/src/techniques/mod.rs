@@ -63,6 +63,7 @@ pub fn find(technique: Technique, grid: &Grid, out: &mut Collector) -> ControlFl
         XChain => chains::x_chain(grid, out),
         XyChain => chains::xy_chain(grid, out),
         NiceLoop => chains::nice_loop(grid, out),
+        GroupedNiceLoop => chains::grouped_nice_loop(grid, out),
         AlsXz => als::als_xz(grid, out),
         AlsXyWing => als::als_xy_wing(grid, out),
         AlsXyChain => als::als_xy_chain(grid, out),

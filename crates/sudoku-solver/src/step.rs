@@ -4,7 +4,7 @@ use crate::technique::Technique;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::ops::ControlFlow;
-use sudoku_core::{Candidate, Cell, Grid, Unit, cell_name};
+use sudoku_core::{Candidate, Cell, CellSet, Grid, Unit, cell_name};
 
 /// How a highlighted candidate takes part in a pattern. The UI maps each role
 /// to a colour.
@@ -26,11 +26,46 @@ pub enum Role {
     ColorD,
 }
 
-/// A strong or weak inference between two candidates, drawn as an arrow.
+/// A node of a chain: a candidate, or a group of candidates for one digit in
+/// the intersection of a line and a box. A group is true if one of its cells
+/// holds the digit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Node {
+    pub cells: CellSet,
+    pub digit: u8,
+}
+
+impl Node {
+    pub fn is_group(&self) -> bool {
+        self.cells.len() > 1
+    }
+
+    pub fn candidates(self) -> impl Iterator<Item = Candidate> {
+        self.cells.iter().map(move |c| Candidate::new(c, self.digit))
+    }
+}
+
+impl From<Candidate> for Node {
+    fn from(c: Candidate) -> Self {
+        Self {
+            cells: CellSet::single(c.cell),
+            digit: c.digit,
+        }
+    }
+}
+
+impl std::fmt::Display for Node {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let cells: Vec<Cell> = self.cells.iter().collect();
+        write!(f, "({}){}", self.digit, compress_cells(&cells))
+    }
+}
+
+/// A strong or weak inference between two nodes, drawn as an arrow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Link {
-    pub from: Candidate,
-    pub to: Candidate,
+    pub from: Node,
+    pub to: Node,
     pub strong: bool,
 }
 

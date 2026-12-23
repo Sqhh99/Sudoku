@@ -914,6 +914,44 @@ const COLORING_CHAINS_ALS_FORCING: &[Fixture] = &[
         "r1c6,r2c5,r2c6,r3c5,r3c6<>1",
         Some("r7c6+1"),
     ),
+    // HoDoKu's example
+    fixture(
+        GroupedNiceLoop,
+        "48..12.391953..28......94...1.4..9.8864.91....79...14..5123.8.4..89........1.8...",
+        "r4c8-2 r6c9-23",
+        "r5c7,r5c8,r5c9,r6c4,r6c5,r6c6<>5",
+        Some("r6c9+3"),
+    ),
+    // chains
+    fixture(
+        GroupedNiceLoop,
+        "3...9...7...6..43.4..1...521..3...2.67...9.1323.5....4.6.74....9428..3.571.....4.",
+        "r1c2-8 r1c3-58 r1c6-8 r2c3-589 r3c3-89 r4c2-9 r7c6-1",
+        "r2c9,r3c7<>8",
+        Some("r1c2+8"),
+    ),
+    fixture(
+        GroupedNiceLoop,
+        ".1..74..5..6..219.5..8.13...5.41..2......7643.4....5198.5...........5....64..9.5.",
+        "r1c4-3 r2c1-3 r2c2-3",
+        "r7c4,r7c5,r7c6,r9c1<>3",
+        Some("r2c2+3"),
+    ),
+    // loops
+    fixture(
+        GroupedNiceLoop,
+        "68.23795..7.16.38..3....76.8..5.26...63..8.2.2576.381.3..9.6178..8..42.67.6..1...",
+        "",
+        "r3c1,r3c3,r3c9,r4c9,r5c9,r6c9,r9c9<>4",
+        None,
+    ),
+    fixture(
+        GroupedNiceLoop,
+        "....3..47.4.7....37534..2..3...174.22...43.7..74269.3.61.3...8443....72.5..9.4316",
+        "",
+        "r8c46<>5, r8c46<>8, r1245c3<>9",
+        None,
+    ),
     // row
     fixture(
         AlsXz,
@@ -1366,6 +1404,61 @@ fn avoidable_rectangles_ignore_givens() {
             f.technique
         );
     }
+}
+
+/// Chains: links join up and alternate, and each one follows from the grid.
+/// A strong link needs its two nodes to be all the places of a digit in a
+/// unit or both candidates of a cell; the nodes of a weak link exclude each
+/// other. Only grouped chains have groups, which are complete.
+#[test]
+fn chain_links_follow_from_the_grid() {
+    let (mut chains, mut loops) = (0, 0);
+    for f in COLORING_CHAINS_ALS_FORCING
+        .iter()
+        .filter(|f| matches!(f.technique, XChain | XyChain | NiceLoop | GroupedNiceLoop))
+    {
+        let grid = build(f.grid, f.ops);
+        for step in steps(f.technique, &grid) {
+            for (i, l) in step.links.iter().enumerate() {
+                let (a, b) = (l.from, l.to);
+                assert_eq!(l.strong, i % 2 == 0, "{step}");
+                assert!(i == 0 || step.links[i - 1].to == a, "{step}");
+                let same_cell = a.cells == b.cells && a.cells.len() == 1;
+                let cell = a.cells.first().unwrap();
+                let valid = match (l.strong, a.digit == b.digit) {
+                    (true, true) => {
+                        !a.cells.intersects(b.cells)
+                            && Unit::all().any(|u| grid.positions_in(a.digit, u) == a.cells | b.cells)
+                    }
+                    (true, false) => same_cell && grid.candidates(cell).len() == 2,
+                    (false, true) => a.cells.iter().all(|x| b.cells.iter().all(|y| x != y && sees(x, y))),
+                    (false, false) => same_cell,
+                };
+                assert!(valid, "{a} to {b}: {step}");
+            }
+            let mut groups = step
+                .links
+                .iter()
+                .flat_map(|l| [l.from, l.to])
+                .filter(|n| n.is_group())
+                .peekable();
+            assert_eq!(groups.peek().is_some(), f.technique == GroupedNiceLoop, "{step}");
+            for g in groups {
+                let segment = sudoku_core::common_units(g.cells)
+                    .iter()
+                    .fold(CellSet::ALL, |acc, u| acc & u.cells());
+                assert_eq!(
+                    g.cells,
+                    segment & grid.positions(g.digit),
+                    "incomplete group {g}: {step}"
+                );
+                assert!(sudoku_core::common_units(g.cells).len() == 2, "{g}: {step}");
+            }
+            chains += 1;
+            loops += usize::from(step.links.last().unwrap().to == step.links[0].from);
+        }
+    }
+    assert!(chains > 0 && loops > 0);
 }
 
 #[test]

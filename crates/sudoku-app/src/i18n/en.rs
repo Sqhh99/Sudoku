@@ -276,6 +276,9 @@ fn technique_summary(t: Technique) -> &'static str {
         XChain => "A single-digit chain of alternating strong and weak links: one end is true.",
         XyChain => "A chain through bivalue cells: one of its two end candidates is true.",
         NiceLoop => "An alternating inference chain: at least one end is true (or a loop locks every link).",
+        GroupedNiceLoop => {
+            "A chain that also passes through groups: cells in a box and a line that count as one, because one of them holds the digit."
+        }
         AlsXz => "Two almost locked sets linked by a restricted common digit lock their shared digit.",
         AlsXyWing => "Three almost locked sets chained by two restricted commons.",
         AlsXyChain => {

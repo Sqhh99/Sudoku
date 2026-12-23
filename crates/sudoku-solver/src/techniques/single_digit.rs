@@ -1,7 +1,7 @@
 //! Single-digit patterns: Skyscraper, 2-String Kite, Turbot Fish and Empty
 //! Rectangle.
 
-use crate::step::{Collector, Link, Role, Step};
+use crate::step::{Collector, Link, Node, Role, Step};
 use crate::technique::Technique;
 use std::ops::ControlFlow;
 use sudoku_core::{Candidate, CellSet, Grid, Unit, UnitKind, box_of, cell_at, cell_name, col_of, row_of, sees};
@@ -70,7 +70,7 @@ pub fn turbot_family(grid: &Grid, wanted: Technique, out: &mut Collector) -> Con
                         step.highlight(x, digit, Role::Secondary);
                         step.highlight(y, digit, Role::Primary);
                         step.highlight(outer2, digit, Role::Secondary);
-                        let cand = |c| Candidate::new(c, digit);
+                        let cand = |c| Node::from(Candidate::new(c, digit));
                         step.links = vec![
                             Link {
                                 from: cand(outer1),
@@ -213,8 +213,8 @@ fn er_step(digit: u8, bx: Unit, places: CellSet, link: StrongLink, q: u8, p: u8,
     step.highlight(q, digit, Role::Secondary);
     step.highlight(p, digit, Role::Secondary);
     step.links.push(Link {
-        from: Candidate::new(q, digit),
-        to: Candidate::new(p, digit),
+        from: Candidate::new(q, digit).into(),
+        to: Candidate::new(p, digit).into(),
         strong: true,
     });
     step.eliminate(target, digit);

@@ -1,6 +1,6 @@
 //! XY-Wing, XYZ-Wing and W-Wing.
 
-use crate::step::{Collector, Link, Role, Step};
+use crate::step::{Collector, Link, Node, Role, Step};
 use crate::technique::Technique;
 use std::ops::ControlFlow;
 use sudoku_core::{Candidate, CellSet, Grid, Unit, cell_name, peers, sees};
@@ -155,7 +155,7 @@ pub fn w_wing(grid: &Grid, out: &mut Collector) -> ControlFlow<()> {
                     }
                     step.highlight(e1, link_digit, Role::Secondary);
                     step.highlight(e2, link_digit, Role::Secondary);
-                    let cand = |c| Candidate::new(c, link_digit);
+                    let cand = |c| Node::from(Candidate::new(c, link_digit));
                     step.links = vec![
                         Link {
                             from: cand(c1),

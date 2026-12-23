@@ -176,6 +176,7 @@ techniques! {
     XChain => "X-Chain", Chains, Unfair, 260;
     XyChain => "XY-Chain", Chains, Unfair, 260;
     NiceLoop => "Nice Loop / AIC", Chains, Unfair, 280;
+    GroupedNiceLoop => "Grouped Nice Loop / AIC", Chains, Unfair, 300;
     AlsXz => "ALS-XZ", AlmostLockedSets, Unfair, 300;
     AlsXyWing => "ALS-XY-Wing", AlmostLockedSets, Unfair, 320;
     AlsXyChain => "ALS-XY-Chain", AlmostLockedSets, Unfair, 340;

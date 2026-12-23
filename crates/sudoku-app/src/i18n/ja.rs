@@ -285,6 +285,7 @@ fn technique(t: Technique) -> &'static str {
         XChain => "X-チェーン",
         XyChain => "XY-チェーン",
         NiceLoop => "ナイスループ / AIC",
+        GroupedNiceLoop => "グループ化ナイスループ / AIC",
         AlsXz => "ALS-XZ",
         AlsXyWing => "ALS-XY-ウィング",
         AlsXyChain => "ALS-XY-チェーン",
@@ -350,6 +351,9 @@ fn technique_summary(t: Technique) -> &'static str {
         XyChain => "二候補マスをたどるチェーンです。両端の候補のどちらかが真です。",
         NiceLoop => {
             "交互推論チェーン（AIC）です。少なくとも一方の端が真です（ループならすべてのリンクが固定されます）。"
+        }
+        GroupedNiceLoop => {
+            "グループも通るチェーンです。グループとは、ブロックと行（列）の交差部分で同じ数字の候補を持つマスをまとめて一つと数えたものです。"
         }
         AlsXz => "制限共通数字でつながった二つの ALS が、共通の数字を固定します。",
         AlsXyWing => "二つの制限共通数字でつながった三つの ALS です。",
