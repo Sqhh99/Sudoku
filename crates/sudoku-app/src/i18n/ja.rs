@@ -288,6 +288,10 @@ fn technique(t: Technique) -> &'static str {
         AlsXz => "ALS-XZ",
         AlsXyWing => "ALS-XY-ウィング",
         AlsXyChain => "ALS-XY-チェーン",
+        FrankenXWing => "フランケン X-ウィング",
+        FrankenSwordfish => "フランケンソードフィッシュ",
+        FinnedFrankenXWing => "フィン付きフランケン X-ウィング",
+        FinnedFrankenSwordfish => "フィン付きフランケンソードフィッシュ",
         ForcingChain => "フォーシングチェーン",
         BruteForce => "総当たり",
     }
@@ -350,6 +354,12 @@ fn technique_summary(t: Technique) -> &'static str {
         AlsXz => "制限共通数字でつながった二つの ALS が、共通の数字を固定します。",
         AlsXyWing => "二つの制限共通数字でつながった三つの ALS です。",
         AlsXyChain => "ALS をつないだチェーンです。最初か最後の ALS が固定されるため、共通の数字が固定されます。",
+        FrankenXWing | FrankenSwordfish => {
+            "行や列に加えてブロックも使うフィッシュです。各カバー側のハウスの数字はベース側から入るため、他の候補を除去できます。"
+        }
+        FinnedFrankenXWing | FinnedFrankenSwordfish => {
+            "ブロックも使う「フィン」付きのフィッシュです。フィッシュかフィンのどちらかが真なので、どちらの場合も入らないマスからその数字を除去できます。"
+        }
         ForcingChain => "仮定から結果をたどると、矛盾または確定する数字に行き着きます。",
         BruteForce => "論理的な手筋が見つからないため、答えの数字を直接配置します。",
     }

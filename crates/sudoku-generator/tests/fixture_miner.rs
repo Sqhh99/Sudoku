@@ -5,7 +5,8 @@
 //! prints the shortest grid state on which it reports a step, together with
 //! a "breaker": one previously eliminated candidate whose return makes that
 //! step disappear (the negative case). One fixture is kept per technique and
-//! unit kind, so row, column and box variants are all represented.
+//! variant: unit kind, and for fish whether it has endo fins or cannibalistic
+//! eliminations.
 //!
 //! ```sh
 //! MINE=NakedPair,XWing MINE_PUZZLES=300 \
@@ -19,7 +20,7 @@ use rand::rngs::StdRng;
 use std::collections::BTreeMap;
 use sudoku_core::{Grid, UnitKind, cell_name};
 use sudoku_generator::{Symmetry, minimal_puzzle};
-use sudoku_solver::{Solver, SolverConfig, Step, Technique};
+use sudoku_solver::{Role, Solver, SolverConfig, Step, Technique};
 
 struct Found {
     grid: String,
@@ -106,8 +107,21 @@ fn breaker(technique: Technique, grid: &Grid, effect: &str) -> Option<String> {
     None
 }
 
-fn unit_kind(step: &Step) -> Option<UnitKind> {
-    step.base_units.first().map(|u| u.kind)
+/// What makes a step worth its own fixture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Variant {
+    unit: Option<UnitKind>,
+    endo_fins: bool,
+    /// Eliminates a candidate of the pattern itself.
+    cannibalistic: bool,
+}
+
+fn variant(step: &Step) -> Variant {
+    Variant {
+        unit: step.base_units.first().map(|u| u.kind),
+        endo_fins: step.highlights.iter().any(|(_, r)| *r == Role::EndoFin),
+        cannibalistic: step.highlights.iter().any(|(c, _)| step.eliminations.contains(c)),
+    }
 }
 
 #[test]
@@ -134,7 +148,7 @@ fn mine_fixtures() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(100);
     let solver = Solver::default();
-    let mut best: BTreeMap<(Technique, Option<UnitKind>), Found> = BTreeMap::new();
+    let mut best: BTreeMap<(Technique, Variant), Found> = BTreeMap::new();
     for seed in 0..puzzles {
         let mut rng = StdRng::seed_from_u64(seed);
         let (puzzle, _) = minimal_puzzle(Symmetry::None, &mut rng);
@@ -145,12 +159,12 @@ fn mine_fixtures() {
                 let (values, ops) = encode(&grid, keep);
                 // Every placement since the start counts like an operation.
                 let weight = ops.len() + 7 * (81 - grid.unsolved_count() - puzzle.iter().filter(|&&v| v != 0).count());
-                let mut by_kind: BTreeMap<Option<UnitKind>, Step> = BTreeMap::new();
+                let mut by_variant: BTreeMap<Variant, Step> = BTreeMap::new();
                 for step in steps_of(t, &grid) {
-                    by_kind.entry(unit_kind(&step)).or_insert(step);
+                    by_variant.entry(variant(&step)).or_insert(step);
                 }
-                for (kind, step) in by_kind {
-                    let key = (t, kind);
+                for (variant, step) in by_variant {
+                    let key = (t, variant);
                     if best.get(&key).is_some_and(|b| b.cost() <= (false, weight)) {
                         continue;
                     }
@@ -177,12 +191,12 @@ fn mine_fixtures() {
             println!("// {t:?}: not found in {puzzles} puzzles");
         }
     }
-    for ((t, kind), f) in &best {
+    for ((t, variant), f) in &best {
         let breaker = f
             .breaker
             .as_ref()
             .map_or("None".to_string(), |b| format!("Some(\"{b}\")"));
-        println!("// {t:?} ({kind:?}), seed {}", f.seed);
+        println!("// {t:?} ({variant:?}), seed {}", f.seed);
         println!(
             "fixture({t:?}, \"{}\", \"{}\", \"{}\", {breaker}),",
             f.grid, f.ops, f.effect

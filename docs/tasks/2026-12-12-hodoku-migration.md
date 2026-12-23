@@ -1,6 +1,6 @@
 ---
 date: 2026-12-12
-updated: 2026-12-17
+updated: 2026-12-23
 type: task-list
 status: active
 scope: [sudoku-core, sudoku-solver, sudoku-generator, sudoku-app]
@@ -13,10 +13,10 @@ related:
 
 # Task List: HoDoKu → Rust/GPUI Migration
 
-- **Created:** 2026-12-12 · **Last updated:** 2026-12-17 (synced with `main` at `aae30a8`)
+- **Created:** 2026-12-12 · **Last updated:** 2026-12-23 (`P1-05` on branch `Sqhh99/feat-hodoku-migration`, base `20b42f0`)
 - **Goal:** Track remaining feature parity with the original Java [HoDoKu](../../HoDoKu)
   solver, trainer, and desktop app, alongside Rust/GPUI desktop polish.
-- **Current baseline (`main`):** 51 solving techniques implemented in `sudoku-solver`
+- **Current baseline (`main` plus `P1-05`):** 55 solving techniques implemented in `sudoku-solver`
   (`crates/sudoku-solver/src/technique.rs`), 5-level background puzzle generator, GPUI
   desktop app with independent notes, multi-cell selection, manual coloring, pairs
   filter, Set All Singles / Solve to Next Technique, progressive hints, Steps/Path/Stats
@@ -27,18 +27,17 @@ related:
 
 | Phase | Total | Done | In Progress | Todo | Blocked | Deferred | Cancelled |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Phase 1 — Solver Rating Parity | 8 | 4 | 0 | 4 | 0 | 0 | 0 |
+| Phase 1 — Solver Rating Parity | 8 | 5 | 0 | 3 | 0 | 0 | 0 |
 | Phase 2 — Trainer & Power-User Aids | 7 | 3 | 0 | 4 | 0 | 0 | 0 |
 | Phase 3 — Solver & Generator Config | 6 | 1 | 1 | 4 | 0 | 0 | 0 |
 | Phase 4 — Expert Techniques & Diagnostics | 8 | 0 | 0 | 8 | 0 | 0 | 0 |
 | Phase 5 — Ecosystem, Export & CLI | 5 | 0 | 0 | 5 | 0 | 0 | 0 |
 | Modernization — Desktop UX & Packaging | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **37** | **11** | **1** | **25** | **0** | **0** | **0** |
+| **Total** | **37** | **12** | **1** | **24** | **0** | **0** | **0** |
 
 ## Next up / Handoff notes
-- **Recommended next picks (Rating Parity):** `P1-05` (Franken & Finned Franken Fish) or
-  `P1-06` (Grouped Nice Loop / Grouped AIC), which are the highest-impact remaining
-  HoDoKu default-enabled solver techniques.
+- **Recommended next pick (Rating Parity):** `P1-06` (Grouped Nice Loop / Grouped AIC), the
+  only `P0` solver task left. Measure its effect with `cargo run --release -p sudoku-generator --example technique_impact -- <Technique,...> 1000`.
 - **Recommended next picks (User Value):** `P2-05` (Learning / Practising training modes)
   or `P3-02` (Solver Profile Editor UI exposing `SolverConfig`).
 - **Resume context:** Migrated from `docs/hodoku-migration-roadmap.md` into the
@@ -60,10 +59,10 @@ these aligns puzzle ratings and solution paths closely with HoDoKu.
   - Implemented in `crates/sudoku-solver/src/techniques/misc.rs` under new `Miscellaneous` category (Unfair, score 250, HoDoKu index 5300).
 - [x] **P1-04** ALS-XY-Chain — `done` (2026-12-13, PR #3 / `85db5cb`)
   - Implemented in `crates/sudoku-solver/src/techniques/als.rs` with bounded 4–6 ALS search (Unfair, score 340, HoDoKu index 5900).
-- [ ] **P1-05** Franken & Finned Franken Fish (X-Wing / Swordfish, opt. Jellyfish) — `todo` · `P0`
+- [x] **P1-05** Franken & Finned Franken Fish (X-Wing / Swordfish) — `done` (2026-12-23, [work log](../work-logs/2026-12-23-franken-fish.md))
   - **HoDoKu ref:** `solver/FishSolver.java` — Franken X-Wing (Unfair, 300, #6100), Franken Swordfish (Unfair, 350, #6200), Finned Franken X-Wing (Unfair, 390, #6700), Finned Franken Swordfish (Unfair, 410, #6800).
-  - **Scope:** Generalize `crates/sudoku-solver/src/techniques/fish.rs` to allow boxes in base/cover sets and support endo-fins & cannibalistic eliminations in `step.rs`.
-  - **Acceptance:** Passes `VALIDITY_PUZZLES=200` (ideally 500) soundness run + unit tests + EN/JA/ZH strings.
+  - Implemented in `crates/sudoku-solver/src/techniques/fish.rs` (`find_franken`) with endo fins (`Role::EndoFin`) and cannibalistic eliminations; passes the 500-puzzle soundness run ([plan](../plans/2026-12-23-franken-fish.md), [benchmark](../benchmarks/2026-12-23-franken-fish.md)).
+  - The optional Franken Jellyfish (off by default in HoDoKu) is left out until techniques can be disabled by default (`P3-02`).
 - [ ] **P1-06** Grouped Nice Loop / Grouped AIC — `todo` · `P0`
   - **HoDoKu ref:** `solver/TablingSolver.java`, `solver/GroupNode.java` (Unfair, 300, #5650).
   - **Scope:** Add grouped-node representation in `step.rs` & arrow/box-segment rendering in `crates/sudoku-app/src/ui/board.rs`; extend `techniques/chains.rs` (or add a tabling module).

@@ -14,6 +14,8 @@ pub enum Role {
     Primary,
     /// Supporting candidate (fins, chain "off" nodes, wing pivots).
     Secondary,
+    /// Endo fin: a fish candidate that lies in two base sets.
+    EndoFin,
     /// First colour of a colouring cluster.
     ColorA,
     /// Opposite colour of [`Role::ColorA`].

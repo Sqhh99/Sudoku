@@ -63,6 +63,8 @@ pub enum Category {
     Subsets,
     BasicFish,
     FinnedFish,
+    FrankenFish,
+    FinnedFrankenFish,
     SingleDigitPatterns,
     Wings,
     Uniqueness,
@@ -81,6 +83,8 @@ impl Category {
             Self::Subsets => "Subsets",
             Self::BasicFish => "Basic Fish",
             Self::FinnedFish => "Finned Fish",
+            Self::FrankenFish => "Franken Fish",
+            Self::FinnedFrankenFish => "Finned Franken Fish",
             Self::SingleDigitPatterns => "Single Digit Patterns",
             Self::Wings => "Wings",
             Self::Uniqueness => "Uniqueness",
@@ -175,6 +179,10 @@ techniques! {
     AlsXz => "ALS-XZ", AlmostLockedSets, Unfair, 300;
     AlsXyWing => "ALS-XY-Wing", AlmostLockedSets, Unfair, 320;
     AlsXyChain => "ALS-XY-Chain", AlmostLockedSets, Unfair, 340;
+    FrankenXWing => "Franken X-Wing", FrankenFish, Unfair, 300;
+    FrankenSwordfish => "Franken Swordfish", FrankenFish, Unfair, 350;
+    FinnedFrankenXWing => "Finned Franken X-Wing", FinnedFrankenFish, Unfair, 390;
+    FinnedFrankenSwordfish => "Finned Franken Swordfish", FinnedFrankenFish, Unfair, 410;
     ForcingChain => "Forcing Chain", LastResort, Extreme, 500;
     BruteForce => "Brute Force", LastResort, Extreme, 10000;
 }

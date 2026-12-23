@@ -118,12 +118,13 @@ Inside the app:
 
 Full House, Naked/Hidden Single, Locked Candidates (pointing/claiming), Locked
 Pair/Triple, Naked/Hidden Pair/Triple/Quadruple, X-Wing, Swordfish, Jellyfish
-(basic, finned and sashimi), Skyscraper, 2-String Kite, Turbot Fish, Empty
-Rectangle, W-Wing, XY-Wing, XYZ-Wing, Unique Rectangle types 1–6, Hidden
-Rectangle, Avoidable Rectangle types 1/2, BUG+1, Simple Colors, Multi Colors,
-Sue de Coq, Remote Pair, X-Chain, XY-Chain, Nice Loop / AIC (including
-continuous loops), ALS-XZ (incl. doubly linked), ALS-XY-Wing, ALS-XY-Chain,
-Forcing Chains/Nets (contradiction and verity) and Brute Force.
+(basic, finned and sashimi), Franken X-Wing/Swordfish (basic and finned),
+Skyscraper, 2-String Kite, Turbot Fish, Empty Rectangle, W-Wing, XY-Wing,
+XYZ-Wing, Unique Rectangle types 1–6, Hidden Rectangle, Avoidable Rectangle
+types 1/2, BUG+1, Simple Colors, Multi Colors, Sue de Coq, Remote Pair,
+X-Chain, XY-Chain, Nice Loop / AIC (including continuous loops), ALS-XZ (incl.
+doubly linked), ALS-XY-Wing, ALS-XY-Chain, Forcing Chains/Nets (contradiction
+and verity) and Brute Force.
 Scores and levels follow HoDoKu's defaults.
 
 Adding a technique: add a row to the `techniques!` table in
@@ -138,8 +139,9 @@ cargo test --workspace
 VALIDITY_PUZZLES=200 cargo test --release -p sudoku-generator --test solver_validity -- --nocapture
 ```
 
-`solver_validity` solves random puzzles and checks **every** step every
-technique reports at every stage against the brute-force solution.
+`solver_validity` uses half of the CPU cores. It solves random puzzles and
+checks **every** step every technique reports at every stage against the
+brute-force solution.
 
 ### Visual snapshots
 
@@ -157,6 +159,7 @@ write settings or saved games.
 
 ## Not (yet) ported from HoDoKu
 
-Franken/mutant/kraken fish, Death Blossom, grouped nice loops, separate
-Forcing Net rating, templates, the booklet printer, ColorKu mode and training
-mode. See `docs/tasks/2026-12-12-hodoku-migration.md` for the full list.
+Franken Jellyfish, mutant/kraken fish, Death Blossom, grouped nice loops,
+separate Forcing Net rating, templates, the booklet printer, ColorKu mode and
+training mode. See `docs/tasks/2026-12-12-hodoku-migration.md` for the full
+list.

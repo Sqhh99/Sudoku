@@ -281,6 +281,12 @@ fn technique_summary(t: Technique) -> &'static str {
         AlsXyChain => {
             "A chain of almost locked sets: the first or the last one is locked, so they lock a shared digit."
         }
+        FrankenXWing | FrankenSwordfish => {
+            "A fish whose sets may be boxes as well as lines. Each cover set gets its digit from the base sets, so its other candidates go."
+        }
+        FinnedFrankenXWing | FinnedFrankenSwordfish => {
+            "A fish using boxes, with extra 'fin' candidates: either the fish or a fin is true, so cells ruled out by both lose the digit."
+        }
         ForcingChain => "Following the consequences of an assumption leads to a contradiction or a forced value.",
         BruteForce => "No logical technique applies; the solution value is placed directly.",
     }

@@ -280,6 +280,10 @@ fn technique(t: Technique) -> &'static str {
         AlsXz => "ALS-XZ",
         AlsXyWing => "ALS-XY 翼",
         AlsXyChain => "ALS-XY 链",
+        FrankenXWing => "弗兰肯 X 翼",
+        FrankenSwordfish => "弗兰肯剑鱼",
+        FinnedFrankenXWing => "鳍弗兰肯 X 翼",
+        FinnedFrankenSwordfish => "鳍弗兰肯剑鱼",
         ForcingChain => "强制链",
         BruteForce => "暴力猜解",
     }
@@ -328,6 +332,12 @@ fn technique_summary(t: Technique) -> &'static str {
         AlsXz => "两个由受限共同数相连的 ALS 锁定它们的共同数字。",
         AlsXyWing => "由两个受限共同数串联起来的三个 ALS。",
         AlsXyChain => "由 ALS 串成的链：首尾的 ALS 之一被锁定，因此它们的共同数字被锁定。",
+        FrankenXWing | FrankenSwordfish => {
+            "除行列外还用到宫的鱼：每个覆盖单元中的该数字都来自基础单元，因此可删除其余候选数。"
+        }
+        FinnedFrankenXWing | FinnedFrankenSwordfish => {
+            "用到宫且带有额外“鳍”的鱼：鱼成立或某个鳍为真，两种情况下都被排除的格子可删除该数字。"
+        }
         ForcingChain => "沿着某个假设推导下去，会得到矛盾或确定的数字。",
         BruteForce => "没有可用的逻辑技巧，直接填入答案数字。",
     }

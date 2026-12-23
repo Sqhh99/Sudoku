@@ -15,7 +15,7 @@
 //! `crates/sudoku-generator/tests/fixture_miner.rs`.
 
 use Technique::*;
-use sudoku_core::{CellSet, Grid, box_of, brute_force, cell_at, col_of, row_of, sees};
+use sudoku_core::{CellSet, Grid, Unit, UnitKind, box_of, brute_force, cell_at, col_of, row_of, sees};
 use sudoku_solver::{Role, Solver, SolverConfig, Step, Technique};
 
 struct Fixture {
@@ -456,6 +456,193 @@ const FISH: &[Fixture] = &[
     ),
 ];
 
+const FRANKEN_FISH: &[Fixture] = &[
+    // HoDoKu's example: 8 r236 c24b3 => r7c2<>8
+    fixture(
+        FrankenSwordfish,
+        "52...617.174.536..6.9271..5..5.2...6.9.76..1...6.3...4..759236135261.9.79613.7.5.",
+        "r1c4-8 r1c9-8 r2c8-9 r4c2-8 r4c4-89 r5c6-8 r6c1-8 r6c4-9 r6c6-8 r6c7-8 r6c8-8",
+        "r7c2<>8",
+        None,
+    ),
+    // row
+    fixture(
+        FrankenXWing,
+        "...3.8.6...32.6.9865894..3.5....23878....9.2......4159.754.3.1..8.....4.4...2..7.",
+        "r1c7-2 r1c9-2 r4c2-16 r4c3-16 r5c2-46 r5c3-46 r5c4-16 r5c5-156 r6c4-6 r6c5-6 r8c5-5",
+        "r89c4<>5",
+        Some("r8c5+5"),
+    ),
+    // row, cannibalistic
+    fixture(
+        FrankenXWing,
+        "749631528653842719128975.4.415329867362718954987456.3.2.4.8..9.59126.48.8.6.94..2",
+        "r7c7-3 r7c9-3 r9c7-3",
+        "r3c9<>3",
+        Some("r7c7+3"),
+    ),
+    // col
+    fixture(
+        FrankenXWing,
+        "1974625386..83..9....19.2..97.2.......16.94.3...5...293..758912719324685.5.916347",
+        "r3c8-7 r4c3-6 r6c6-7",
+        "r2c6,r5c5<>7",
+        Some("r3c8+7"),
+    ),
+    // col, cannibalistic
+    fixture(
+        FrankenXWing,
+        "...1..67..........3..856.9..3..21.....6..875...7.....9...37...6...5..38.2........",
+        "",
+        "r1c2,r2c2,r2c3,r2c6,r2c7,r2c8,r2c9,r3c2<>2",
+        None,
+    ),
+    // row
+    fixture(
+        FrankenSwordfish,
+        "1974625386..83..9....19.2..97.2.......16.94.3...5...293..758912719324685.5.916347",
+        "r3c8-7 r4c3-6 r6c6-7",
+        "r5c5<>7",
+        Some("r3c8+7"),
+    ),
+    // row, cannibalistic
+    fixture(
+        FrankenSwordfish,
+        "...3.8.6...32.6.9865894..3.5....23878..5.9.2......4159.754.3.1..8.....4.4...2..7.",
+        "r1c2-14 r1c3-2 r1c7-2 r1c9-2 r4c2-16 r4c3-16 r5c2-46 r5c3-46 r5c5-16 r6c2-2 r6c4-6 r6c5-6 r7c7-2 r8c5-5 r9c4-1",
+        "r1c1<>2",
+        Some("r1c3+2"),
+    ),
+    // col
+    fixture(
+        FrankenSwordfish,
+        ".17.5..62.56.2.18.8241.659.2.5.1..496.94.2815148.9572.4835692717912.3.5.5627.193.",
+        "r1c4-3 r2c4-3 r2c9-3 r5c5-3",
+        "r6c4<>3",
+        Some("r2c9+3"),
+    ),
+    // col, cannibalistic
+    fixture(
+        FrankenSwordfish,
+        "9273.846.143256.9865894..3.594..2387831579624762..41592754.3.1638.....4.41..2..73",
+        "r8c7-9 r9c7-5",
+        "r8c69<>5",
+        Some("r9c7+5"),
+    ),
+    // row
+    fixture(
+        FinnedFrankenXWing,
+        "1974625386..83..9....19.2..97.2.......16.94.3...5...293..758912719324685.5.916347",
+        "r3c8-7 r4c3-6 r6c6-7",
+        "r6c7<>7",
+        Some("r3c8+7"),
+    ),
+    // row, cannibalistic
+    fixture(
+        FinnedFrankenXWing,
+        "1974625386..83..9....19.2..97.2.......16.94.3...5...293..758912719324685.5.916347",
+        "r3c8-7 r4c3-6 r6c6-7",
+        "r2c6<>7",
+        Some("r3c8+7"),
+    ),
+    // row, endo fins
+    fixture(
+        FinnedFrankenXWing,
+        "..12.95....915.2.45.2.481.9.149.78...5381.947.9.4356121..5..39.92....4...3569.72.",
+        "r1c1-67 r1c9-6 r2c1-6 r2c2-6 r7c2-6 r8c3-8",
+        "r8c8<>6",
+        Some("r1c9+6"),
+    ),
+    // col
+    fixture(
+        FinnedFrankenXWing,
+        "..12.95....915.2.45.2.481.9.149.78...5381.947.9.4356121..5..39.92....4...3569.72.",
+        "r1c1-367 r1c9-6 r2c1-6 r2c2-6 r2c8-3 r7c2-6 r8c3-8 r8c8-6",
+        "r2c6<>3",
+        Some("r1c1+3"),
+    ),
+    // col, cannibalistic
+    fixture(
+        FinnedFrankenXWing,
+        ".345..1262.9.1.574..542.938.23...485..1..2397..7...6123427..861..6....59..8.61.43",
+        "r9c4-9",
+        "r4c5<>9",
+        Some("r9c4+9"),
+    ),
+    // col, endo fins
+    fixture(
+        FinnedFrankenXWing,
+        "7..6......5.....1912.9.........2....36.7.895.98.........4.8......126..8......4..2",
+        "",
+        "r4c4789<>4",
+        None,
+    ),
+    // row
+    fixture(
+        FinnedFrankenSwordfish,
+        "1974625386..83..9....19.2..97.2.......16.94.3...5...293..758912719324685.5.916347",
+        "r3c8-7 r4c3-6 r6c6-7",
+        "r6c7<>7",
+        Some("r3c8+7"),
+    ),
+    // row, cannibalistic
+    fixture(
+        FinnedFrankenSwordfish,
+        "1974625386..83..9....19.2..97.2.......16.94.3...5...293..758912719324685.5.916347",
+        "r3c8-7 r4c3-6 r6c6-7",
+        "r2c6<>7",
+        Some("r3c8+7"),
+    ),
+    // row, endo fins
+    fixture(
+        FinnedFrankenSwordfish,
+        "..12.95....915.2.45.2.481.9.149.78...5381.947.9.4356121..5..39.92....4...3569.72.",
+        "r1c1-67 r1c9-6 r2c1-6 r2c2-6 r7c2-6 r8c3-8",
+        "r8c8<>6",
+        Some("r1c9+6"),
+    ),
+    // row, endo fins, cannibalistic
+    fixture(
+        FinnedFrankenSwordfish,
+        "..8..91....3.....7.923..8...2.4....1.....3.2.8.........4.9....2....14...1...5.78.",
+        "",
+        "r1c9<>4",
+        None,
+    ),
+    // col
+    fixture(
+        FinnedFrankenSwordfish,
+        "7.8.29143.1384.2974923718..32.48.9.197..63.288...9.....47938.1228.714..9139.5.784",
+        "r5c3-5 r6c3-56 r6c4-5 r6c6-5 r6c7-56 r6c8-56",
+        "r8c8<>5",
+        Some("r6c3+5"),
+    ),
+    // col, cannibalistic
+    fixture(
+        FinnedFrankenSwordfish,
+        ".345..1262.9.1.574..542.938.23...485..1..2397..7...6123427..861..6....59..8.61.43",
+        "r9c4-9",
+        "r46c5<>9",
+        Some("r9c4+9"),
+    ),
+    // col, endo fins
+    fixture(
+        FinnedFrankenSwordfish,
+        ".17.5..62.56.2.18.8241.659.2.5.1..496.94.2815148.9572.4835692717912.3.5.5627.193.",
+        "r1c4-3 r2c4-3 r2c9-3 r5c5-3",
+        "r6c4<>3",
+        Some("r2c9+3"),
+    ),
+    // col, endo fins, cannibalistic
+    fixture(
+        FinnedFrankenSwordfish,
+        ".....951...2.......9..834......5...83.....1....1.6.........5.8.5.9..7..6.6...8.7.",
+        "",
+        "r5c4<>2",
+        None,
+    ),
+];
+
 const SINGLE_DIGIT_AND_WINGS: &[Fixture] = &[
     // row
     fixture(
@@ -826,6 +1013,7 @@ const ALL_FIXTURES: &[&[Fixture]] = &[
     INTERSECTIONS,
     SUBSETS,
     FISH,
+    FRANKEN_FISH,
     SINGLE_DIGIT_AND_WINGS,
     UNIQUENESS_AND_MISC,
     COLORING_CHAINS_ALS_FORCING,
@@ -969,6 +1157,11 @@ fn fish() {
 }
 
 #[test]
+fn franken_fish() {
+    check_all(FRANKEN_FISH);
+}
+
+#[test]
 fn single_digit_patterns_and_wings() {
     check_all(SINGLE_DIGIT_AND_WINGS);
 }
@@ -1011,7 +1204,7 @@ fn fish_geometry_and_fin_visibility() {
         };
         let basic = matches!(f.technique, XWing | Swordfish | Jellyfish);
         for step in steps(f.technique, &grid) {
-            let area = |units: &[sudoku_core::Unit]| units.iter().fold(CellSet::EMPTY, |acc, u| acc | u.cells());
+            let area = |units: &[Unit]| units.iter().fold(CellSet::EMPTY, |acc, u| acc | u.cells());
             assert_eq!(step.base_units.len(), size, "{step}");
             assert_eq!(step.cover_units.len(), size, "{step}");
             let (base, cover) = (area(&step.base_units), area(&step.cover_units));
@@ -1038,6 +1231,68 @@ fn fish_geometry_and_fin_visibility() {
             }
         }
     }
+}
+
+/// Franken fish: parallel lines plus boxes in the base, crossing lines plus
+/// boxes in the cover; every base candidate has the role its position calls
+/// for; eliminations are covered more often than they are in the base and see
+/// every fin.
+#[test]
+fn franken_geometry_and_roles() {
+    let (mut endo_fins, mut cannibalistic) = (0, 0);
+    for f in FRANKEN_FISH {
+        let grid = build(f.grid, f.ops);
+        let size = if matches!(f.technique, FrankenXWing | FinnedFrankenXWing) {
+            2
+        } else {
+            3
+        };
+        for step in steps(f.technique, &grid) {
+            let (base, cover) = (&step.base_units, &step.cover_units);
+            assert_eq!((base.len(), cover.len()), (size, size), "{step}");
+            let line_kinds = |units: &[Unit]| {
+                let mut kinds: Vec<UnitKind> = units.iter().filter(|u| u.is_line()).map(|u| u.kind).collect();
+                kinds.dedup();
+                kinds
+            };
+            let (base_lines, cover_lines) = (line_kinds(base), line_kinds(cover));
+            assert_eq!((base_lines.len(), cover_lines.len()), (1, 1), "{step}");
+            assert_ne!(base_lines, cover_lines, "{step}");
+            assert!(base.iter().chain(cover).any(|u| !u.is_line()), "no box: {step}");
+            assert!(base.iter().all(|u| !cover.contains(u)), "{step}");
+
+            let digit = step.eliminations[0].digit;
+            let count = |cell: u8, units: &[Unit]| units.iter().filter(|u| u.cells().contains(cell)).count();
+            for cell in grid.positions(digit).iter().filter(|&c| count(c, base) > 0) {
+                let expected = match (count(cell, base), count(cell, cover)) {
+                    (2.., _) => Role::EndoFin,
+                    (_, 0) => Role::Secondary,
+                    _ => Role::Primary,
+                };
+                let role = step.highlights.iter().find(|(c, _)| c.cell == cell).map(|(_, r)| *r);
+                assert_eq!(role, Some(expected), "{}: {step}", sudoku_core::cell_name(cell));
+            }
+            let fins: Vec<u8> = step
+                .highlights
+                .iter()
+                .filter(|(_, role)| *role != Role::Primary)
+                .map(|(c, _)| c.cell)
+                .collect();
+            let finned = matches!(f.technique, FinnedFrankenXWing | FinnedFrankenSwordfish);
+            assert_eq!(!fins.is_empty(), finned, "{step}");
+            for e in &step.eliminations {
+                let in_base = usize::from(count(e.cell, base) > 0);
+                assert!(count(e.cell, cover) > in_base, "not eliminated by the covers: {step}");
+                assert!(
+                    fins.iter().all(|&fin| sees(e.cell, fin)),
+                    "does not see every fin: {step}"
+                );
+                cannibalistic += in_base;
+            }
+            endo_fins += step.highlights.iter().filter(|(_, r)| *r == Role::EndoFin).count();
+        }
+    }
+    assert!(endo_fins > 0 && cannibalistic > 0);
 }
 
 /// The corners of a rectangle step, from its description (`a/b r1c1,...`).
