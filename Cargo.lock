@@ -4727,7 +4727,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "sudoku-app"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "chrono",
  "dirs",
@@ -4747,14 +4747,14 @@ dependencies = [
 
 [[package]]
 name = "sudoku-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "sudoku-generator"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "rand 0.9.5",
  "sudoku-core",
@@ -4763,7 +4763,7 @@ dependencies = [
 
 [[package]]
 name = "sudoku-solver"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "sudoku-core",
 ]
