@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sudoku_core::{Cell, CellSet, DigitSet, Grid, Solutions, brute_force, peers};
-use sudoku_solver::{Difficulty, Step};
+use sudoku_solver::{Difficulty, Step, Technique};
 
 /// What the player is entering with the digit keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -111,6 +111,90 @@ struct Snapshot {
     colors: Colors,
 }
 
+impl Snapshot {
+    /// Digits, candidates, notes, and the colours of cells and candidates.
+    fn to_fields(&self) -> [String; 5] {
+        let digits = |set: DigitSet| set.iter().map(|d| char::from(b'0' + d)).collect::<String>();
+        let list = |f: &dyn Fn(Cell) -> String| (0..81u8).map(f).collect::<Vec<_>>().join(",");
+        let palette = |colors: &mut dyn Iterator<Item = &u8>| colors.map(|&k| char::from(b'0' + k)).collect();
+        [
+            self.grid.to_values_string(),
+            list(&|c| digits(self.grid.candidates(c))),
+            list(&|c| digits(self.notes[c as usize])),
+            palette(&mut self.colors.cells.iter()),
+            palette(&mut self.colors.candidates.iter().flatten()),
+        ]
+    }
+
+    /// Reads what [`Self::to_fields`] wrote for a game of `puzzle`. Only the
+    /// digits are required.
+    fn from_fields(puzzle: &Grid, fields: [&str; 5]) -> Option<Self> {
+        let [values, candidates, notes, colors, candidate_colors] = fields;
+        let digit = |ch: char| ch.to_digit(10).map_or(0, |d| d as u8);
+        let sets = |text: &str| -> Option<Vec<DigitSet>> {
+            let digits = |s: &str| s.chars().map(digit).filter(|d| (1..=9).contains(d)).collect();
+            let sets: Vec<DigitSet> = text.split(',').map(digits).collect();
+            (sets.len() == 81).then_some(sets)
+        };
+        let palette = |text: &str| -> Vec<u8> { text.chars().map(|ch| digit(ch).min(PALETTE_SIZE)).collect() };
+        let values: Vec<u8> = values.chars().map(digit).collect();
+        if values.len() != 81 {
+            return None;
+        }
+        let mut state = Self {
+            grid: puzzle.clone(),
+            notes: [DigitSet::EMPTY; 81],
+            colors: Colors::default(),
+        };
+        for (c, &v) in values.iter().enumerate() {
+            if v != 0 && !puzzle.is_given(c as u8) {
+                state.grid.set_value(c as u8, v);
+            }
+        }
+        if let Some(allowed) = sets(candidates) {
+            for c in 0..81u8 {
+                for d in state.grid.candidates(c).difference(allowed[c as usize]).iter() {
+                    state.grid.remove_candidate(c, d);
+                }
+            }
+        }
+        if let Some(notes) = sets(notes) {
+            state.notes.copy_from_slice(&notes);
+        }
+        let colors = palette(colors);
+        if colors.len() == 81 {
+            state.colors.cells.copy_from_slice(&colors);
+        }
+        let colors = palette(candidate_colors);
+        if colors.len() == 729 {
+            for (c, chunk) in colors.chunks(9).enumerate() {
+                state.colors.candidates[c].copy_from_slice(chunk);
+            }
+        }
+        Some(state)
+    }
+}
+
+/// A position the player can return to.
+#[derive(Clone, Debug)]
+pub struct Savepoint {
+    /// In seconds since the Unix epoch.
+    pub created: u64,
+    /// Where an exercise starts, made by the app.
+    pub exercise: bool,
+    state: Snapshot,
+}
+
+impl Savepoint {
+    /// Number of digits in the grid.
+    pub fn filled(&self) -> usize {
+        81 - self.state.grid.unsolved_count()
+    }
+}
+
+/// The oldest savepoint goes when there are more.
+const MAX_SAVEPOINTS: usize = 50;
+
 /// A puzzle being played.
 ///
 /// Two candidate sets are kept apart on purpose:
@@ -135,6 +219,9 @@ pub struct Game {
     pub clock: Clock,
     pub mistakes: u32,
     pub hints_used: u32,
+    /// The techniques the player trains with this puzzle.
+    pub training: Vec<Technique>,
+    savepoints: Vec<Savepoint>,
 }
 
 impl Game {
@@ -161,6 +248,8 @@ impl Game {
             clock: Clock::default(),
             mistakes: 0,
             hints_used: 0,
+            training: Vec::new(),
+            savepoints: Vec::new(),
         }
     }
 
@@ -444,24 +533,21 @@ impl Game {
 
     /// Serialises the game (without undo history) as `key=value` lines.
     pub fn to_save(&self) -> String {
-        let digits = |set: DigitSet| set.iter().map(|d| char::from(b'0' + d)).collect::<String>();
-        let list = |f: &dyn Fn(Cell) -> String| (0..81u8).map(f).collect::<Vec<_>>().join(",");
         let mut out = String::new();
         out.push_str(&format!("id={}\nplayed={}\n", self.id, self.last_played));
         out.push_str(&format!("puzzle={}\n", self.grid.to_puzzle_string()));
-        out.push_str(&format!("values={}\n", self.grid.to_values_string()));
-        out.push_str(&format!("candidates={}\n", list(&|c| digits(self.grid.candidates(c)))));
-        out.push_str(&format!("notes={}\n", list(&|c| digits(self.notes[c as usize]))));
+        let [values, candidates, notes, colors, candidate_colors] = self.snapshot().to_fields();
+        out.push_str(&format!("values={values}\ncandidates={candidates}\nnotes={notes}\n"));
         if !self.colors.is_empty() {
-            let colors: String = self.colors.cells.iter().map(|&k| char::from(b'0' + k)).collect();
-            let cand: String = self
-                .colors
-                .candidates
-                .iter()
-                .flatten()
-                .map(|&k| char::from(b'0' + k))
-                .collect();
-            out.push_str(&format!("cell_colors={colors}\ncandidate_colors={cand}\n"));
+            out.push_str(&format!("cell_colors={colors}\ncandidate_colors={candidate_colors}\n"));
+        }
+        for point in &self.savepoints {
+            let fields = point.state.to_fields().join(";");
+            out.push_str(&format!("savepoint={};{};{fields}\n", point.created, point.exercise));
+        }
+        if !self.training.is_empty() {
+            let codes: Vec<&str> = self.training.iter().map(|t| t.code()).collect();
+            out.push_str(&format!("training={}\n", codes.join(",")));
         }
         out.push_str(&format!("elapsed={}\n", self.clock.elapsed().as_secs()));
         out.push_str(&format!("mistakes={}\nhints={}\n", self.mistakes, self.hints_used));
@@ -476,60 +562,39 @@ impl Game {
 
     /// Restores a game written by [`Game::to_save`].
     pub fn from_save(text: &str) -> Option<Game> {
-        let field = |key: &str| {
+        let fields = |key: &'static str| {
             text.lines()
-                .find_map(|l| l.strip_prefix(key).and_then(|r| r.strip_prefix('=')))
+                .filter_map(move |l| l.strip_prefix(key).and_then(|r| r.strip_prefix('=')))
         };
-        let parse_sets = |value: Option<&str>| -> Option<Vec<DigitSet>> {
-            let sets: Vec<DigitSet> = value?
-                .split(',')
-                .map(|s| {
-                    s.chars()
-                        .filter_map(|ch| ch.to_digit(10))
-                        .map(|d| d as u8)
-                        .filter(|d| (1..=9).contains(d))
-                        .collect()
-                })
-                .collect();
-            (sets.len() == 81).then_some(sets)
-        };
+        let field = |key: &'static str| fields(key).next();
         let mut game = Game::new(Grid::parse(field("puzzle")?).ok()?);
-        let values: Vec<u8> = field("values")?
-            .chars()
-            .map(|ch| ch.to_digit(10).map(|d| d as u8).unwrap_or(0))
-            .collect();
-        if values.len() != 81 {
-            return None;
-        }
-        for (c, &v) in values.iter().enumerate() {
-            if v != 0 && !game.grid.is_given(c as u8) {
-                game.grid.set_value(c as u8, v);
+        let state = Snapshot::from_fields(
+            &game.grid,
+            [
+                field("values")?,
+                field("candidates").unwrap_or_default(),
+                field("notes").unwrap_or_default(),
+                field("cell_colors").unwrap_or_default(),
+                field("candidate_colors").unwrap_or_default(),
+            ],
+        )?;
+        for line in fields("savepoint") {
+            let parts: Vec<&str> = line.split(';').collect();
+            if let [created, exercise, state @ ..] = &parts[..]
+                && let Ok(state) = <[&str; 5]>::try_from(state)
+                && let Some(state) = Snapshot::from_fields(&game.grid, state)
+            {
+                game.savepoints.push(Savepoint {
+                    created: created.parse().unwrap_or(0),
+                    exercise: *exercise == "true",
+                    state,
+                });
             }
         }
-        if let Some(cands) = parse_sets(field("candidates")) {
-            for c in 0..81u8 {
-                for d in game.grid.candidates(c).difference(cands[c as usize]).iter() {
-                    game.grid.remove_candidate(c, d);
-                }
-            }
-        }
-        if let Some(notes) = parse_sets(field("notes")) {
-            game.notes.copy_from_slice(&notes);
-        }
-        let palette = |text: &str| -> Vec<u8> {
-            text.chars()
-                .map(|ch| ch.to_digit(10).map_or(0, |d| d as u8).min(PALETTE_SIZE))
-                .collect()
-        };
-        if let Some(cells) = field("cell_colors").map(palette).filter(|v| v.len() == 81) {
-            game.colors.cells.copy_from_slice(&cells);
-        }
-        if let Some(cands) = field("candidate_colors").map(palette).filter(|v| v.len() == 729) {
-            for (c, chunk) in cands.chunks(9).enumerate() {
-                game.colors.candidates[c].copy_from_slice(chunk);
-            }
-        }
-        let number = |key: &str| field(key).and_then(|v| v.parse::<u64>().ok());
+        game.restore(state);
+        let codes = field("training").unwrap_or_default().split(',');
+        game.training = codes.filter_map(Technique::from_code).collect();
+        let number = |key: &'static str| field(key).and_then(|v| v.parse::<u64>().ok());
         game.clock = Clock::with_elapsed(Duration::from_secs(number("elapsed").unwrap_or(0)));
         game.mistakes = number("mistakes").unwrap_or(0) as u32;
         game.hints_used = number("hints").unwrap_or(0) as u32;
@@ -542,6 +607,52 @@ impl Game {
             game.last_played = played;
         }
         Some(game)
+    }
+
+    pub fn savepoints(&self) -> &[Savepoint] {
+        &self.savepoints
+    }
+
+    /// Remembers the current position. `false` if the latest savepoint is the
+    /// same.
+    pub fn create_savepoint(&mut self, exercise: bool) -> bool {
+        let state = self.snapshot();
+        if self.savepoints.last().is_some_and(|p| p.state == state) {
+            return false;
+        }
+        if self.savepoints.len() == MAX_SAVEPOINTS {
+            self.savepoints.remove(0);
+        }
+        self.savepoints.push(Savepoint {
+            created: now_secs(),
+            exercise,
+            state,
+        });
+        true
+    }
+
+    /// Returns to a savepoint, which can be undone.
+    pub fn restore_savepoint(&mut self, index: usize) -> bool {
+        let Some(point) = self.savepoints.get(index) else {
+            return false;
+        };
+        let Snapshot { grid, notes, colors } = point.state.clone();
+        self.edit_all(|g, n, k| (*g, *n, *k) = (grid, notes, colors))
+    }
+
+    pub fn delete_savepoint(&mut self, index: usize) {
+        if index < self.savepoints.len() {
+            self.savepoints.remove(index);
+        }
+    }
+
+    /// Starts from the position after `steps`, with all candidates as notes
+    /// and a savepoint to come back to.
+    pub fn start_exercise(&mut self, steps: &[Step]) {
+        self.apply_steps(steps);
+        self.fill_notes();
+        self.undo.clear();
+        self.create_savepoint(true);
     }
 
     /// How many more times each digit must be placed.
@@ -587,6 +698,7 @@ fn clear_notes_for_placement(notes: &mut Notes, cell: Cell, digit: u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sudoku_solver::Solver;
 
     const PUZZLE: &str = "53..7....6..195....98....6.8...6...34..8.3..17...2...6.6....28....419..5....8..79";
 
@@ -697,6 +809,49 @@ mod tests {
         assert_eq!(restored.difficulty, Some(Difficulty::Easy));
         assert_eq!((restored.id, restored.last_played), (g.id, g.last_played));
         assert!(Game::from_save("garbage").is_none());
+    }
+
+    #[test]
+    fn savepoints_restore_and_are_saved() {
+        let mut g = game();
+        g.training = vec![Technique::XWing, Technique::WWing];
+        assert!(g.create_savepoint(false) && !g.create_savepoint(false));
+        g.set_value(2, 4);
+        g.toggle_notes(CellSet::single(3), 2);
+        g.paint_cells(CellSet::single(5), 1);
+        assert!(g.create_savepoint(false));
+        let (grid, notes, colors) = (g.grid().clone(), *g.notes(), g.colors().clone());
+        assert!(g.restore_savepoint(0));
+        assert_eq!(g.grid(), &g.grid().puzzle());
+        assert!(g.undo());
+        assert_eq!(g.grid(), &grid);
+
+        let mut restored = Game::from_save(&g.to_save()).expect("parses");
+        assert_eq!(restored.training, g.training);
+        assert!(restored.restore_savepoint(0) && restored.restore_savepoint(1));
+        assert_eq!(
+            (restored.grid(), restored.notes(), restored.colors()),
+            (&grid, &notes, &colors)
+        );
+        assert!(!restored.restore_savepoint(2));
+        restored.delete_savepoint(0);
+        assert_eq!(restored.savepoints().len(), 1);
+        // Damaged savepoints are left out.
+        let damaged = g
+            .to_save()
+            .replacen("savepoint=", "savepoint=x", 1)
+            .replace(";false;", ";");
+        assert!(Game::from_save(&damaged).unwrap().savepoints().is_empty());
+    }
+
+    #[test]
+    fn exercises_start_at_a_position() {
+        let mut g = game();
+        let steps = Solver::default().solve(g.grid()).steps;
+        g.start_exercise(&steps[..5]);
+        assert_eq!(g.savepoints()[0].filled(), 35);
+        assert!(!g.can_undo());
+        assert_eq!(g.notes()[2], g.grid().candidates(2));
     }
 
     /// Everything a player sees survives a save: placed values, eliminated

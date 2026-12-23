@@ -351,7 +351,7 @@ fn set_uniqueness(config: &mut SolverConfig, on: bool) {
     }
 }
 
-fn check_box(id: impl Into<ElementId>, on: bool, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+pub(super) fn check_box(id: impl Into<ElementId>, on: bool, theme: &Theme) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .size(px(18.))

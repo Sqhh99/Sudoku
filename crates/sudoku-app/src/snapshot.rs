@@ -197,6 +197,7 @@ impl SudokuApp {
                 use crate::ui::app::SettingsPage;
                 self.settings_page = match arg {
                     "gameplay" => SettingsPage::Gameplay,
+                    "puzzles" => SettingsPage::Puzzles,
                     "solver" => SettingsPage::Solver,
                     "shortcuts" => SettingsPage::Shortcuts,
                     "general" => SettingsPage::General,
@@ -258,12 +259,14 @@ impl SudokuApp {
             "pause" => self.toggle_pause(cx),
             "fill" => self.fill_notes(cx),
             "menu" => self.open_menu(cx),
-            // `menupage:new|history|share|main`
+            // `menupage:new|history|share|training|savepoints|main`
             "menupage" => {
                 self.menu_page = match arg {
                     "new" => crate::ui::app::MenuPage::NewGame,
                     "history" => crate::ui::app::MenuPage::History,
                     "share" => crate::ui::app::MenuPage::Share,
+                    "training" => crate::ui::app::MenuPage::Training,
+                    "savepoints" => crate::ui::app::MenuPage::Savepoints,
                     _ => crate::ui::app::MenuPage::Main,
                 }
             }
@@ -276,6 +279,27 @@ impl SudokuApp {
                     _ => None,
                 }
             }
+            // `train:<code>` adds or removes a technique.
+            "train" => {
+                if let Some(technique) = sudoku_solver::Technique::from_code(arg) {
+                    self.toggle_trained(technique, cx);
+                }
+            }
+            "exercise" => self.request_exercise(cx),
+            "savepoint" => self.create_savepoint(cx),
+            "restore" => self.restore_savepoint(num().into(), cx),
+            "symmetry" => {
+                if let Some(symmetry) = sudoku_generator::Symmetry::from_code(arg) {
+                    self.set_symmetry(symmetry, cx);
+                }
+            }
+            "patterncell" => self.toggle_pattern_cell(num(), cx),
+            // `digitfilter:<0..2>`
+            "digitfilter" => {
+                let filter = crate::settings::DigitFilter::ALL[usize::from(num()) % 3];
+                self.set_digit_filter(filter, cx);
+            }
+            "remaining" => self.toggle_remaining_difficulty(cx),
             "openfile" => self.load_file(std::fs::read(arg).ok().as_deref(), cx),
             // `backdoors:cells|candidates`
             "backdoors" => {

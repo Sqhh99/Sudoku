@@ -2,6 +2,9 @@
 
 use sudoku_core::{Cell, CellSet, Unit, cell_at, col_of, row_of};
 
+/// Moves a row and column to another place in the grid.
+type Change = fn(u8, u8) -> (u8, u8);
+
 /// Clue layout of generated puzzles: which changes of the grid leave the
 /// pattern of the givens as it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -55,7 +58,7 @@ impl Symmetry {
     }
 
     /// The changes that generate all others of this symmetry.
-    fn generators(self) -> &'static [fn(u8, u8) -> (u8, u8)] {
+    fn generators(self) -> &'static [Change] {
         match self {
             Self::None => &[],
             Self::Rotational => &[|r, c| (8 - r, 8 - c)],

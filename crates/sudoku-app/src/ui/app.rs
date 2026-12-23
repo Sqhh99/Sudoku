@@ -5,7 +5,7 @@ use crate::actions::*;
 use crate::game::{Game, InputMode, Notes, Validity};
 use crate::i18n::{Language, Locale, fill, tr};
 use crate::persistence;
-use crate::settings::Settings;
+use crate::settings::{DigitFilter, Settings};
 use crate::theme::{Appearance, ColorTheme, Theme, VisualEffect};
 use crate::ui::board::{CellPress, Flash, Reveal};
 use crate::ui::{liquid, motion};
@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 use sudoku_core::{Candidate, Cell, CellSet, DigitSet, Grid, Unit, col_of, row_of, units_of};
 use sudoku_formats::puzzle_file::FileKind;
 use sudoku_formats::text;
-use sudoku_generator::{Generated, GeneratorOptions, generate};
+use sudoku_generator::{Generated, generate, training_profile};
 use sudoku_solver::{
     BackdoorKind, Category, Difficulty, MAX_BACKDOOR_SIZE, SolveResult, Solver, SolverConfig, Step, Technique,
     find_backdoors,
@@ -73,6 +73,18 @@ pub enum MenuPage {
     History,
     /// Copying and saving the puzzle in other formats.
     Share,
+    /// Choosing techniques to train.
+    Training,
+    Savepoints,
+}
+
+/// What the player is waiting for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pending {
+    /// A puzzle of this level.
+    Level(Difficulty),
+    /// A puzzle for training.
+    Exercise,
 }
 
 /// Sections of the settings dialog, in the order of its navigation rail.
@@ -80,15 +92,18 @@ pub enum MenuPage {
 pub enum SettingsPage {
     Appearance,
     Gameplay,
+    /// Layout of the puzzles that are generated.
+    Puzzles,
     Solver,
     Shortcuts,
     General,
 }
 
 impl SettingsPage {
-    pub const ALL: [SettingsPage; 5] = [
+    pub const ALL: [SettingsPage; 6] = [
         Self::Appearance,
         Self::Gameplay,
+        Self::Puzzles,
         Self::Solver,
         Self::Shortcuts,
         Self::General,
@@ -227,14 +242,19 @@ pub struct SudokuApp {
     pub(crate) rating: Computed<SolveResult>,
     /// The last search the player started, if any.
     pub(crate) backdoors: Option<Backdoors>,
+    /// Rating of the rest of the puzzle; `None` if it cannot be solved.
+    pub(crate) remaining: Computed<Option<(Difficulty, u32)>>,
 
     cache: HashMap<Difficulty, Generated>,
     /// Background generators, with a flag to stop them early.
     refills: HashMap<Difficulty, (Task<()>, Arc<AtomicBool>)>,
     /// Computes everything again after the last change to the solver profile.
     solver_task: Option<Task<()>>,
-    /// Difficulty the player is waiting for.
-    pub(crate) pending: Option<Difficulty>,
+    /// Generates new puzzles after the last change to their layout.
+    layout_task: Option<Task<()>>,
+    /// Searches for a training puzzle, and the flag to stop them.
+    pub(super) exercise_search: Option<(Vec<Task<()>>, Arc<AtomicBool>)>,
+    pub(crate) pending: Option<Pending>,
 
     pub(crate) settings: Settings,
     /// Disabled by the snapshot tool so scripted runs leave preferences alone.
@@ -268,6 +288,7 @@ impl Drop for SudokuApp {
             cancel.store(true, Ordering::Relaxed);
         }
         self.cancel_backdoors();
+        self.stop_waiting();
     }
 }
 
@@ -355,9 +376,12 @@ impl SudokuApp {
             all_steps: Computed::Idle,
             rating: Computed::Idle,
             backdoors: None,
+            remaining: Computed::Idle,
             cache: HashMap::new(),
             refills: HashMap::new(),
             solver_task: None,
+            layout_task: None,
+            exercise_search: None,
             pending: None,
             settings,
             persist_settings: persist,
@@ -413,7 +437,7 @@ impl SudokuApp {
     }
 
     /// Called after every change to the game grid.
-    fn edited(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn edited(&mut self, cx: &mut Context<Self>) {
         self.revision += 1;
         self.cancel_backdoors();
         self.hint = None;
@@ -609,7 +633,7 @@ impl SudokuApp {
         if self.persist_settings {
             persistence::remove_history_entry(id);
         }
-        self.pending = None;
+        self.stop_waiting();
         self.start_game(game, cx);
         self.rate_current(cx);
     }
@@ -646,13 +670,14 @@ impl SudokuApp {
 
     /// Starts a game of `difficulty`, from the cache when possible.
     pub(crate) fn request_game(&mut self, difficulty: Difficulty, cx: &mut Context<Self>) {
+        self.stop_waiting();
         self.overlay = None;
         self.paused = true;
         if let Some(generated) = self.cache.remove(&difficulty) {
             self.pending = None;
             self.load_generated(generated, cx);
         } else {
-            self.pending = Some(difficulty);
+            self.pending = Some(Pending::Level(difficulty));
             self.game.clock.stop();
         }
         self.refill(difficulty, cx);
@@ -661,8 +686,15 @@ impl SudokuApp {
 
     /// Stops waiting for a generated puzzle and returns to the menu.
     pub(crate) fn cancel_pending(&mut self, cx: &mut Context<Self>) {
-        self.pending = None;
+        self.stop_waiting();
         cx.notify();
+    }
+
+    pub(super) fn stop_waiting(&mut self) {
+        self.pending = None;
+        if let Some((_, cancel)) = self.exercise_search.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
     }
 
     /// Generates a puzzle of `difficulty` in the background unless one is
@@ -672,10 +704,7 @@ impl SudokuApp {
             return;
         }
         let cancel = Arc::new(AtomicBool::new(false));
-        let options = GeneratorOptions {
-            solver: self.settings.solver.clone(),
-            ..GeneratorOptions::new(difficulty)
-        };
+        let options = self.settings.generator(difficulty);
         let job = cx.background_spawn({
             let cancel = cancel.clone();
             async move {
@@ -690,14 +719,14 @@ impl SudokuApp {
                 let Some(generated) = generated else {
                     // Gave up: few puzzles, or none, have this level with the
                     // current solver profile.
-                    if this.pending == Some(difficulty) {
+                    if this.pending == Some(Pending::Level(difficulty)) {
                         this.pending = None;
                         let t = tr(cx);
                         this.show_toast(fill(t.toast_not_generated, &[&(t.difficulty_name)(difficulty)]), cx);
                     }
                     return;
                 };
-                if this.pending == Some(difficulty) {
+                if this.pending == Some(Pending::Level(difficulty)) {
                     this.pending = None;
                     this.load_generated(generated, cx);
                     this.refill(difficulty, cx);
@@ -711,10 +740,14 @@ impl SudokuApp {
     }
 
     fn load_generated(&mut self, generated: Generated, cx: &mut Context<Self>) {
-        let mut game = Game::new(generated.puzzle.clone());
-        game.difficulty = Some(generated.rating.difficulty);
-        game.score = Some(generated.rating.score);
-        let rating = generated.rating;
+        let game = Game::new(generated.puzzle.clone());
+        self.start_rated(game, generated.rating, cx);
+    }
+
+    /// Starts a game whose rating is known.
+    pub(super) fn start_rated(&mut self, mut game: Game, rating: SolveResult, cx: &mut Context<Self>) {
+        game.difficulty = Some(rating.difficulty);
+        game.score = Some(rating.score);
         self.start_game(game, cx);
         self.rating = Computed::Ready {
             revision: 0,
@@ -724,7 +757,7 @@ impl SudokuApp {
 
     /// Replaces the current game. The old one goes into the history if it
     /// was played, so it can be resumed (or looked back on) from the menu.
-    fn start_game(&mut self, game: Game, cx: &mut Context<Self>) {
+    pub(super) fn start_game(&mut self, game: Game, cx: &mut Context<Self>) {
         let old = std::mem::replace(&mut self.game, game);
         self.record_history(old);
         self.game.touch();
@@ -743,6 +776,7 @@ impl SudokuApp {
         self.all_steps = Computed::Idle;
         self.expanded_step_groups.clear();
         self.rating = Computed::Idle;
+        self.remaining = Computed::Idle;
         self.cancel_backdoors();
         if self.game.validity() == Validity::Unique {
             self.game.clock.start();
@@ -752,9 +786,9 @@ impl SudokuApp {
         cx.notify();
     }
 
-    /// The solver with the player's profile.
+    /// The solver with the player's profile, adapted to an exercise.
     pub(super) fn solver(&self) -> Solver {
-        Solver::new(self.settings.solver.clone())
+        Solver::new(training_profile(&self.settings.solver, &self.game.training))
     }
 
     /// Rates the current puzzle from its start position in the background.
@@ -791,7 +825,7 @@ impl SudokuApp {
             Validity::Multiple => self.show_toast(tr(cx).toast_multiple, cx),
             Validity::Unique => {}
         }
-        self.pending = None;
+        self.stop_waiting();
         self.start_game(game, cx);
         self.rate_current(cx);
     }
@@ -806,7 +840,7 @@ impl SudokuApp {
     /// puzzle is finished or the editor cancelled.
     pub(crate) fn start_editor(&mut self, cx: &mut Context<Self>) {
         self.overlay = None;
-        self.pending = None;
+        self.stop_waiting();
         self.paused = false;
         self.game.clock.stop();
         self.editor = Some([0; 81]);
@@ -886,6 +920,21 @@ impl SudokuApp {
                     });
                 });
                 self.all_steps = Computed::Running(task);
+            }
+            Panel::Stats if self.settings.remaining_difficulty && self.remaining.value(revision).is_none() => {
+                let grid = self.game.grid().clone();
+                let job = cx.background_spawn(async move {
+                    let result = solver.solve(&grid);
+                    result.solved.then_some((result.difficulty, result.score))
+                });
+                let task = cx.spawn(async move |this, cx| {
+                    let value = job.await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.remaining = Computed::Ready { revision, value };
+                        cx.notify();
+                    });
+                });
+                self.remaining = Computed::Running(task);
             }
             _ => {}
         }
@@ -1077,7 +1126,7 @@ impl SudokuApp {
         true
     }
 
-    fn can_use_solving_aids(&self) -> bool {
+    pub(super) fn can_use_solving_aids(&self) -> bool {
         self.editor.is_none() && !self.paused && !self.game.is_complete() && self.game.validity() == Validity::Unique
     }
 
@@ -1571,10 +1620,14 @@ impl SudokuApp {
         }
         cx.set_reduce_motion(!settings.animations);
         let solver_changed = settings.solver != self.settings.solver;
+        let layout_changed =
+            settings.symmetry != self.settings.symmetry || settings.clue_pattern != self.settings.clue_pattern;
         self.update_settings(|s| *s = settings);
         self.apply_theme(window, cx);
         if solver_changed {
             self.solver_changed(cx);
+        } else if layout_changed {
+            self.layout_changed(cx);
         }
     }
 
@@ -1638,13 +1691,58 @@ impl SudokuApp {
         }
     }
 
-    /// Drops everything computed with the old solver profile, and computes it
-    /// again once the player pauses changing it.
-    fn solver_changed(&mut self, cx: &mut Context<Self>) {
+    /// Forgets the puzzles generated in advance.
+    fn drop_generated(&mut self) {
         for (_, (_, cancel)) in self.refills.drain() {
             cancel.store(true, Ordering::Relaxed);
         }
         self.cache.clear();
+    }
+
+    /// Generates new puzzles in advance once the player pauses changing
+    /// their layout.
+    pub(super) fn layout_changed(&mut self, cx: &mut Context<Self>) {
+        self.drop_generated();
+        self.layout_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(600)).await;
+            let _ = this.update(cx, |this, cx| {
+                for d in Difficulty::ALL {
+                    this.refill(d, cx);
+                }
+            });
+        }));
+        cx.notify();
+    }
+
+    pub(crate) fn set_digit_filter(&mut self, filter: DigitFilter, cx: &mut Context<Self>) {
+        self.update_settings(|s| s.digit_filter = filter);
+        cx.notify();
+    }
+
+    /// The key for the filter; says what it does now, as the board only
+    /// shows it with a digit selected.
+    fn cycle_digit_filter(&mut self, cx: &mut Context<Self>) {
+        let filter = self.settings.digit_filter.next();
+        self.set_digit_filter(filter, cx);
+        let t = tr(cx);
+        self.show_toast(
+            format!("{}: {}", t.digit_filter, t.digit_filter_names[filter as usize]),
+            cx,
+        );
+    }
+
+    pub(crate) fn toggle_remaining_difficulty(&mut self, cx: &mut Context<Self>) {
+        let on = !self.settings.remaining_difficulty;
+        self.update_settings(|s| s.remaining_difficulty = on);
+        self.ensure_analysis(cx);
+        cx.notify();
+    }
+
+    /// Drops everything computed with the old solver profile, and computes it
+    /// again once the player pauses changing it.
+    fn solver_changed(&mut self, cx: &mut Context<Self>) {
+        self.drop_generated();
+        self.remaining = Computed::Idle;
         self.hint = None;
         self.hint_task = None;
         self.preview = None;
@@ -1686,7 +1784,7 @@ impl SudokuApp {
         cx.notify();
     }
 
-    fn update_settings(&mut self, change: impl FnOnce(&mut Settings)) {
+    pub(super) fn update_settings(&mut self, change: impl FnOnce(&mut Settings)) {
         change(&mut self.settings);
         if self.persist_settings {
             self.settings.save();
@@ -1809,6 +1907,10 @@ impl Render for SudokuApp {
             .on_action(cx.listener(|this, _: &CopyPuzzle, _, cx| this.copy_puzzle(cx)))
             .on_action(cx.listener(|this, _: &PastePuzzle, _, cx| this.paste_puzzle(cx)))
             .on_action(cx.listener(|this, _: &OpenFile, _, cx| this.open_file(cx)))
+            .on_action(cx.listener(|this, _: &CycleDigitFilter, _, cx| this.cycle_digit_filter(cx)))
+            .on_action(cx.listener(|this, _: &CreateSavepoint, _, cx| this.create_savepoint(cx)))
+            .on_action(cx.listener(|this, _: &ShowSavepoints, _, cx| this.show_savepoints(cx)))
+            .on_action(cx.listener(|this, _: &NextExercise, _, cx| this.next_exercise(cx)))
             .on_action(cx.listener(|this, _: &SaveFile, _, cx| this.save_file(FileKind::Hodoku, cx)))
             .on_action(cx.listener(|this, _: &TogglePause, _, cx| this.toggle_pause(cx)))
             .on_action(cx.listener(|this, _: &ToggleTheme, window, cx| this.toggle_theme(window, cx)))

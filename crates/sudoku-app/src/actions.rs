@@ -23,6 +23,10 @@ actions!(
         PastePuzzle,
         OpenFile,
         SaveFile,
+        CycleDigitFilter,
+        CreateSavepoint,
+        ShowSavepoints,
+        NextExercise,
         TogglePause,
         ToggleTheme,
         ToggleCandidates,
@@ -63,6 +67,10 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-v", PastePuzzle, ctx),
         KeyBinding::new("cmd-o", OpenFile, ctx),
         KeyBinding::new("cmd-s", SaveFile, ctx),
+        KeyBinding::new("f", CycleDigitFilter, ctx),
+        KeyBinding::new("cmd-d", CreateSavepoint, ctx),
+        KeyBinding::new("cmd-shift-d", ShowSavepoints, ctx),
+        KeyBinding::new("cmd-shift-n", NextExercise, ctx),
         KeyBinding::new("p", TogglePause, ctx),
         KeyBinding::new("t", ToggleTheme, ctx),
         KeyBinding::new("c", ToggleCandidates, ctx),
@@ -82,7 +90,7 @@ pub fn bind_keys(cx: &mut App) {
 
 /// Keys shown in the shortcut list; descriptions come from
 /// [`crate::i18n::Strings::shortcuts`] in the same order.
-pub const SHORTCUT_KEYS: [&str; 24] = [
+pub const SHORTCUT_KEYS: [&str; 27] = [
     "1 – 9",
     "⇧ 1 – 9",
     "⌘ click · drag",
@@ -107,15 +115,18 @@ pub const SHORTCUT_KEYS: [&str; 24] = [
     "⌘N",
     "⌘C  ⌘V",
     "⌘O  ⌘S",
+    "F",
+    "⌘D  ⇧⌘D",
+    "⇧⌘N",
 ];
 
 /// The shortcut list in groups, as indices into [`SHORTCUT_KEYS`]: board and
 /// input, solving and aids, game and view. Headings come from
 /// [`crate::i18n::Strings::shortcut_groups`].
 pub const SHORTCUT_GROUPS: [&[usize]; 3] = [
-    &[0, 1, 5, 2, 4, 3, 6, 20, 22, 23],
-    &[8, 9, 10, 11, 12, 13, 7],
-    &[21, 14, 15, 18, 17, 16, 19],
+    &[0, 1, 5, 2, 4, 3, 6, 20, 25, 22, 23],
+    &[8, 9, 10, 11, 12, 13, 7, 24],
+    &[21, 26, 14, 15, 18, 17, 16, 19],
 ];
 
 #[cfg(test)]

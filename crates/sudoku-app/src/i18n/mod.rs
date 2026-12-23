@@ -175,6 +175,35 @@ pub struct Strings {
     pub paste_puzzle: &'static str,
     pub open_file: &'static str,
     pub share: &'static str,
+    pub training: &'static str,
+    pub training_modes: [&'static str; 2],
+    pub training_mode_texts: [&'static str; 2],
+    pub start_exercise: &'static str,
+    pub next_exercise: &'static str,
+    pub searching_exercise: &'static str,
+    pub searching_exercise_detail: &'static str,
+    pub toast_exercise: &'static str,
+    pub savepoints: &'static str,
+    pub savepoints_text: &'static str,
+    pub create_savepoint: &'static str,
+    pub exercise_start: &'static str,
+    pub delete: &'static str,
+    pub toast_savepoint: &'static str,
+    pub digit_filter: &'static str,
+    pub digit_filter_names: [&'static str; 3],
+    pub remaining_difficulty: &'static str,
+    pub remaining_difficulty_desc: &'static str,
+    pub section_puzzles: &'static str,
+    pub symmetry: &'static str,
+    pub symmetry_names: [&'static str; 8],
+    pub own_pattern: &'static str,
+    pub use_pattern: &'static str,
+    pub use_pattern_desc: &'static str,
+    pub pattern_ready: &'static str,
+    pub pattern_impossible: &'static str,
+    pub pattern_hint: &'static str,
+    pub pattern_from_game: &'static str,
+    pub pattern_clear: &'static str,
     pub copy_as: &'static str,
     pub save_as: &'static str,
     /// Names of [`sudoku_formats::text::Format::ALL`].
@@ -351,7 +380,7 @@ pub struct Strings {
     pub toast_no_step_enabled: &'static str,
 
     /// Descriptions for [`crate::actions::SHORTCUT_KEYS`], in the same order.
-    pub shortcuts: [&'static str; 24],
+    pub shortcuts: [&'static str; 27],
 
     pub technique: fn(Technique) -> &'static str,
     pub technique_summary: fn(Technique) -> &'static str,
@@ -388,6 +417,8 @@ mod tests {
             assert_eq!(s.givens_count.matches("{}").count(), 1, "{lang:?}");
             assert_eq!(s.toast_digit_twice.matches("{}").count(), 2, "{lang:?}");
             assert_eq!(s.toast_wrong_entry.matches("{}").count(), 1, "{lang:?}");
+            assert_eq!(s.toast_exercise.matches("{}").count(), 1, "{lang:?}");
+            assert_eq!(s.pattern_impossible.matches("{}").count(), 1, "{lang:?}");
             assert_eq!(s.backdoors_none.matches("{}").count(), 1, "{lang:?}");
             assert_eq!(s.backdoors_more.matches("{}").count(), 1, "{lang:?}");
             assert_eq!(s.toast_not_generated.matches("{}").count(), 1, "{lang:?}");

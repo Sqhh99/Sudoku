@@ -212,6 +212,8 @@ pub struct Board {
     pub selection: CellSet,
     pub cursor: Option<Cell>,
     pub highlight_digit: Option<u8>,
+    /// Cells marked by the digit filter, and their tint.
+    pub filtered: Option<(CellSet, Hsla)>,
     /// Cells whose digit repeats in a row, column or box.
     pub conflicts: CellSet,
     pub step: Option<(Step, Reveal)>,
@@ -309,6 +311,8 @@ impl Board {
             || (self.pairs_filter && value == 0 && self.notes[cell as usize].len() == 2)
         {
             theme.cell_same_digit
+        } else if let Some((_, tint)) = self.filtered.filter(|(cells, _)| cells.contains(cell)) {
+            theme.cell.blend(tint)
         } else if single && self.step.is_none() && self.cursor.is_some_and(|s| peers(s).contains(cell)) {
             theme.cell_peer
         } else {

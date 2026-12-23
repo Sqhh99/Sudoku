@@ -4,11 +4,13 @@
 use crate::i18n::Language;
 use crate::theme::{Appearance, ColorTheme, VisualEffect};
 use std::path::PathBuf;
+use sudoku_core::CellSet;
 use sudoku_formats::hcfg;
-use sudoku_solver::SolverConfig;
+use sudoku_generator::{GeneratorOptions, Symmetry, is_possible_pattern};
+use sudoku_solver::{Difficulty, SolverConfig, Technique};
 
 /// The keys of a settings file, besides those of the solver profile.
-const KEYS: [&str; 9] = [
+const KEYS: [&str; 15] = [
     "language",
     "appearance",
     "color_theme",
@@ -18,7 +20,56 @@ const KEYS: [&str; 9] = [
     "highlight_conflicts",
     "minimal_mode",
     "animations",
+    "digit_filter",
+    "remaining_difficulty",
+    "symmetry",
+    "clue_pattern",
+    "training",
+    "training_mode",
 ];
+
+/// What the selected digit marks on the board.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DigitFilter {
+    /// The digit itself.
+    #[default]
+    Digits,
+    /// Also the cells it can still go into.
+    Possible,
+    /// Also the cells it cannot go into.
+    Excluded,
+}
+
+impl DigitFilter {
+    pub const ALL: [DigitFilter; 3] = [Self::Digits, Self::Possible, Self::Excluded];
+
+    const fn code(self) -> &'static str {
+        match self {
+            Self::Digits => "digits",
+            Self::Possible => "possible",
+            Self::Excluded => "excluded",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        Self::ALL[(self as usize + 1) % Self::ALL.len()]
+    }
+}
+
+/// The player's own arrangement of the givens in new puzzles.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CluePattern {
+    pub used: bool,
+    pub cells: CellSet,
+}
+
+/// What to train and how.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Training {
+    pub techniques: Vec<Technique>,
+    /// Start from the givens rather than right before the technique.
+    pub from_givens: bool,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -37,6 +88,14 @@ pub struct Settings {
     pub minimal_mode: bool,
     /// Animate interface transitions (off: reduce motion).
     pub animations: bool,
+    pub digit_filter: DigitFilter,
+    /// Show how difficult the rest of the puzzle is. Off by default because
+    /// it reacts to wrong digits.
+    pub remaining_difficulty: bool,
+    /// Arrangement of the givens in new puzzles.
+    pub symmetry: Symmetry,
+    pub clue_pattern: CluePattern,
+    pub training: Training,
     /// Techniques, ratings and search limits of the solver.
     pub solver: SolverConfig,
 }
@@ -53,6 +112,11 @@ impl Default for Settings {
             highlight_conflicts: true,
             minimal_mode: false,
             animations: true,
+            digit_filter: DigitFilter::default(),
+            remaining_difficulty: false,
+            symmetry: Symmetry::default(),
+            clue_pattern: CluePattern::default(),
+            training: Training::default(),
             solver: SolverConfig::default(),
         }
     }
@@ -125,6 +189,33 @@ impl Settings {
                 ("highlight_conflicts", v) => settings.highlight_conflicts = v != "false",
                 ("minimal_mode", v) => settings.minimal_mode = v == "true",
                 ("animations", v) => settings.animations = v != "false",
+                ("digit_filter", v) => {
+                    if let Some(filter) = DigitFilter::ALL.into_iter().find(|f| f.code() == v) {
+                        settings.digit_filter = filter;
+                    }
+                }
+                ("remaining_difficulty", v) => settings.remaining_difficulty = v == "true",
+                ("symmetry", v) => {
+                    if let Some(symmetry) = Symmetry::from_code(v) {
+                        settings.symmetry = symmetry;
+                    }
+                }
+                // `on` or `off` and the cells, `x` for a given.
+                ("clue_pattern", v) => {
+                    if let Some((used, cells)) = v.split_once(',')
+                        && cells.len() == 81
+                    {
+                        let cells = (0..81).filter(|&c| cells.as_bytes()[usize::from(c)] == b'x');
+                        settings.clue_pattern = CluePattern {
+                            used: used == "on",
+                            cells: cells.collect(),
+                        };
+                    }
+                }
+                ("training", v) => {
+                    settings.training.techniques = v.split(',').filter_map(Technique::from_code).collect();
+                }
+                ("training_mode", v) => settings.training.from_givens = v == "practise",
                 _ => {}
             }
         }
@@ -137,19 +228,46 @@ impl Settings {
             Some(Appearance::Dark) => "dark",
             None => "system",
         };
-        format!(
-            "language={}\nappearance={}\ncolor_theme={}\nvisual_effect={}\npanel_open={}\nauto_candidates={}\nhighlight_conflicts={}\nminimal_mode={}\nanimations={}\n{}",
-            self.language.code(),
-            appearance,
-            self.color_theme.code(),
-            self.visual_effect.code(),
-            self.panel_open,
-            self.auto_candidates,
-            self.highlight_conflicts,
-            self.minimal_mode,
-            self.animations,
-            self.solver.to_text()
-        )
+        let pattern: String = (0..81)
+            .map(|c| if self.clue_pattern.cells.contains(c) { 'x' } else { '.' })
+            .collect();
+        let training: Vec<&str> = self.training.techniques.iter().map(|t| t.code()).collect();
+        let entries = [
+            ("language", self.language.code().to_string()),
+            ("appearance", appearance.into()),
+            ("color_theme", self.color_theme.code().into()),
+            ("visual_effect", self.visual_effect.code().into()),
+            ("panel_open", self.panel_open.to_string()),
+            ("auto_candidates", self.auto_candidates.to_string()),
+            ("highlight_conflicts", self.highlight_conflicts.to_string()),
+            ("minimal_mode", self.minimal_mode.to_string()),
+            ("animations", self.animations.to_string()),
+            ("digit_filter", self.digit_filter.code().into()),
+            ("remaining_difficulty", self.remaining_difficulty.to_string()),
+            ("symmetry", self.symmetry.code().into()),
+            (
+                "clue_pattern",
+                format!("{},{pattern}", if self.clue_pattern.used { "on" } else { "off" }),
+            ),
+            ("training", training.join(",")),
+            (
+                "training_mode",
+                if self.training.from_givens { "practise" } else { "learn" }.into(),
+            ),
+        ];
+        let lines: String = entries.iter().map(|(key, value)| format!("{key}={value}\n")).collect();
+        lines + &self.solver.to_text()
+    }
+
+    /// The options for new puzzles of `difficulty`.
+    pub fn generator(&self, difficulty: Difficulty) -> GeneratorOptions {
+        let pattern = &self.clue_pattern;
+        GeneratorOptions {
+            symmetry: self.symmetry,
+            pattern: (pattern.used && is_possible_pattern(pattern.cells)).then_some(pattern.cells),
+            solver: self.solver.clone(),
+            ..GeneratorOptions::new(difficulty)
+        }
     }
 
     /// The defaults for every preference. Whether the side panel is open is
@@ -174,7 +292,6 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sudoku_solver::Technique;
 
     fn changed_solver() -> SolverConfig {
         let mut solver = SolverConfig::default();
@@ -196,6 +313,17 @@ mod tests {
             highlight_conflicts: false,
             minimal_mode: true,
             animations: false,
+            digit_filter: DigitFilter::Excluded,
+            remaining_difficulty: true,
+            symmetry: Symmetry::Full,
+            clue_pattern: CluePattern {
+                used: true,
+                cells: (3..40).collect(),
+            },
+            training: Training {
+                techniques: vec![Technique::XWing, Technique::WWing],
+                from_givens: true,
+            },
             solver: changed_solver(),
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
@@ -213,6 +341,17 @@ mod tests {
             highlight_conflicts: false,
             minimal_mode: true,
             animations: false,
+            digit_filter: DigitFilter::Excluded,
+            remaining_difficulty: true,
+            symmetry: Symmetry::Full,
+            clue_pattern: CluePattern {
+                used: true,
+                cells: (3..40).collect(),
+            },
+            training: Training {
+                techniques: vec![Technique::XWing, Technique::WWing],
+                from_givens: true,
+            },
             solver: changed_solver(),
         };
         let reset = changed.reset();

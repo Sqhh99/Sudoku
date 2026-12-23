@@ -3,6 +3,7 @@
 use crate::assets::Icon;
 use crate::game::{InputMode, Validity};
 use crate::i18n::{Strings, fill, tr};
+use crate::settings::DigitFilter;
 use crate::theme::Theme;
 use crate::ui::app::{PreviewSource, SudokuApp};
 use crate::ui::board::{Board, CellPress, Geometry, Reveal};
@@ -695,6 +696,7 @@ impl SudokuApp {
             },
             cursor: self.cursor,
             highlight_digit: self.filter_digit,
+            filtered: self.filtered_cells(Theme::get(cx)),
             conflicts,
             step,
             hidden: self.menu_visible(),
@@ -712,6 +714,18 @@ impl SudokuApp {
             on_candidate: Rc::new(on_candidate),
             on_secondary: Rc::new(on_secondary),
             on_release: Rc::new(on_release),
+        }
+    }
+
+    /// The cells that the digit filter marks for the selected digit.
+    fn filtered_cells(&self, theme: &Theme) -> Option<(CellSet, gpui::Hsla)> {
+        let digit = self.filter_digit.filter(|_| self.editor.is_none())?;
+        let grid = self.display_grid();
+        let possible = grid.positions(digit);
+        match self.settings.digit_filter {
+            DigitFilter::Digits => None,
+            DigitFilter::Possible => Some((possible, theme.success().opacity(0.28))),
+            DigitFilter::Excluded => Some((CellSet::ALL - possible, theme.danger.opacity(0.2))),
         }
     }
 
