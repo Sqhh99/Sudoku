@@ -1,34 +1,38 @@
 ---
 name: project-release
-description: Prepare, draft, verify, and publish versioned releases using Stable and Preview channels, t3code-style curated release notes archived under `docs/releases/vX.Y.Z.md`, version-manifest validation, and folded full changelogs. Project-agnostic; pairs with `project-records` and `project-task` and reads repo overrides from `AGENTS.md` / `CLAUDE.md`.
+description: Prepare, draft, verify, and publish versioned releases using Stable and optional Preview channels, concise user-facing release notes archived under `docs/releases/vX.Y.Z.md`, version-manifest validation, and folded full changelogs. Project-, stack-, and agent-agnostic; reads repo overrides from `AGENTS.md`.
 ---
 
 # Project Release
 
-This skill standardizes **how releases are cut and how release notes are written**. It
-separates **Stable** user-facing releases from **Preview** maintainer test builds, keeps
-curated release notes archived in the repository under `docs/releases/`, and pairs with CI
-to assemble consistent GitHub Releases with folded full changelogs.
+This skill standardizes **how releases are prepared and how release notes are written**.
+It separates **Stable** user-facing releases from optional **Preview** maintainer test
+builds, archives curated release notes under `docs/releases/`, and pairs with CI to
+publish consistent releases.
 
-## Relationship to `project-task` and `project-records`
+## Relationship to other skills
 
-- **`docs/tasks/` (`project-task`)** — Long-running initiative tracker across sessions and PRs.
-- **`docs/plans/`, `docs/work-logs/`, `docs/pull-requests/`, ... (`project-records`)** —
-  Engineering records for individual changes and pull requests.
-- **`docs/releases/` (`project-release`)** — Curated user-facing release notes for each
+- **`project-task` (`docs/tasks/`)** — Long-running initiative tracker across sessions and PRs.
+- **`project-records` (`docs/pull-requests/`, `docs/code-reviews/`, ...)** — Engineering
+  records for individual changes, PRs, and release-readiness audits.
+- **`project-release` (`docs/releases/`)** — Curated user-facing release notes for each
   shipped Stable version (`vX.Y.Z`), summarizing the range since the previous Stable tag.
 
 ## Project-specific configuration
 
 This skill is intentionally **project-agnostic**. Before preparing a release, inspect
-`AGENTS.md` (or `CLAUDE.md`) and `.github/workflows/release.yml` in the repository root for:
-- Enabled release channels (default: `stable` + `preview`; larger repos may also configure
-  `nightly` or public `beta`/`rc` prereleases).
-- Version manifest file(s) that must match `vX.Y.Z` on Stable releases (e.g., `Cargo.toml`,
-  `package.json`, `pyproject.toml`).
-- Mandatory verification commands to run before cutting a Stable release.
-- Any CI-injected sections (such as a `## Downloads` table or install instructions) and
-  where they sit relative to `<details><summary>Full changelog</summary>`.
+[`AGENTS.md`](../../../AGENTS.md) and the repository's release workflow (for example,
+`.github/workflows/release.yml`) for:
+- Default/release branch name and canonical remote (commonly `main` and `origin`, unless
+  configured otherwise)
+- Enabled release channels and dispatch inputs (e.g., `stable` only, or `stable` + a
+  preview/prerelease workflow input)
+- Version manifest file(s) that must match `X.Y.Z` on Stable releases (e.g.,
+  `CMakeLists.txt`, `Cargo.toml`, `package.json`, `pyproject.toml`, `vcpkg.json`)
+- Mandatory verification and packaging commands to run before cutting a Stable release
+- How the release workflow handles release notes (whether CI reads `docs/releases/vX.Y.Z.md`
+  automatically or auto-generates notes that a maintainer replaces/augments with the
+  curated notes) and any CI-injected sections (such as a `## Downloads` table)
 
 ---
 
@@ -36,43 +40,45 @@ This skill is intentionally **project-agnostic**. Before preparing a release, in
 
 ### 1. Stable (`stable`)
 - **Audience:** End users.
-- **Source:** Default branch (`main`) only.
+- **Source:** The repository's default or configured release branch (e.g., `main`) only—
+  tag only a verified commit on that branch, never an unmerged feature branch.
 - **Tag format:** Strict semantic version `vX.Y.Z` (e.g., `v0.2.0`).
-- **Version check:** The repository's version manifest(s) **must** match `X.Y.Z` before
-  tagging or dispatching Stable.
-- **GitHub state:** Public release marked `Latest`.
-- **Comparison range:** Previous Stable tag `vA.B.C` strictly lower than `vX.Y.Z` (ignores
-  all preview/prerelease tags).
-- **Notes source:** `docs/releases/vX.Y.Z.md` (YAML frontmatter stripped by CI), followed
-  by any CI-injected Downloads section and a folded `<details><summary>Full changelog</summary>`
-  block. If `docs/releases/vX.Y.Z.md` is missing, CI falls back gracefully to GitHub's
-  generated notes rather than blocking an urgent release.
+- **Version check:** Every version manifest listed in `AGENTS.md` **must** match `X.Y.Z`
+  on the tagged commit before tagging or dispatching Stable.
+- **Release state:** Public release marked `Latest`.
+- **Comparison range:** Previous Stable tag `vA.B.C` strictly lower than `vX.Y.Z`
+  (ignores prerelease/preview tags).
+- **Notes source:** `docs/releases/vX.Y.Z.md` is the curated user-facing archive (strip
+  YAML frontmatter when publishing). Check the release workflow to see whether CI consumes
+  this file automatically or creates auto-generated notes; if CI auto-generates notes,
+  replace or prepend the hosted release body with the curated notes from
+  `docs/releases/vX.Y.Z.md` (keeping any generated full changelog folded inside
+  `<details><summary>Full changelog</summary>` if desired).
 
-### 2. Preview (`preview`)
+### 2. Preview (`preview`, when configured in CI)
 - **Audience:** Maintainers verifying packaging, installers, icons, signing, or smoke tests.
-- **Source:** Any branch via manual `workflow_dispatch` (`channel=preview`).
+- **Source:** Any branch via the repository's configured manual workflow dispatch/inputs
+  for preview builds (for example, `channel=preview`).
 - **Tag / version format:** Auto-generated prerelease identifier (e.g.,
-  `v<next>-preview.<YYYYMMDD>.<run_number>`). Does **not** require bumping the version
-  manifest on the branch.
-- **GitHub state:** **Always a Draft release** (`draft: true`). Never publish a preview
-  draft, never mark it `Latest`, and never push a test `vX.Y.Z` tag.
-- **Notes source:** Fixed `[!WARNING]` maintainer-only banner plus branch, commit SHA, and
+  `v<next>-preview.<YYYYMMDD>.<run_number>`). Does **not** require bumping version
+  manifests on the branch.
+- **Release state:** **Always a Draft release.** Never publish a preview draft, never mark
+  it `Latest`, and never push a test `vX.Y.Z` tag.
+- **Notes source:** Fixed maintainer-only warning banner plus branch, commit SHA, and
   workflow run link. Never generates a branch changelog.
 - **Cleanup:** Delete the draft release once verification is complete.
 
 ### Optional channel extensions
-If a repository later adds an in-app auto-updater or high-frequency CI, `AGENTS.md` may
-opt into additional channels (such as scheduled `nightly` builds promoted into `stable`, or
-public `vX.Y.Z-rc.N` prereleases). Do not add them unless the repository explicitly enables
-them.
+Do not invent additional channels (such as `nightly` or public `vX.Y.Z-rc.N`) unless
+`AGENTS.md` and the repository's CI workflow explicitly enable them.
 
 ---
 
 ## Release notes editorial standard (Stable)
 
 Write user-facing release notes in **English** (unless `AGENTS.md` specifies otherwise).
-Keep the curated file (`docs/releases/vX.Y.Z.md`) focused on parts 1–3 below; CI injects
-the Downloads block (if configured) and the folded Full Changelog.
+Keep `docs/releases/vX.Y.Z.md` focused on parts 1–3 below; leave Downloads and Full
+Changelog blocks to CI or the release publication step when configured.
 
 ### Structure
 
@@ -99,48 +105,46 @@ related: []
 1. **Header line**
    - Format: `**vX.Y.Z** · <N> changes from <M> contributors` (singularize `1 change`,
      `1 contributor` accurately).
-   - **No date in the header:** GitHub Releases and in-app update popovers already display
-     the publication timestamp.
-   - **Count mechanically from git history** over `<previous_tag>..HEAD` (excluding bots and
-     deduplicating authors across git names / GitHub logins). Never estimate.
+   - **No date in the header:** Release pages and in-app updaters already display the
+     publication timestamp.
+   - **Count mechanically from git history** over `<previous_tag>..HEAD` (excluding bots
+     and deduplicating authors across git names / hosting logins). Never estimate.
 
 2. **Highlights (0 to 7 bullets)**
    - **Strict inclusion bar:** Give a change its own bullet **only** when it lets users do
      something they could not do before, removes a real limitation hit in normal use, or
-     cuts meaningful steps or wait time from a common task. Judge the user outcome, not the
-     commit prefix or diff size.
+     cuts meaningful steps or wait time from a common task. Judge the user outcome, not
+     the commit prefix or diff size.
    - **Lead with new capabilities.** Give a bug fix its own bullet only when it fixes lost
      work or unblocks a core user workflow. Leave routine fixes, cosmetic polish, internal
      refactors, docs, tests, CI, and dependency bumps out of the highlight bullets.
-   - **Ceiling, not a quota:** Seven bullets is the hard maximum. Stop as soon as qualifying
-     changes run out — 0 to 4 bullets is completely normal for a focused release.
+   - **Ceiling, not a quota:** Seven bullets is the hard maximum. Stop as soon as
+     qualifying changes run out—0 to 4 bullets is completely normal for a focused release.
    - **Formatting:** `- **Short feature name.** One sentence of at most 20 words.`
      - Plain text label ending with a period inside `**...**`.
-     - Say what the user can do or what now works in the final shipped state of the range.
-     - Use product terms people see in the app; omit protocol, crate, file, or
+     - Describe what the user can do or what now works in the final shipped state.
+     - Use product terms users see in the app or CLI; omit internal module, file, or
        implementation details.
-     - Mark experimental / opt-in beta features with `(beta)` in the label.
-     - Group multiple commits that deliver the same user outcome into a single bullet.
+     - Mark experimental or opt-in beta features with `(beta)` in the label.
+     - Group multiple commits delivering the same user outcome into one bullet.
      - **Forbidden in highlights:** extra headings, intro prose, hype words, PR numbers,
        example prompts, or em dashes (`—`).
 
 3. **Remaining fixes & performance count**
-   - Count commits in `<previous_tag>..HEAD` that were **not covered** by any highlight
-     bullet and whose subject indicates a bug fix (`fix`) or performance improvement (`perf`).
+   - Count commits in `<previous_tag>..HEAD` **not covered** by any highlight bullet whose
+     subject indicates a bug fix (`fix`) or performance improvement (`perf`).
    - Format:
      - Both `fix` and `perf` present: `### Plus <K> more bug fixes and performance improvements.`
      - Only `fix` present: `### Plus <K> more bug fix.` / `### Plus <K> more bug fixes.`
      - Only `perf` present: `### Plus <K> more performance improvement.` / `### Plus <K> more performance improvements.`
      - If there are **0 highlights** and `<K> > 0`, use bold instead of a heading:
-       `**<K> bug fixes and performance improvements.**` (with matching singular/plural).
+       `**<K> bug fixes and performance improvements.**` (matching singular/plural).
      - Omit this line if `<K> == 0`.
 
-4. **CI-injected sections (do not hand-write into `docs/releases/vX.Y.Z.md`)**
-   - **Downloads / Install section** (when configured in `release.yml`): placed after the
-     curated notes and before `<details>`, so users see what changed, then how to download
-     and run it, then the optional raw changelog.
-   - **Full changelog:** generated by GitHub (`releases/generate-notes` from `previous_tag`
-     to `HEAD`) and wrapped inside:
+4. **CI-injected or appended sections (do not hand-write into `docs/releases/vX.Y.Z.md`)**
+   - **Downloads / Install section** (when configured): placed after curated notes and
+     before `<details>`.
+   - **Full changelog:** generated from `previous_tag` to `HEAD` and wrapped inside:
      ```markdown
      <details>
      <summary>Full changelog</summary>
@@ -155,53 +159,61 @@ related: []
 ## Upstream commit & PR discipline
 
 Good release notes depend on clean commit subjects:
-- Prefer **Conventional Commit** titles in plain language describing the user outcome:
-  `feat(scope): ...`, `fix(scope): ...`, `perf(scope): ...`, `refactor(scope): ...`,
-  `docs: ...`, `test: ...`, `chore: ...`, `ci: ...`.
-- Even when historical commits omit prefixes, inspect the actual commits and PR descriptions
-  over `<previous_tag>..HEAD` before classifying highlights vs. remaining fixes.
+- Prefer **Conventional Commit** titles describing the outcome (`feat(scope): ...`,
+  `fix(scope): ...`, `perf(scope): ...`, `refactor(scope): ...`, `docs: ...`, `test: ...`,
+  `chore: ...`, `ci: ...`).
+- When commit titles are ambiguous, inspect the actual commits and PR descriptions over
+  `<previous_tag>..HEAD` before classifying highlights vs. remaining fixes.
 
 ---
 
 ## Core workflows
 
 ### 1. Prepare a Stable release
-1. **Check workspace state:** Verify you are on the default branch (`main`), synced with
-   `origin`, with no unintended local changes.
+1. **Check workspace state:** Verify you are on the repository's default or configured
+   release branch (e.g., `main`), synced with the canonical remote (e.g., `origin`), with
+   no unintended local changes.
 2. **Determine range:** Find the highest previous Stable tag `vA.B.C` (`git tag --list`)
    and inspect every commit in `<previous_tag>..HEAD`:
    ```sh
    git log --reverse --format="%h%x09%an%x09%s" <previous_tag>..HEAD
    ```
-   Inspect PR descriptions or diffs when commit titles are ambiguous.
-3. **Run verification gates:** Execute the mandatory test, lint, format, and domain checks
-   defined in `AGENTS.md`. Do not skip or fake any check.
-4. **Bump version:** Update the version manifest(s) named in `AGENTS.md` (and lockfile if
+3. **Bump version:** Update every version manifest named in `AGENTS.md` (and lockfile if
    affected) to `X.Y.Z`.
-5. **Draft `docs/releases/vX.Y.Z.md`:**
+4. **Draft `docs/releases/vX.Y.Z.md` & sync task lists (if applicable):**
    - Compute exact commit and contributor counts from `<previous_tag>..HEAD`.
    - Select 0–7 qualifying highlights following the editorial standard above.
    - Compute the exact uncovered `fix`/`perf` remainder count.
-   - Set frontmatter `status: draft` until published (or `published` in the release prep
-     commit right before tagging).
-6. **Sync task lists (if applicable):** Update any matching entries in `docs/tasks/` that
-   ship in this release.
-7. **Review with the user:** Show the version bump diff, exact commit/contributor counts,
-   and drafted `docs/releases/vX.Y.Z.md`. **Wait for explicit user approval** before
-   committing, tagging, or pushing.
-8. **Publish:**
-   - Commit the release prep (`chore(release): prepare vX.Y.Z`) and push to `main` (or merge
-     via PR if branch protection requires it).
-   - Create and push an annotated tag (`git tag -a vX.Y.Z -m "Release vX.Y.Z" && git push origin vX.Y.Z`)
-     or trigger `workflow_dispatch` with `channel=stable` on `main`.
-   - Confirm the CI workflow succeeds and the published GitHub Release renders cleanly.
+   - Set frontmatter `status: draft` until ready to publish (or `published` in the final
+     release prep commit right before tagging).
+   - Update any matching entries in `docs/tasks/` shipping in this release.
+5. **Run final verification gates:** Execute the build, test, static, and packaging checks
+   defined in `AGENTS.md` (`project-testing`) **on the bumped `X.Y.Z` tree** so binaries,
+   version metadata, lockfiles, and packaged artifacts are verified at the release version.
+   Do not skip or fake any check; if any code, manifest, or packaging file changes later
+   (for example, after review), re-run the affected gates before tagging.
+6. **Review with the user:** Show the version bump diff, exact commit/contributor counts,
+   final verification results from the bumped tree, and drafted `docs/releases/vX.Y.Z.md`.
+   **Wait for explicit user approval** before committing, tagging, or pushing.
+7. **Publish:**
+   - Commit the release prep (`chore(release): prepare vX.Y.Z`) and land it on the
+     default/release branch (push directly, or merge via PR if branch protection requires
+     it).
+   - Fetch and check out the **merged commit on the default/release branch** (confirming
+     required CI checks passed on that exact commit and its version manifests match
+     `X.Y.Z`)—never tag an unmerged prep branch or stale local commit.
+   - Create and push an annotated tag on that verified commit
+     (`git tag -a vX.Y.Z -m "Release vX.Y.Z" && git push <remote> vX.Y.Z`) or trigger the
+     configured release workflow.
+   - Confirm CI succeeds, all expected assets are attached, and the published release body
+     reflects `docs/releases/vX.Y.Z.md` (updating the hosted release notes manually if CI
+     only runs auto-generated notes).
 
-### 2. Trigger a Preview build
-1. Ensure the branch being tested is pushed to `origin`.
-2. Dispatch the release workflow on that branch with `channel=preview` (GitHub Actions UI
-   or `gh workflow run release.yml --ref <branch> -f channel=preview`).
-3. Once CI finishes, inspect the resulting **Draft** release, download and verify the
-   artifacts, and delete the draft when done.
+### 2. Trigger a Preview build (when supported by CI)
+1. Ensure the branch being tested is pushed to the configured remote (e.g., `origin`).
+2. Dispatch the repository's release workflow on that branch using its configured preview
+   input/parameters (for example, `channel=preview`).
+3. Inspect the resulting **Draft** release, verify artifacts, and delete the draft once done.
 
 ---
 
@@ -210,11 +222,9 @@ Good release notes depend on clean commit subjects:
 1. **Never fabricate counts or checks.** Commit counts, contributor counts, remaining
    fix/perf counts, and verification results must come from real git history and real
    command runs.
-2. **Never publish a Preview draft or push a test `vX.Y.Z` tag.** Preview builds exist only
-   as drafts and must never pollute the public release timeline or changelog ranges.
-3. **Never tag a Stable release with a mismatched version manifest.** The version manifest
-   and `vX.Y.Z` tag must agree before CI runs.
-4. **Always get explicit user confirmation** before pushing tags or publishing a public
-   Stable release.
-5. **Keep `docs/releases/vX.Y.Z.md` concise.** Put deep engineering history in
-   `docs/work-logs/` and `docs/pull-requests/`; keep release notes strictly user-facing.
+2. **Never publish a Preview draft or push a test `vX.Y.Z` tag.**
+3. **Never tag a Stable release with mismatched version manifests.**
+4. **Always get explicit user confirmation** before pushing tags or publishing a Stable
+   release.
+5. **Keep `docs/releases/vX.Y.Z.md` concise and user-facing.** Deep engineering details
+   belong in `docs/pull-requests/`, `docs/work-logs/`, or `docs/code-reviews/`.
