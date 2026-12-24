@@ -27,6 +27,8 @@ repository-specific rules in [AGENTS.md](../AGENTS.md). See
 - [2026-12-12-hodoku-migration.md](tasks/2026-12-12-hodoku-migration.md) — HoDoKu → Rust/GPUI feature parity & desktop polish tracker.
 - [2026-12-14-test-coverage.md](tasks/2026-12-14-test-coverage.md) — High-ROI test coverage & solver technique regression suite.
 - [2026-12-14-windows-titlebar.md](tasks/2026-12-14-windows-titlebar.md) — Windows-only symmetric custom title bar (Layout 1) & native window controls.
+- [2026-12-23-about-page.md](tasks/2026-12-23-about-page.md) — Dedicated `Settings → About` page with app version, license, project links, and `About Sudoku` menu entry.
+- [2026-12-23-github-release-updater.md](tasks/2026-12-23-github-release-updater.md) — In-app updater backed by GitHub Releases (check, release notes, SHA-256 download, macOS/Windows install).
 
 ## Completed task lists
 - [2026-12-14-settings-split-layout.md](tasks/2026-12-14-settings-split-layout.md) — Settings modal left-right split-pane layout redesign (`Appearance`, `Gameplay`, `Shortcuts`, `General`).
