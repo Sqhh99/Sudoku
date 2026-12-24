@@ -2,15 +2,25 @@
 
 Project-specific rules and verification commands for this repository.
 
+## Agent workflow and skills
+
+`AGENTS.md` is the single source of truth for repository rules. Follow the proportional
+rigor model in [`agents/README.md`](agents/README.md) and load skills from
+`agents/skills/` as needed:
+
+- Development: [agents/skills/project-dev/SKILL.md](agents/skills/project-dev/SKILL.md)
+- Testing & verification: [agents/skills/project-testing/SKILL.md](agents/skills/project-testing/SKILL.md)
+- Code review: [agents/skills/project-review/SKILL.md](agents/skills/project-review/SKILL.md)
+- Multi-phase tasks: [agents/skills/project-task/SKILL.md](agents/skills/project-task/SKILL.md)
+- Engineering records: [agents/skills/project-records/SKILL.md](agents/skills/project-records/SKILL.md)
+- Releases: [agents/skills/project-release/SKILL.md](agents/skills/project-release/SKILL.md)
+- Handoff & resume: [agents/skills/project-handoff/SKILL.md](agents/skills/project-handoff/SKILL.md)
+
 ## Project records, tasks & releases
 
-Permanent engineering records live under `docs/` and follow
-[agents/skills/project-records/SKILL.md](agents/skills/project-records/SKILL.md).
-Living multi-phase task lists live under `docs/tasks/` and follow
-[agents/skills/project-task/SKILL.md](agents/skills/project-task/SKILL.md).
-Versioned release preparation and curated release notes live under `docs/releases/` and
-follow [agents/skills/project-release/SKILL.md](agents/skills/project-release/SKILL.md).
-See [agents/README.md](agents/README.md) for an overview of all repository skills.
+Permanent engineering records live under `docs/`, living multi-phase task lists live
+under `docs/tasks/`, and curated versioned release notes live under `docs/releases/`.
+See [docs/README.md](docs/README.md) for the directory layout.
 
 ### Triggers
 - **Task list** (`docs/tasks/`): when planning or tracking a multi-session, multi-PR initiative (e.g., `docs/tasks/2026-12-12-hodoku-migration.md`). Update task statuses, handoff notes, and progress counts in place whenever a work log or PR advances, completes, or cancels tracked items.
